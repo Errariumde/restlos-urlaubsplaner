@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// What the legend at the end of the allowance panel shows (docs/SPEC.md, "Allowance display"): only the marks and
-// calendars that occur in the plan period, which is what the calendar shows.
+// What the legend at the end of the allowance panel shows (docs/dev/en/reference/allowance-display.md, "Legend"):
+// only the marks and calendars that occur in the plan period, which is what the calendar shows.
 import type { PlanResult } from "../../engine/counting/plan.ts";
 import type { PlanMeta, SourceMeta } from "../worker/protocol.ts";
 import { lineStyle, sourceAccent, type LineStyle } from "../calendar/cell-lanes.ts";

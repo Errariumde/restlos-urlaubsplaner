@@ -3,11 +3,11 @@ SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
-  // The leave part of the day detail (docs/SPEC.md, "Detail view" and "Leave bar"): the leave as a line with the
-  // "Full day" checkbox, and the leave bar below it, one switch per part of the plan's unit with the fixed blocks
-  // beside them. One Tab stop with arrow keys; after a press the focus stays in the bar. Pressing a switch and
-  // dragging along the bar sets how far the leave reaches; the bar draws the change meanwhile, and the engine's cost
-  // and work left for it go to the detail's lines through `preview`.
+  // The leave part of the day detail (docs/dev/en/reference/day-detail.md, "Detail view" and "Leave bar"): the leave
+  // as a line with the "Full day" checkbox, and the leave bar below it, one switch per part of the plan's unit with
+  // the fixed blocks beside them. One Tab stop with arrow keys; after a press the focus stays in the bar. Pressing a
+  // switch and dragging along the bar sets how far the leave reaches; the bar draws the change meanwhile, and the
+  // engine's cost and work left for it go to the detail's lines through `preview`.
   import { onDestroy, tick, untrack } from "svelte";
   import type { DayResult } from "../../engine/counting/plan.ts";
   import type { Part } from "../../engine/counting/types.ts";

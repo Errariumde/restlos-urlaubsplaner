@@ -108,6 +108,81 @@ export async function openEditedExample(
   await openExampleFromStart(page);
 }
 
+/**
+ * Opens the app and the example with three more Info sources after its own, so September 2027 has cells with one,
+ * two and three lanes and a "+" (docs/dev/en/reference/day-cell.md, "Layers", item 4). The example's project phase
+ * (6 September to 29 October) takes lane 0; the added runs pack in the order of the sources list:
+ * 13 to 17 September takes lane 1, 15 to 16 September lane 2, and 16 September finds no free lane.
+ */
+export async function openExampleWithLanes(page: Page): Promise<void> {
+  await openApp(page);
+  await page.evaluate(() => {
+    const block = document.getElementById("example-plan");
+    if (!block?.textContent) throw new Error("The page has no example data block");
+    const file = JSON.parse(block.textContent) as { sources: object[] };
+    const info = (id: string, slot: string, dates: readonly string[]): object => ({
+      id,
+      name: { de: id, en: id },
+      type: "info",
+      color: { slot },
+      visible: true,
+      entries: dates.map((date) => ({ date })),
+    });
+    file.sources.push(
+      info("lane-two", "accent-4", ["2027-09-13", "2027-09-14", "2027-09-15", "2027-09-16", "2027-09-17"]),
+      info("lane-three", "accent-5", ["2027-09-15", "2027-09-16"]),
+      info("lane-more", "accent-6", ["2027-09-16"]),
+    );
+    block.textContent = JSON.stringify(file);
+  });
+  await openExampleFromStart(page);
+}
+
+/**
+ * The number of cells with lanes, by their lane count, with "+" added where the cell also shows a "+": for the
+ * example of `openExampleWithLanes`, `{ "1": 51, "2": 3, "3": 1, "3+": 1 }`.
+ */
+export async function laneCounts(page: Page): Promise<Record<string, number>> {
+  return page.locator("[role=gridcell]:has(.lanes, .more)").evaluateAll((cells) => {
+    const counts: Record<string, number> = {};
+    for (const cell of cells) {
+      const key = String(cell.querySelectorAll(".lane").length) + (cell.querySelector(".more") ? "+" : "");
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+    return counts;
+  });
+}
+
+/**
+ * The lanes that intersect their cell's day number, the digits and the weekday where the cell shows one
+ * (docs/dev/en/reference/day-cell.md, "Layers", item 4), one line each: the cell's label, the lane's classes and both
+ * rectangles (left, top, right, bottom). Only an overlap with an area counts; touching edges don't. The "+" is
+ * not a lane and isn't compared.
+ */
+export async function numbersOverLanes(page: Page): Promise<string[]> {
+  return page.locator("[role=gridcell]:has(.lane)").evaluateAll((cells) => {
+    const found: string[] = [];
+    const corners = (rect: DOMRect): string => [rect.left, rect.top, rect.right, rect.bottom].map((value) => value.toFixed(1)).join(", ");
+    for (const cell of cells) {
+      const number = cell.querySelector(".number");
+      if (!number) continue;
+      const range = document.createRange();
+      range.selectNodeContents(number);
+      const text = range.getBoundingClientRect();
+      for (const lane of cell.querySelectorAll(".lane")) {
+        const box = lane.getBoundingClientRect();
+        const across = Math.min(text.right, box.right) - Math.max(text.left, box.left);
+        const along = Math.min(text.bottom, box.bottom) - Math.max(text.top, box.top);
+        if (across > 0 && along > 0) {
+          const classes = lane.className.replace(/\s*svelte-\S+/g, "");
+          found.push(`${cell.getAttribute("aria-label") ?? "?"}: ${classes} [${corners(box)}] over the number [${corners(text)}]`);
+        }
+      }
+    }
+    return found;
+  });
+}
+
 /** Records every text the element gets from now on, as the page's `texts`, with its white space normalized as toHaveText does. */
 export async function recordTexts(locator: Locator): Promise<void> {
   await locator.evaluate((element) => {

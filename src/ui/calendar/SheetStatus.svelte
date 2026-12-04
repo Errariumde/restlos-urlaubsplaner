@@ -3,8 +3,9 @@ SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
-  // A bottom sheet's own live line (docs/SPEC.md, "Screen sizes"): the sheet makes the page inert, so the hint line
-  // can't announce what an action in the sheet did. The line says the statuses reported while it is shown.
+  // A bottom sheet's own live line (docs/dev/en/reference/screen-sizes.md, "Hint line"): the sheet makes the page
+  // inert, so the hint line can't announce what an action in the sheet did. The line says the statuses reported
+  // while it is shown.
   import { untrack } from "svelte";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { app } from "../state/app.svelte.ts";

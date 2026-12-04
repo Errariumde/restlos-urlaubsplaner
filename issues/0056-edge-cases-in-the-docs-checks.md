@@ -54,7 +54,7 @@ The section-name check (`SECTIONS`, `scripts/citation-rules.ts:101`) only reads 
 
 ### Other cases
 
-- The spec citation allowlist (`SPEC_CITATION_ALLOWLIST`, `scripts/citation-rules.ts:192`) exempts whole files, so a new citation of the spec in an allowlisted how-to passes. A writer expects only the citations that exist today to be exempt.
+- The spec citation allowlist (`SPEC_CITATION_ALLOWLIST`, `scripts/citation-rules.ts`) allows one citing line per file, not a given line: a second citing line fails, but a new citation that replaces the existing one, or joins its line, passes. A writer expects only the citations that exist today to be exempt.
 - An italic path at the end of a sentence, `*docs/<missing>.md*.`, is skipped as a pattern (`pattern`, `scripts/citation-rules.ts:104`), because a `*` followed by a dot marks a pattern. A writer expects it to be resolved like a bold path.
 - A code span of two or more backticks that contains a single backtick is not recognised (`CODE_SPAN`, `scripts/docs-rules.ts:113`), so its content is checked as prose.
 - Reference-style link definitions and bare URLs are not skipped by the docs style check (`proseLines`, `scripts/docs-rules.ts:124`), so a word inside a URL can be reported.
@@ -65,3 +65,7 @@ The section-name check (`SECTIONS`, `scripts/citation-rules.ts:101`) only reads 
 - No test for a relative link that leaves the repository through `..`.
 - No test for the whitespace form, the file name followed by a space and a quoted section name.
 - The test "does not take a test file's path property for a citation" (`tests/scripts/citation-rules.test.ts:99`) cites `docs/SPEC.md`, which exists in its file list, so it passes whether or not the check skips path properties. It should use a path that doesn't exist.
+
+### Why indirect mentions of the spec slip through
+
+The spec citation (`SPEC_CITATION`, `scripts/citation-rules.ts`) matches only `SPEC.md` and the uppercase word `SPEC`. A lowercase "the spec" is left out on purpose, because it is too common in other senses ("the CommonMark spec"). So indirect mentions pass the check, as the list under "Indirect mentions" in issue 0055 (move the spec into the docs) shows. The pattern has no comment saying so; add one, or state it as a known limit of the check (second criterion).

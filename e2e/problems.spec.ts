@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// Where the plan's problems show (docs/SPEC.md, "Problems"): a mark on the day number, the day's label and the list
-// in the allowance panel, whose rows open the day's detail.
+// Where the plan's problems show (docs/dev/en/reference/problems.md, "Day cell", "Allowance panel" and "Compact
+// bar"): a mark on the day number, the day's label and the list in the allowance panel, whose rows open the day's
+// detail.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayFromYmd } from "../src/engine/days.ts";
 import { expectNoPageProblems, openApp, openEditedExample, openExampleFromStart } from "./helpers.ts";

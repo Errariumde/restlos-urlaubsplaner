@@ -24,7 +24,7 @@ In forced colours (Windows contrast themes, Firefox's contrast control set to cu
 
 - `src/ui/calendar/DayCell.svelte`, the `@media (forced-colors: active)` block; `src/ui/allowance/AllowanceBar.svelte`; the legend's swatches in `src/ui/allowance/Legend.svelte`, which draw the day types as the cells do and lose them in the same way.
 - `e2e/gallery.spec.ts`, "in forced colours": screenshots of the controls, the toolbar, the day cells and the main screen in Chromium and Firefox, with Playwright's `forcedColors` emulation.
-- `docs/SPEC.md`, "Accessibility".
+- `docs/dev/en/reference/accessibility.md`, "Forced colours" (what is built); `docs/SPEC.md`, "Accessibility" (the day types and the allowance bar).
 
 ## Acceptance criteria
 

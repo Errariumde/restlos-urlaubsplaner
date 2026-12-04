@@ -44,6 +44,7 @@ Each measure answers one of these paths:
 ## Rejected alternatives
 
 - **A date library:** not needed, because the engine calculates with integer day numbers.
+- **A JSON schema or validation library:** the reader of plan files and rule sets validates every value with code written by hand, so it adds no package to the engine.
 - **An own iCal parser:** ical.js is proven and already covers recurrence rules and exceptions.
 - **`@messageformat/core`:** the fallback if the tree of intl-messageformat had turned out large. It stayed small.
 - **An exception to the install-script ban for esbuild:** not needed. Vite builds with rolldown and lightningcss, which ship their binaries as packages.

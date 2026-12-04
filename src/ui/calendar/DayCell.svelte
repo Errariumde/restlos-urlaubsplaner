@@ -3,9 +3,9 @@ SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
-  // One day of the calendar, drawn in the layers of docs/SPEC.md, "Day cell": background (required work),
-  // fill (leave), border (another plan), source lanes, and the ring (today, selection, preview); a problem marks
-  // the day number.
+  // One day of the calendar, drawn in the layers of docs/dev/en/reference/day-cell.md, "Layers": background
+  // (required work), fill (leave), border (another plan), source lanes, and the ring (today, selection, preview);
+  // a problem marks the day number.
   import type { Snippet } from "svelte";
   import type { DayResult, Problem } from "../../engine/counting/plan.ts";
   import { textFor } from "../../engine/file/text.ts";
@@ -29,7 +29,7 @@ SPDX-License-Identifier: EUPL-1.2
     today: boolean;
     /** A drag would change this day. */
     previewed: boolean;
-    /** The codes of the day's problems (docs/SPEC.md, "Problems"). */
+    /** The codes of the day's problems (docs/dev/en/reference/problems.md, "Kinds"). */
     problems?: readonly Problem["code"][];
     /** Drawn inside the cell above the ring: the calendar-week marker of the month columns. */
     marker?: Snippet | undefined;
@@ -256,8 +256,8 @@ SPDX-License-Identifier: EUPL-1.2
     }
 
     /*
-     * A problem on the day (docs/SPEC.md, "Problems"): a filled box behind the day number, with a ring in the
-     * surface colour that keeps it clear of a fill, the today ring and the selection.
+     * A problem on the day (docs/dev/en/reference/problems.md, "Day cell"): a filled box behind the day number,
+     * with a ring in the surface colour that keeps it clear of a fill, the today ring and the selection.
      */
     .digits.problem {
       padding-inline: 2px;

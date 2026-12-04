@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// What a screen reader gets (docs/SPEC.md, "Accessibility"): the accessibility tree of the calendar, the day detail
-// and the allowance panel as ARIA snapshots, and the live regions. What a screen reader then says is checked with
-// Orca before a release (`npm run orca`, the release checklist); these tests keep the tree from drifting in between.
+// What a screen reader gets (docs/dev/en/reference/test-strategy.md, "Test levels"): the accessibility tree of the
+// calendar, the day detail and the allowance panel as ARIA snapshots, and the live regions. What a screen reader then
+// says is checked with Orca before a release (`npm run orca`, the release checklist); these tests keep the tree from
+// drifting in between.
 // The snapshots list only what they check: rows, cells and list items they leave out may come in between.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayFromYmd } from "../src/engine/days.ts";

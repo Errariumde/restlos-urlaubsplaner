@@ -5,15 +5,17 @@ SPDX-License-Identifier: CC-BY-4.0
 
 # Delivery format
 
-restlos comes in two forms from the same build: a downloadable HTML file for offline use from the user's own computer, and a hosted version on GitHub Pages that can be installed as a web app on a phone and then also runs offline. The GitHub Pages version is planned for version 1. In both, the data stays on the device. There is no desktop wrapper. The facts are in [Browsers and file URLs](../reference/browsers-and-file-urls.md) and in [Architecture](../reference/architecture.md), "Single-file build".
+restlos comes in two forms from the same build: a downloadable HTML file for offline use from the user's own computer, and a hosted version on GitHub Pages that can be installed as a web app on a phone and then also runs offline. The GitHub Pages version is planned for version 1. In both, the data stays on the device. There is no desktop wrapper. A user updates the HTML file either by replacing it under the same name or by keeping the new copy next to the old one under a new name, and both ways are supported. The facts are in [Browsers and file URLs](../reference/browsers-and-file-urls.md) and in [Architecture](../reference/architecture.md), "Single-file build".
 
 ## Why
 
 - **A downloadable HTML file:** it runs offline from the user's computer, and the data never leaves it.
 - **A GitHub Pages version:** hosting is free for public repositories, and a phone can install it as a web app that also runs offline.
+- **The friendliest behaviour that works:** restlos uses the most user-friendly behaviour wherever a browser supports it. Wherever it doesn't, a calm fallback takes over, chosen at runtime. Nothing relies on unchecked behaviour without such a fallback, and no fallback loses data silently.
 - **The Firefox ESR as the baseline:** a feature the ESR lacks would break the app for its users. A `build.target` that names the ESR keeps Vite from emitting syntax the ESR doesn't understand.
 - **Nothing fetched from disk:** opened from `file://`, Chromium blocks a request for the page's own file and an image next to the page, while Firefox allows both ([feasibility tests](../../../feasibility.md#content-security-policy-from-meta-and-keyboard-shortcuts), C3 and C4). Built into the page, the holiday data and the images load the same way in both.
-- **No desktop wrapper:** the only real gain of one would be saving into the same file and opening a file by double-click in any browser. The installed Pages version covers that in Chrome and Edge ([File Handling API](https://developer.chrome.com/articles/file-handling), from version 102, desktop only). In Firefox, the setting "Always ask you where to save files" shows a save dialog in which the original file can be overwritten. The costs of a wrapper don't fit a stable hobby project.
+- **Two ways to update:** a user who downloads a new version either overwrites the old file or keeps both. Browser storage is planned for version 1. Firefox keeps the storage of a local file per file path, so a copy under a new name starts with empty storage ([feasibility tests](../../../feasibility.md#storage-and-files), S2). The storage design therefore has to keep both ways of updating working.
+- **No desktop wrapper:** the only real gain of one would be saving into the same file and opening a file by double-click in any browser. The installed Pages version covers that in Chrome ([File Handling API](https://developer.chrome.com/articles/file-handling), from version 102, desktop only). In Firefox, the setting "Always ask you where to save files" shows a save dialog in which the original file can be overwritten. The costs of a wrapper don't fit a stable hobby project.
 
 ## Rejected alternatives
 

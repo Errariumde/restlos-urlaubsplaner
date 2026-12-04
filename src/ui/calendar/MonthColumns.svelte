@@ -3,10 +3,10 @@ SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
-  // View 2, the month columns (docs/SPEC.md, "View 2"): one ARIA grid with a column per month and a row per
-  // day of the month (or, aligned by weekday, per weekday position). The grid scrolls sideways itself; its day
-  // column stays at the inline start. All columns, scrolling, 6 or 3 visible by the width of the calendar
-  // area (container queries, "Screen sizes").
+  // View 2, the month columns (docs/dev/en/reference/calendar-views.md, "Month columns"): one ARIA grid with
+  // a column per month and a row per day of the month (or, aligned by weekday, per weekday position). The grid
+  // scrolls sideways itself; its day column stays at the inline start. All columns, scrolling, 6 or 3 visible
+  // by the width of the calendar area (container queries, docs/dev/en/reference/screen-sizes.md, "Breakpoints").
   import type { Attachment } from "svelte/attachments";
   import type { PlanResult, Problem } from "../../engine/counting/plan.ts";
   import type { DayNumber } from "../../engine/days.ts";
@@ -164,7 +164,7 @@ SPDX-License-Identifier: EUPL-1.2
               {#snippet marker()}
                 {#if week}
                   {@const label = i18n.t("calendar.week", { week: week.isoWeek })}
-                  <!-- The grid keeps one Tab stop (docs/SPEC.md, "Calendar interaction"): the keyboard selects the week with Shift+arrows instead. -->
+                  <!-- The grid keeps one Tab stop (docs/dev/en/reference/calendar-interaction.md, "Keyboard"): the keyboard selects the week with Shift+arrows instead. -->
                   <button type="button" class="week" tabindex="-1" aria-label={label} title={label} onclick={() => planWeek(week.startDay)}>
                     {week.isoWeek}
                   </button>
@@ -177,8 +177,9 @@ SPDX-License-Identifier: EUPL-1.2
     </div>
   {/each}
   <!--
-    The month names again below the last row, for the end of a long column (docs/SPEC.md, "View 2"). Hidden
-    from screen readers, which have the column headers, so they get no extra row or headers.
+    The month names again below the last row, for the end of a long column
+    (docs/dev/en/reference/calendar-views.md, "Month columns"). Hidden from screen readers, which have the
+    column headers, so they get no extra row or headers.
   -->
   <div class="row foot" aria-hidden="true">
     <span class="corner"></span>

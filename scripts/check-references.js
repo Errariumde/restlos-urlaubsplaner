@@ -3,8 +3,9 @@
 
 // Checks that the repository's text stands on its own (AGENTS.md, "Text in the repository"): no links into
 // docs/superpowers/, no rulings, no review files from outside; and that every cited docs path, Markdown link
-// target, anchor and docs/SPEC.md section exists; that docs/user/ and docs/dev/ do not cite docs/SPEC.md; and
-// that every docs/SPEC.md section has a status line.
+// target, anchor and docs/SPEC.md section exists; that no file cites docs/SPEC.md, except the exempt paths and
+// one line in each allowlisted file (scripts/citation-rules.ts); and that every docs/SPEC.md section has a status
+// line.
 // Scans every tracked or new, not ignored, text file.
 // Run through `npm run check`.
 /* global console, process, URL */

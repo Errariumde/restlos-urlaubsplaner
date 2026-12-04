@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// The month and week layout of the two calendar views (docs/SPEC.md, "View 1: Month tiles" and "View 2: Month
-// columns").
+// The month and week layout of the two calendar views (docs/dev/en/reference/calendar-views.md, "Month tiles"
+// and "Month columns").
 import type { PlanPeriod } from "../../engine/counting/types.ts";
 import { WEEKDAYS, dayFromYmd, daysInMonth, weekdayOf, ymdFromDay, type DayNumber, type Weekday } from "../../engine/days.ts";
 
@@ -76,9 +76,10 @@ export interface WeekMarker {
 }
 
 /**
- * The calendar-week marker of a day in the month columns (docs/SPEC.md, "Calendar weeks": a marker at the
- * start of each week): on the first day of every week, and on the period's first day for the week that runs
- * into it. Like the tiles, a week is numbered by its Thursday, so this holds for any week start.
+ * The calendar-week marker of a day in the month columns
+ * (docs/dev/en/reference/calendar-views.md, "Calendar weeks": a marker at the start of each week): on the
+ * first day of every week, and on the period's first day for the week that runs into it. Like the tiles, a
+ * week is numbered by its Thursday, so this holds for any week start.
  */
 export function columnWeekMarker(day: DayNumber, weekStart: Weekday, periodFrom: DayNumber): WeekMarker | undefined {
   const offset = offsetInWeek(day, weekStart);

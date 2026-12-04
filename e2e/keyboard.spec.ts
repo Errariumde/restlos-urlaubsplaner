@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// Planning leave with the keyboard only (docs/SPEC.md, "Calendar interaction"): one Tab stop, the arrows,
-// Home/End, PageUp/PageDown, Shift+arrows for a visible selection, Space, H, Delete and Escape. No mouse in this file.
+// Planning leave with the keyboard only (docs/dev/en/reference/calendar-interaction.md, "Keyboard"): one Tab stop,
+// the arrows, Home/End, PageUp/PageDown, Shift+arrows for a visible selection, Space, H, Delete and Escape. No
+// mouse in this file.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayFromYmd } from "../src/engine/days.ts";
 import { expectNoPageProblems, openApp } from "./helpers.ts";

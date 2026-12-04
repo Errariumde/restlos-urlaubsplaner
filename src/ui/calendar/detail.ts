@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// What the detail of a day shows (docs/SPEC.md, "Detail view"): the required work as a bar of work and free time,
-// the leave as a bar of switches with its cost and the work left, the calendars as bars, the reasons for the
-// required work and the leave, and the day's problems.
+// What the detail of a day shows (docs/dev/en/reference/day-detail.md, "Detail view"): the required work as a bar of
+// work and free time, the leave as a bar of switches with its cost and the work left, the calendars as bars, the
+// reasons for the required work and the leave, and the day's problems.
 import type { DayResult, Problem } from "../../engine/counting/plan.ts";
 import type { RequiredLayer } from "../../engine/counting/required.ts";
 import type { SourceDay } from "../../engine/counting/types.ts";

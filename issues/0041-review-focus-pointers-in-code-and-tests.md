@@ -44,3 +44,23 @@ Found on 2026-11-09 with `grep -rn "Review Focus" src tests e2e` in:
 ## Notes
 
 The one in `src/ui/calendar/gestures.svelte.ts` was removed with the edge autoscroll (its sentence already stated the rule), and the one in a test name of `tests/engine/counting/leave.test.ts` ("places a span by day position, not by work block") was dropped, as the name already says it.
+
+### What the numbers stand for
+
+The numbers mean different things in the engine's file tests and in the UI's tests; the pointer's file tells which list applies. Replace each pointer by the rule it stands for.
+
+In the file reader and its tests (`tests/engine/file/`):
+
+1. A leading byte-order mark, as Windows Notepad writes it, is ignored.
+2. A German decimal comma (`"0,5"`) or a date that doesn't exist (`"2027-02-29"`, `"2027-2-3"`) drops and reports the entry. It never crashes and never becomes 0.
+3. Huge numbers (`"99999999999999999999"`, `1e300`) are refused as invalid core values, never read as `Infinity` or rounded.
+4. Length limits count code points, so 200 emoji are a valid name and 201 are not.
+5. Other-plan spans are day positions, not work-block positions, so a span covers the same clock time in two plans with different contracts.
+
+In the UI's gestures, worker client and narrow layout (`src/ui/worker/client.ts`, `e2e/narrow.spec.ts`, `tests/ui/`):
+
+1. A drag that ends outside the grid (over the toolbar, outside the window, or by `pointercancel`) applies or discards exactly once.
+2. A stale worker answer never overwrites a newer preview, and an apply wins over pending previews.
+3. A range across a tile gap or past the period end.
+4. A gesture that changes nothing adds no undo step and doesn't mark the plan changed.
+5. At 375 px in the long pseudo-locale there is no horizontal page scroll, and every toolbar control is visible or in "More".

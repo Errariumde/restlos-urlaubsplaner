@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// What the hint line says after a change (docs/SPEC.md, "Calendar interaction"): the changed day's leave or the
-// number of changed days, or undo and redo, and the allowance left. It is the one polite live region, so screen
-// readers hear the result of every change, by keyboard, mouse or touch. The example plan leaves 8 days.
+// What the hint line says after a change (docs/dev/en/reference/screen-sizes.md, "Hint line"): the changed day's
+// leave or the number of changed days, or undo and redo, and the allowance left. It is the one polite live region,
+// so screen readers hear the result of every change, by keyboard, mouse or touch. The example plan leaves 8 days.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayFromYmd } from "../src/engine/days.ts";
 import { expectNoPageProblems, openApp, openExampleFromStart, recorded, recordTexts } from "./helpers.ts";

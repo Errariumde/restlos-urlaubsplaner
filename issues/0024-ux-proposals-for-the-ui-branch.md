@@ -42,3 +42,9 @@ The nine proposals, each with its sources:
 9. Treat the installed web app's file association as an extra on top of the Open button, and don't claim plain `.json`; whether operating systems match the compound extensions `.urlaub.json` and `.regeln.json` is unverified, so check it once the Pages version exists. ([Chrome: File Handling](https://developer.chrome.com/docs/capabilities/web-apis/file-handling))
 
 Already in the spec, confirmed by the research: the warning before opening over unsaved changes, the revision warning, and taking over Ctrl+S.
+
+### What the UI branch did with them
+
+The UI branch left all nine proposals out, because most of them are about files and are decided in the files branch. So the timing "before or in the UI branch" in "Problem" is outdated: they are decided with the files work.
+
+For proposal 2 (show the unsaved state all the time), the UI branch shows the note "Example – changes are not saved" as a stand-in while the example plan is open. It is not the permanent display the proposal describes.

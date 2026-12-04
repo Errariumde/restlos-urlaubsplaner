@@ -23,7 +23,7 @@ SPDX-License-Identifier: EUPL-1.2
     stretches: readonly Stretch[];
     /** The compact layout shows the bar above the details, so the details leave it out. */
     showBar?: boolean;
-    /** The plan's problems (docs/SPEC.md, "Problems"), listed only when there are any. */
+    /** The plan's problems (docs/dev/en/reference/problems.md, "Allowance panel"), listed only when there are any. */
     problems?: readonly Problem[];
     /** Shows a day's detail; a problem of a day in the plan period offers it. */
     onproblem?: ((day: DayNumber) => void) | undefined;
@@ -257,7 +257,7 @@ SPDX-License-Identifier: EUPL-1.2
       outline-offset: 2px;
     }
 
-    /* Touch: a 40 px tap target (docs/SPEC.md, "Screen sizes"). */
+    /* Touch: a 40 px tap target (docs/dev/en/reference/screen-sizes.md, "Tap targets"). */
     @media (pointer: coarse) {
       .jump {
         min-block-size: 2.5rem;

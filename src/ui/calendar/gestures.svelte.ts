@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// Planning leave with the pointer (docs/SPEC.md, "Calendar interaction"): drag to paint a range, click to
-// toggle a day, Shift-click to extend from the last clicked day; on touch a tap toggles and a long press
-// opens the detail. Every gesture ends in exactly one `apply` (one undo step) or none.
-// In the selection mode (`app.selectMode`) a drag or two taps only select a range (`app.selection`, with its
-// hint); the selection bar applies it. A long press still opens the detail there. A drag held near the edge of
-// the visible calendar scrolls it, and the range follows the day under the pointer as the calendar moves.
+// Planning leave with the pointer (docs/dev/en/reference/calendar-interaction.md, "Mouse" and "Touch"): drag to
+// paint a range, click to toggle a day, Shift-click to extend from the anchor; on touch a tap toggles
+// and a long press opens the detail. Every gesture ends in exactly one `apply` (one undo step) or none. In the
+// selection mode (`app.selectMode`) a drag or two taps only select a range (`app.selection`, with its hint); the
+// selection bar applies it. A long press still opens the detail there. A drag held near the edge of the visible
+// calendar scrolls it, and the range follows the day under the pointer as the calendar moves.
 import type { PlanResult } from "../../engine/counting/plan.ts";
 import type { DayNumber } from "../../engine/days.ts";
 import type { app as appState } from "../state/app.svelte.ts";

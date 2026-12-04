@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// The plan's problems where the calendar shows them (docs/SPEC.md, "Problems"): a mark on the day, the day's label,
-// the list in the allowance panel and the day's detail all use the same sentences.
+// The plan's problems where the calendar shows them (docs/dev/en/reference/problems.md, "Kinds"): a mark on the day,
+// the day's label, the list in the allowance panel and the day's detail all use the same sentences.
 import type { Problem } from "../../engine/counting/plan.ts";
 import type { DayNumber } from "../../engine/days.ts";
 import type { Translate } from "./label.ts";

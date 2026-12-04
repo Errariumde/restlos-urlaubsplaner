@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// The accessible label of a calendar cell (docs/SPEC.md, "Accessibility").
+// The accessible label of a calendar cell (docs/dev/en/reference/accessibility.md, "Day labels").
 import type { DayResult, Problem } from "../../engine/counting/plan.ts";
 import type { SourceDay } from "../../engine/counting/types.ts";
 import { weekdayOf } from "../../engine/days.ts";

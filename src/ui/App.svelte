@@ -8,7 +8,7 @@ SPDX-License-Identifier: EUPL-1.2
   import StartScreen from "./screens/StartScreen.svelte";
   import { app } from "./state/app.svelte.ts";
 
-  // The mode is color-scheme on <html> (docs/SPEC.md, "Colors, light and dark mode"); with "light dark" the
+  // The mode is color-scheme on <html> (docs/dev/en/reference/colors.md, "Mode"); with "light dark" the
   // light-dark() tokens follow prefers-color-scheme, also when it changes.
   const COLOR_SCHEME = { light: "light", dark: "dark", auto: "light dark" } as const;
 

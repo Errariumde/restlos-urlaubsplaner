@@ -15,7 +15,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 ## Problem
 
-The screen reader check before a release (`npm run orca`, docs/SPEC.md "Accessibility" and the release checklist) needs a person: Orca takes over the desktop it runs on, so someone starts it, presses a fixed sequence of keys in the Firefox ESR and hands over the log. A run that needs no one, in its own session, would let the check run as often as the e2e tests.
+The screen reader check before a release (`npm run orca`, docs/dev/en/reference/test-strategy.md "Test levels" and the release checklist) needs a person: Orca takes over the desktop it runs on, so someone starts it, presses a fixed sequence of keys in the Firefox ESR and hands over the log. A run that needs no one, in its own session, would let the check run as often as the e2e tests.
 
 ## Context
 

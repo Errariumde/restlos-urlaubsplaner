@@ -20,7 +20,8 @@ PDF templates may contain images such as a company logo (decided for the file-fo
 ## Context
 
 - `docs/dev/en/reference/file-format.md`, "Templates" and "Limits".
-- `docs/SPEC.md`, "Output: .ics and PDF" and "Own templates: workflow and help".
+- `docs/dev/en/explanation/pdf-with-typst.md`.
+- `docs/SPEC.md`, "Own templates: workflow and help".
 
 ## Acceptance criteria
 

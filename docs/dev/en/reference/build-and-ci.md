@@ -55,6 +55,8 @@ Every job runs on `ubuntu-24.04`. Every workflow sets `permissions: contents: re
 
 No workflow has a matrix or automatic retries.
 
+Changes to the workflow files must pass `actionlint` from nixpkgs before they are pushed. It runs with `nix run` and is not a package of the project.
+
 ## NixOS release check
 
 `npm run nixos-release` (`scripts/nixos-release.js`, `scripts/nixos-release-status.ts`) reads the release branch from `nodes.nixpkgs.original.ref` in `flake.lock`.
@@ -88,3 +90,14 @@ No workflow has a matrix or automatic retries.
   - `require-sigs`, `trusted-public-keys` and `accept-flake-config` stay at their defaults, so only `cache.nixos.org-1` is trusted. `trusted=true` and `--no-check-sigs` must not be set.
   - The global flake registry is off; CI resolves nixpkgs only through `flake.lock`.
   - The installed version must equal the one the pinned nixpkgs ships. Otherwise the job fails and names the two values to update, `NIX_VERSION` and `NIX_TARBALL_SHA256`.
+
+The hosts CI contacts, and what checks the data from each:
+
+| Host | When | Check |
+| --- | --- | --- |
+| GitHub's cache | every run | none of its own: the Nix signatures and hashes, the pinned tarball hash and the `integrity` in `package-lock.json` |
+| releases.nixos.org | the `seed` job; a miss in the tarball cache | the SHA-256 pinned in `.github/actions/nix/action.yml` |
+| cache.nixos.org | the `seed` job; the fallback for paths the store cache lacks | the `cache.nixos.org-1` signature |
+| github.com | every run, for `actions/checkout`; the nixpkgs source only in the `seed` job, other jobs take it from the store cache | the commit SHA of the run; `narHash` in `flake.lock` |
+| api.github.com, codeload.github.com | every run: the runner downloads the pinned actions | the commit SHA in the workflow |
+| registry.npmjs.org | the `seed` job; a miss in the npm cache | the `integrity` in `package-lock.json` |

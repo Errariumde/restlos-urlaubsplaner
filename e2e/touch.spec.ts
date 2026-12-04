@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// Touch (docs/SPEC.md, "Calendar interaction"): a tap toggles a day and a swipe scrolls; ranges come with
-// the selection mode, where a drag or two taps select and the selection bar applies or cancels; in the day
-// detail's sheet a drag along the leave bar sets the leave ("Detail view"). The drags are pointer events of type
-// "touch" sent to the element the finger starts on, as a browser does with its implicit pointer capture. The
-// example plan runs from January to December 2027.
+// Touch (docs/dev/en/reference/calendar-interaction.md, "Touch"): a tap toggles a day and a swipe scrolls; ranges
+// come with the selection mode, where a drag or two taps select and the selection bar applies or cancels; in the day
+// detail's sheet a drag along the leave bar sets the leave (docs/dev/en/reference/day-detail.md, "Touch and mouse").
+// The drags are pointer events of type "touch" sent to the element the finger starts on, as a browser does with its
+// implicit pointer capture. The example plan runs from January to December 2027.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayFromYmd } from "../src/engine/days.ts";
 import { expectNoPageProblems, openApp, openEditedExample, openExampleFromStart, recorded, recordTexts } from "./helpers.ts";

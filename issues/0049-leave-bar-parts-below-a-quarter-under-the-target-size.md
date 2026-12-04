@@ -23,14 +23,14 @@ axe's target-size rule would report these parts, so the component gallery's grou
 
 - `src/ui/calendar/LeaveBar.svelte` (the bar, its CSS minimum width for bars of up to four parts) and `src/ui/calendar/leave-switch.ts` (parts, `reach`, the guards of a press).
 - `src/gallery/sections/detail-situations.ts`: the sixteenths group's `skipAxe`, which `DayDetailSection.svelte` writes as `data-axe-skip`; `e2e/gallery.spec.ts` runs axe without those groups and checks that only the sixteenths group is left out.
-- `docs/SPEC.md`, "Leave bar" (Widths) and "Accessibility".
+- `docs/dev/en/reference/day-detail.md`, "Widths"; `docs/SPEC.md`, "Calendar interaction" (the planned control); `docs/dev/en/reference/test-strategy.md`, "Test levels" (the axe exception).
 
 ## Acceptance criteria
 
 - [ ] A bar with more than four parts gets an equivalent control of full size, for example "−" and "+" buttons beside it that shorten or lengthen the own leave by one part from the edge it lies at. Decide in a design the edge with no own leave yet, the names in both languages, the keyboard order and what the hint line says.
 - [ ] The control follows the bar's rules: one change and one undo step per press, never leave that lies only on time without work, the guards of a press.
 - [ ] axe, with its target-size rule, checks the gallery's day details in sixteenths: their `skipAxe` and `data-axe-skip` go, and the gallery e2e test of what axe leaves out changes with them.
-- [ ] `docs/SPEC.md` ("Leave bar", "Accessibility") describes the control and no longer leaves the finer bars out of the checks.
+- [ ] `docs/dev/en/reference/day-detail.md` ("Widths") describes the control, and neither it nor `docs/dev/en/reference/test-strategy.md` ("Test levels") leaves the finer bars out of the checks.
 
 ## Notes
 

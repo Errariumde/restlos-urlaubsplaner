@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// The CSS rules of the UI (docs/SPEC.md, "Controls, icons and fonts" and "Multilingual support"): colours only
-// as tokens, logical properties only, no uppercase text, rem for what follows the text size, and repeating
-// gradients interpolated in srgb.
+// The CSS rules of the UI (docs/dev/en/reference/controls.md, "Styles";
+// docs/dev/en/reference/multilingual-support.md, "Checks"): colours only as tokens, logical properties only,
+// no uppercase text, rem for what follows the text size, and repeating gradients interpolated in srgb.
 // Checks declarations, not substrings. Run through `npm run check` (scripts/check-css.js).
 
 export interface CssFile {

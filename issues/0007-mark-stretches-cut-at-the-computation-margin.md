@@ -20,7 +20,7 @@ SPDX-License-Identifier: CC-BY-4.0
 ## Context
 
 - `src/engine/counting/plan.ts` (`STRETCH_MARGIN_DAYS`), `src/engine/counting/stretches.ts`.
-- `docs/SPEC.md`, "Allowance display": what a stretch is.
+- `docs/dev/en/reference/counting-model.md`, "Stretches": what a stretch is; `docs/dev/en/reference/allowance-display.md`, "Stretches": how the allowance panel lists them.
 
 ## Acceptance criteria
 

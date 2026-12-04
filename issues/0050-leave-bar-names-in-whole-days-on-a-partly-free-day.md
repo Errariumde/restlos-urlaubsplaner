@@ -36,7 +36,7 @@ The same happens to a switch over time without work. With own ½ at the end of 2
 - [ ] A fixed block over time without work (or over mandatory leave or another plan's leave) that is less than the whole day is named so that it doesn't read as the whole day, in both languages; for example after where it lies in the day ("nachmittags: frei" / "Afternoon: off" on 24 December, or a name for a share at the start or the end of the day). Decide the wording with the `ui-texts` skill.
 - [ ] The switch over time without work is named the same way as the fixed block it stands for ("nachmittags: frei" / "Afternoon: off" for own ½ at the end of 24 December from a file).
 - [ ] A unit test with unit `"1"` on 24 December, with the free time at the start too, for the fixed block and for the switch over time without work, and the block over the whole day still read as "Ganzer Tag: …".
-- [ ] `docs/SPEC.md` ("Leave bar", Names) says how such a block is named.
+- [ ] `docs/dev/en/reference/day-detail.md` ("Names") says how such a block is named.
 
 ## Notes
 

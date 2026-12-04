@@ -150,9 +150,9 @@ SPDX-License-Identifier: EUPL-1.2
   }
 
   /**
-   * A problem's row in the allowance panel (docs/SPEC.md, "Problems"): the details close where they cover the
-   * calendar (the bar's details, the phone's sheet), the day scrolls into view and takes the focus, and its detail
-   * opens next to it.
+   * A problem's row in the allowance panel (docs/dev/en/reference/problems.md, "Allowance panel"): the details close
+   * where they cover the calendar (the bar's details, the phone's sheet), the day scrolls into view and takes the
+   * focus, and its detail opens next to it.
    */
   async function showProblem(day: DayNumber): Promise<void> {
     if (!sidebar) detailsOpen = false;
@@ -166,8 +166,8 @@ SPDX-License-Identifier: EUPL-1.2
   }
 
   /**
-   * Removes the leave of a day outside the plan period from its problem's row (docs/SPEC.md, "Problems"): the
-   * calendar can't show that day. One change and one undo step, said like any other.
+   * Removes the leave of a day outside the plan period from its problem's row (docs/dev/en/reference/problems.md,
+   * "Allowance panel"): the calendar can't show that day. One change and one undo step, said like any other.
    */
   async function removeLeave(day: DayNumber): Promise<void> {
     if (app.applying) return;
@@ -222,9 +222,9 @@ SPDX-License-Identifier: EUPL-1.2
 <div class="screen" bind:clientWidth={width} style:--stuck-block-start={stuckBlockStart} style:--stuck-block-end={stuckBlockEnd}>
   <Toolbar {compact} {selectable} onview={(view: "tiles" | "columns") => void switchView(view)} bind:heading />
   <!--
-    The hint line is the drag's feedback (docs/SPEC.md, "Calendar interaction"), so it sticks with the
-    allowance: under the compact bar here, at the top of the calendar area beside the sidebar. It is rendered
-    in one place only, so there is one live region. In the selection mode it moves into the selection bar.
+    The hint line is the drag's feedback (docs/dev/en/reference/calendar-interaction.md, "Mouse"), so it sticks
+    with the allowance: under the compact bar here, at the top of the calendar area beside the sidebar. It is
+    rendered in one place only, so there is one live region. In the selection mode it moves into the selection bar.
   -->
   {#if app.state && barShown}
     {@const { meta, result } = app.state}
@@ -242,7 +242,7 @@ SPDX-License-Identifier: EUPL-1.2
         </div>
         <AllowanceBar allowance={meta.allowance} planned={result.totals.planned} />
         {#if !compact}
-          <!-- Always there, so aria-controls points at something; the Sheet takes this id below 520 px. -->
+          <!-- Always there, so aria-controls points at something; the Sheet takes this id on a main screen narrower than 32.5rem. -->
           <div id="allowance-details" hidden={!detailsOpen}>
             {#if detailsOpen}
               <AllowancePanel
@@ -299,7 +299,7 @@ SPDX-License-Identifier: EUPL-1.2
     {#if app.state && sidebar}
       <!-- After the calendar in the document and on screen (at the inline end). -->
       <!--
-        Stays in view while the page scrolls (docs/SPEC.md: the allowance is always visible). When its content
+        Stays in view while the page scrolls (docs/dev/en/reference/screen-sizes.md, "Always in view"). When its content
         is taller than the window it scrolls itself, and then takes the focus so the keyboard can scroll it.
       -->
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -348,9 +348,9 @@ SPDX-License-Identifier: EUPL-1.2
     }
 
     /*
-     * The allowance is always visible (docs/SPEC.md, "Screen sizes"): the compact bar and the hint line stick
-     * to the top of the window, above the cells and the columns' day column, below the selection bar. Beside
-     * the sidebar the hint line alone sticks to the top of the calendar area.
+     * The allowance is always visible (docs/dev/en/reference/screen-sizes.md, "Always in view"): the compact
+     * bar and the hint line stick to the top of the window, above the cells and the columns' day column, below
+     * the selection bar. Beside the sidebar the hint line alone sticks to the top of the calendar area.
      */
     .stuck {
       position: sticky;
@@ -420,7 +420,7 @@ SPDX-License-Identifier: EUPL-1.2
       min-inline-size: 0;
     }
 
-    /* The views switch on this width, not the window's (docs/SPEC.md, "Screen sizes"). */
+    /* The views switch on this width, not the window's (docs/dev/en/reference/screen-sizes.md, "Breakpoints"). */
     .calendar {
       min-inline-size: 0;
       padding: var(--space-4);

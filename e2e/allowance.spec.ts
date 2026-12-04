@@ -89,7 +89,7 @@ async function scrollThroughSeptember(page: Page, check: () => Promise<void>): P
   await check();
 }
 
-// docs/SPEC.md, "Screen sizes": the allowance display is always visible.
+// docs/dev/en/reference/screen-sizes.md, "Always in view": the allowance display is always visible.
 test.describe("the allowance stays in view while the calendar scrolls", () => {
   test.use({ locale: "en-GB" });
 
@@ -165,7 +165,8 @@ test.describe("the allowance stays in view while the calendar scrolls", () => {
   });
 });
 
-// docs/SPEC.md, "Calendar interaction": the hint line is the drag's feedback, so it sticks with the allowance.
+// docs/dev/en/reference/calendar-interaction.md, "Mouse": the hint line is the drag's feedback, so it sticks with
+// the allowance.
 test.describe("the hint line stays in view during a drag", () => {
   test.use({ locale: "en-GB" });
 

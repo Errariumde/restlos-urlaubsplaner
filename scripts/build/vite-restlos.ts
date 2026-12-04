@@ -133,7 +133,9 @@ function engineWorker(): Plugin {
 
 /** The id of the data block with the built-in example plan; the start screen reads it. */
 export const EXAMPLE_BLOCK_ID = "example-plan";
-/** The built-in example plan, relative to the project root (docs/SPEC.md, "View example"). */
+/**
+ * The built-in example plan, relative to the project root (docs/dev/en/reference/start-screen.md, "Example plan").
+ */
 export const EXAMPLE_FILE = "examples/plans/beispiel-gmbh-2027.urlaub.json";
 
 /**

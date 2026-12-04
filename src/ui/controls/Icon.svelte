@@ -34,7 +34,7 @@ SPDX-License-Identifier: EUPL-1.2
       block-size: 1.25rem;
     }
 
-    /* Icons that point in the reading direction turn round in right-to-left text (docs/SPEC.md, "Multilingual support"). */
+    /* Icons that point in the reading direction turn round in right-to-left text (docs/dev/en/reference/multilingual-support.md, "Right-to-left"). */
     .mirror:dir(rtl) {
       scale: -1 1;
     }

@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// Keyboard movement in the calendar grid (docs/SPEC.md, "Calendar interaction"; "Multilingual support" for
-// right-to-left).
+// Keyboard movement in the calendar grid (docs/dev/en/reference/calendar-interaction.md, "Keyboard";
+// docs/dev/en/reference/multilingual-support.md, "Right-to-left").
 import { ymdFromDay, type DayNumber, type Weekday } from "../../engine/days.ts";
 import { monthBlock, offsetInWeek, type MonthBlock } from "./months.ts";
 
-/** A movement key; "Ctrl+Home" and "Ctrl+End" stand for Home and End with Ctrl (Cmd on macOS). */
+/** A movement key; "Ctrl+Home" and "Ctrl+End" stand for Home and End with Ctrl (or Cmd). */
 export type NavKey = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" | "PageUp" | "PageDown" | "Home" | "End" | "Ctrl+Home" | "Ctrl+End";
 
 /** The keys that move the same way in both views. */

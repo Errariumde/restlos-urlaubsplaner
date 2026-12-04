@@ -37,8 +37,8 @@ class App {
   #selectMode = $state(false);
 
   /**
-   * The touch selection mode (docs/SPEC.md, "Calendar interaction"): a drag or two taps select a range, which the selection bar applies.
-   * Leaving it ends the selection and its hint.
+   * The touch selection mode (docs/dev/en/reference/calendar-interaction.md, "Touch"): a drag or two taps select a
+   * range, which the selection bar applies. Leaving it ends the selection and its hint.
    */
   get selectMode(): boolean {
     return this.#selectMode;

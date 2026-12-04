@@ -7,7 +7,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 Reference for people who write plan files (`.urlaub.json`) and rule sets (`.regeln.json`) by hand, or who want to check what the app wrote. The TypeScript shape of a checked file is `AnyFile` in `src/engine/file/types.ts`. `readFile` in `src/engine/file/read.ts` reads untrusted text and returns either a refusal or the file with a report of everything it dropped, changed or noticed; `writeFile` in `src/engine/file/write.ts` writes a file in the canonical form described here. `npm run plan -- <file>` prints what the engine reads and computes for a plan file or rule set. Day rules have their own reference, [Day rules](day-rules-format.md). To write a file by hand, start from the [minimal examples](#minimal-examples).
 
-A file holds only language-neutral values (IDs, ISO dates, weights with a slash or a decimal point) and is self-contained: it never refers to another file. [Files](files.md) says what each file is for and what is stored where. It carries no timestamp, no time zone, no working hours and nothing about the device or the person that saved it.
+A file holds only language-neutral values (IDs, ISO dates, weights with a slash or a decimal point) and is self-contained: it never refers to another file. [Files](files.md) says what each file is for and what is stored where. It carries no timestamp, no time zone, no working hours and nothing about the device or the person that saved it. The reasons are in [File format choices](../explanation/file-format-choices.md).
 
 ## Kinds and versions
 
@@ -27,6 +27,14 @@ Which schemas `readFile` refuses is listed under [Refused](#refused).
 
 - **Weights** are shares of a day, written as strings: `"1"`, `"1/2"`, `"0"`, `"3/32"`. Readers accept fractions and decimal strings with a decimal point (`"0.5"`); the app writes reduced fractions. A weight lies between 0 and 1 and must be exact in 1/480 day: `"1/7"` and `"0.33"` are invalid (`"0.3"` is 144/480 and valid).
 - **Amounts** (only `plan.allowance`) are written like weights but go from 0 to 10,000 days: `"30"`, `"30.5"`, `"61/2"`.
+- **Weight and amount syntax:** a string has one of three forms, and nothing else is accepted:
+  - an integer, `\d+`;
+  - a decimal, `\d+\.\d+`;
+  - a fraction, `\d+/\d+`, with a denominator other than 0 and at most 12 digits per term after leading zeros.
+
+  In an amount, the integer part of an integer or a decimal also has at most 12 digits after leading zeros.
+
+  There is no whitespace, decimal comma or sign, and no `.5` or `1.`. `"0,5"` and `" 1"` are syntax errors, never read as 0, 5 or 1. `parseWeight` and `parseAmount` in `src/engine/weight.ts` check the syntax, then the range, then the exactness (`WeightError` codes `syntax`, `range`, `inexact`). In a file each is reported as `invalidValue`.
 - **Dates** are ISO dates (`"2027-05-07"`), **months** are `"YYYY-MM"`, **years** are whole numbers; all lie between 1583 and 9999.
 - **IDs** are non-empty strings of at most 200 characters (`"christmas-eve"`). Rule, source and template IDs are unique within their list.
 - **Characters** are counted as Unicode code points.
@@ -91,6 +99,13 @@ Keys in the order the app writes them:
 | `rules` | no, `[]` | List of day rules, see [Day rules](#day-rules). |
 
 `name`, `description` and `references` say what the file is about and what it is based on. Files written by hand may leave them out; the rule sets that come with restlos have all three, and every one of their rules cites a reference (a test enforces it).
+
+Further rules for the rule sets that come with restlos:
+
+- `contract.name` holds the year of the version.
+- `description` has a German and an English text. It names who the rule set is for and what the model can't express. It says that the user must check it against their own contract, with no guarantee.
+
+The steps for their references and rules are in [Holiday data](../howto/holiday-data.md#rule-sets-that-come-with-restlos).
 
 ### References
 
@@ -314,7 +329,7 @@ Nothing of a refused file is loaded. Unknown keys are reported but never looked 
 
 A report entry has a `code`, the `path` of the key itself in the text that was read (`"contract.rules[2].match.month"`, `"plan.days[0].take"`), for an Error `dropped`: what is not loaded because of it (the empty string `""` is the whole file, otherwise the path of the dropped part or key), and, for some codes, `data` with what the message needs. A key that is the empty string is written in a path as two double-quote characters: an unknown top-level key `""` is reported with `path` and `dropped` both the two characters `""` (so only that key is dropped and the file loads), and an empty key inside `contract` at `contract.""`. The report carries no sentences; the app writes them in the UI language. A refusal has a `code`; a stop also has a `path` and `data` where they apply, while `invalidCore` has neither, because its report says where.
 
-`readFile` also returns `positions`: for every kept rule, source, source entry, template, leave day, override and note, its index in the list in the text that was read. Report entries and hints use paths in that text; `textPath` in `src/engine/file/positions.ts` turns a path in the loaded file into one in the text.
+`readFile` also returns `positions`: for every kept rule, source, source entry, template, leave day, override and note, its index in the list in the text that was read. Report entries and hints use paths in that text; `textPath` in `src/engine/file/positions.ts` turns a path in the loaded file into one in the text. `positions` is never saved: `writeFile` writes only the file.
 
 ### Refused
 
@@ -347,7 +362,7 @@ A report entry has a `code`, the `path` of the key itself in the text that was r
 | `personalSourceInRuleSet` | Error | An `otherPlan` or `needed` source in a rule set (`data.type`) | that source dropped |
 | `invalidMinUnit` | Warning | `minUnit` present but invalid | `"1/2"` used |
 | `notMultipleOfMinUnit` | Warning | A leave `take` or an override's `required` that is not a multiple of `minUnit` | kept; the engine computes it exactly |
-| `partSuggested` | Warning | Partial own leave without `part` (`data.part`) | kept with a part: inside the plan period the one that frees the whole day, else the only one whose leave covers work not yet covered, else (where both free the same) the only one whose leave lies on work and not only on time without work, else `"end"` if both free the whole day, else the one the neighbouring days suggest, computed once for the whole plan, otherwise `"end"`; outside the period always `"end"`, without a computation |
+| `partSuggested` | Warning | Partial own leave without `part` (`data.part`) | kept with a part: inside the plan period the one that frees the whole day, else the only one whose leave covers work not yet covered, else (where both free the same) the only one whose leave lies on work and not only on time without work, else `"end"` if both free the whole day, else the one the neighbouring days suggest, computed once for the whole plan without the leave of any requested day, so adjacent partial days without `part` can get other parts than one at a time would, otherwise `"end"`; outside the period always `"end"`, without a computation |
 | `outsidePeriod` | Info | Leave, an override or a note outside the plan period | kept; the calendar doesn't show it |
 
 Error means not loaded and lost when saving, Warning loaded but changed or probably wrong, Info loaded unchanged. `SEVERITY` in `src/engine/file/severity.ts` holds the same values.

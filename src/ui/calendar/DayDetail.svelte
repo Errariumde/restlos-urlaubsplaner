@@ -3,10 +3,10 @@ SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
-  // The detail of a day (docs/SPEC.md, "Detail view"): the date; the required work as a line and a bar of work and
-  // free time; the leave as a line with the "Full day" checkbox and a bar of switches (LeaveBar.svelte), its cost and
-  // the work left; the calendars as bars; the reasons; the problems. A popover next to the cell; a bottom sheet on a
-  // narrow calendar or a touch screen; inline in the gallery.
+  // The detail of a day (docs/dev/en/reference/day-detail.md, "Detail view"): the date; the required work as a line
+  // and a bar of work and free time; the leave as a line with the "Full day" checkbox and a bar of switches
+  // (LeaveBar.svelte), its cost and the work left; the calendars as bars; the reasons; the problems. A popover next
+  // to the cell; a bottom sheet on a narrow calendar or a touch screen; inline in the gallery.
   import type { DayResult, Problem } from "../../engine/counting/plan.ts";
   import { textFor } from "../../engine/file/text.ts";
   import type { Units } from "../../engine/weight.ts";

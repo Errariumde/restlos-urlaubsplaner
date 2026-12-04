@@ -3,8 +3,9 @@ SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
-  // View 1, the month tiles (docs/SPEC.md, "View 1"): one ARIA grid over all months with a roving tabindex,
-  // 4, 3, 2 or 1 tiles per row by the width of the calendar area (container queries).
+  // View 1, the month tiles (docs/dev/en/reference/calendar-views.md, "Month tiles"): one ARIA grid over all
+  // months with a roving tabindex, 4, 3, 2 or 1 tiles per row by the width of the calendar area (container
+  // queries).
   import type { PlanResult, Problem } from "../../engine/counting/plan.ts";
   import type { DayNumber } from "../../engine/days.ts";
   import { formatDate } from "../i18n/format.ts";

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// Checks the UI styles: colours only as tokens, logical properties only, no uppercase text.
-// Scans the .css files and the <style> blocks of the .svelte files in src/ui and src/gallery. Run through `npm run check`.
+// Checks the UI styles of the .css and .svelte files in src/ui and src/gallery with the rules in css-rules.ts
+// (docs/dev/en/reference/controls.md, "Styles", lists what it reads and fails on). Run through `npm run check`.
 /* global console, process, URL */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

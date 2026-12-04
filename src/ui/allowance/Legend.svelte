@@ -3,8 +3,9 @@ SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
-  // The legend's entries (docs/SPEC.md, "Allowance display"): each mark drawn as the cells draw it, with the same
-  // fills, then each calendar with its line. The heading is the allowance panel's, so all its headings look alike.
+  // The legend's entries (docs/dev/en/reference/allowance-display.md, "Legend"): each mark drawn as the cells draw
+  // it, with the same fills, then each calendar with its line. The heading is the allowance panel's, so all its
+  // headings look alike.
   import { textFor } from "../../engine/file/text.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { markText, type Legend } from "./legend.ts";

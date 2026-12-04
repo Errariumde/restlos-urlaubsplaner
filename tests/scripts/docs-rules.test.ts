@@ -61,7 +61,7 @@ describe("checkDocs", () => {
       const just = "It is just one click.\n";
       expect(
         checkDocs([
-          { path: "docs/SPEC.md", text: just },
+          { path: "docs/feasibility.md", text: just },
           { path: "docs/superpowers/plans/p.md", text: just },
           { path: "README.md", text: just },
           { path: "docs/user/en/howto/screenshot.png", text: just },

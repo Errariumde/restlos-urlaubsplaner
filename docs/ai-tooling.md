@@ -13,12 +13,11 @@ As of 2026-11-20. The setup targets Claude Code and stays usable for other agent
 | --- | --- | --- |
 | `AGENTS.md` | Canonical rules for all agents | Codex, Cursor, Copilot, Gemini CLI, Zed, … |
 | `CLAUDE.md` | Imports `@AGENTS.md`, plus a few Claude Code notes | Claude Code |
-| `docs/SPEC.md` | Being emptied: sections marked implemented stay authoritative until they move; the rest tracks planned work. Reference pages are authoritative | linked from `AGENTS.md`, not loaded automatically |
 | `docs/dev/en/howto/*.md` | Procedures (holiday data, UI texts, updates, release, documentation, work packages) | all agents, through the skills or directly |
 | `.claude/skills/*/SKILL.md` | Pointers to those procedures, plus issue triage in full | Claude Code automatically; other agents as plain Markdown |
 | `issues/` | File-based issue tracker for follow-ups and open decisions; conventions in `issues/README.md`, rules in `AGENTS.md`; separate from GitHub issues, which stay the channel for bug reports and ideas from users | all agents |
 
-Why the import instead of `AGENTS.md` alone: Claude Code reads `AGENTS.md` natively only since version 2.1.277, and only when there is no `CLAUDE.md` (nixpkgs 26.05 ships 2.1.223). With both files present it loads only `CLAUDE.md`, so the `@AGENTS.md` import is what loads the shared rules; the import never loads them twice. It works in every version and keeps a single source. The specification is deliberately not imported (about 145 KB in every session); agents read the relevant sections on demand.
+Why the import instead of `AGENTS.md` alone: Claude Code reads `AGENTS.md` natively only since version 2.1.277, and only when there is no `CLAUDE.md` (nixpkgs 26.05 ships 2.1.223). With both files present it loads only `CLAUDE.md`, so the `@AGENTS.md` import is what loads the shared rules; the import never loads them twice. It works in every version and keeps a single source. The spec file, named in the authority rule of `AGENTS.md`, is deliberately not imported; agents read the sections they need on demand.
 
 Block-level HTML comments, such as the SPDX headers, are stripped before `CLAUDE.md` is loaded, so they cost no context.
 
@@ -66,6 +65,10 @@ The procedures live in `docs/dev/en/howto/`, one page per skill name. Each skill
 | `release` | preparing a release | checks, `reuse lint`, SPDX bill of materials, manual test in Firefox ESR; tagging and pushing only by the maintainer |
 | `docs` | writing or moving documentation | one reader, one need and one mode per page, Diátaxis path, text from the spec moved unchanged before the rewrite, citations updated in the same commit, user pages in English and German together |
 | `triage` | choosing issues for the next branch (maintainer only) | checks open issues in `issues/` against the code, proposes a plan, changes status only after confirmation, no commit |
+
+The pointer wording has two reasons. The path to the how-to is written from the repository root because Claude Code shows each skill's base directory, which is not the root. The skill tells the agent to read the how-to again after a conversation summary because only the skill text is attached again, not the files it points to.
+
+Claude Code protects its own configuration. Sandboxed Bash can't write `.claude/settings*.json`, `.claude/skills/`, `.claude/hooks/`, `.claude/agents/`, `.claude/commands/` or `.mcp.json`, and an `allowWrite` entry doesn't lift that. The Write and Edit tools prompt for `.claude/` in the default and acceptEdits modes, and in auto mode a classifier decides. `docs/` needs no prompt. So the procedures in `docs/dev/en/howto/` can be written by an agent, and the control is the review of the commit. A how-to can't grant permissions.
 
 The work package procedure (`docs/dev/en/howto/work-packages.md`) has no skill of its own. In Claude Code it uses the skills of the superpowers plugin (`superpowers@claude-plugins-official`), which each user installs once: `claude plugin install superpowers@claude-plugins-official`. `CLAUDE.md` names the skill for each step and the subagents' models. The other procedures need no external skills. Deliberately left out: a skill for Typst templates, which only makes sense once templates exist.
 

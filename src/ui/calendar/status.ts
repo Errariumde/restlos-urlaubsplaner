@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// What the hint line says after a change (docs/SPEC.md, "Calendar interaction"): the changed day's leave or the
-// number of changed days, or undo and redo, then the allowance left or how far it is exceeded; or why a key did
-// nothing. The status is kept structured and turned into words from the current plan, so a language switch
-// re-renders it and it stays true until the next preview or change replaces it.
+// What the hint line says after a change (docs/dev/en/reference/screen-sizes.md, "Hint line"): the changed day's
+// leave or the number of changed days, or undo and redo, then the allowance left or how far it is exceeded; or why
+// a key did nothing. The status is kept structured and turned into words from the current plan, so a language
+// switch re-renders it and it stays true until the next preview or change replaces it.
 import type { DayNumber } from "../../engine/days.ts";
 import { formatDate, formatDays, pluralCount } from "../i18n/format.ts";
 import type { Locale } from "../i18n/locale.ts";

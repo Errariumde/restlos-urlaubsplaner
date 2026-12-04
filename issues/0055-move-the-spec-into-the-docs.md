@@ -1,8 +1,8 @@
 ---
-status: open
+status: in-progress
 priority: 2
 area: docs
-branch:
+branch: wp-docs-rework
 created: 2026-11-15
 closed:
 ---
@@ -19,14 +19,14 @@ SPDX-License-Identifier: CC-BY-4.0
 
 ## Context
 
-The authority rule in `AGENTS.md` (the "Authority" bullet under "Project"): reference pages are authoritative; `docs/SPEC.md` is being emptied; a section whose status line says "implemented" is authoritative until it moves; docs and code never cite the spec, and existing citations stay until their section moves. Every `##` and `###` section of the spec has a status line directly under its heading, and `npm run check` enforces it. A section whose text has fully moved keeps its heading and one line, ``Status: moved to `<path>`.``, with the repository path of the page it moved to.
+The authority rule in `AGENTS.md` (the "Authority" bullet under "Project"): reference pages are authoritative; `docs/SPEC.md` is being emptied; a section whose status line says "implemented" is authoritative until it moves; docs and code never cite the spec. Every `##` and `###` section of the spec has a status line directly under its heading, and `npm run check` enforces it. A section whose text has fully moved keeps its heading and one line, ``Status: moved to `<path>`.``, with the repository path of the page it moved to.
 
 This issue is the single list that gives every spec section its destination and the phase that moves it.
 
 ## Acceptance criteria
 
 - Every row of the table below is done.
-- Stage 2 of the citation rule is on: no mention of `SPEC.md` anywhere except `issues/` and the one rule in `AGENTS.md`.
+- Stage 2 of the citation rule is on: no mention of `SPEC.md` anywhere except `issues/`, `docs/superpowers/`, the spec itself, the checks of the spec with their tests, the one rule in `AGENTS.md` and the one line of move steps in `docs/dev/en/howto/docs.md`.
 - The indirect mentions listed under Notes are reworded to cite the page their text moved to.
 
 ## Notes
@@ -44,7 +44,7 @@ Each phase is one or more small branches, with `npm run check` passing after eve
   - remove the allowlist entries of the citation check for those two sections.
 - **Phase 3, explanation and status.**
   - The "Recommendation:" paragraphs become plain statements plus explanation pages; rejected alternatives move to explanation.
-  - Decision records under `docs/dev/en/explanation/decisions/`, only for decisions with serious alternatives.
+  - No decision records beyond 0001 (documentation model): the licences need no recorded reasons, and the other choices have explanation pages.
   - Fold in issue 0038 (keep what matters from the AI design documents).
   - Versions, risks and "still to check" items go into issues or a short roadmap page.
 - **Phase 4, built UI behaviour.**
@@ -58,13 +58,13 @@ Each phase is one or more small branches, with `npm run check` passing after eve
 
 ### The citation rule
 
-- **Stage 1 (on since phase 1):** no mention of `SPEC.md` in `docs/user/`, `docs/dev/` and `.claude/skills/`, except the files on the check's allowlist. Each allowlist entry names what removes it.
-- **Stage 2 (after phase 4):** no mention of `SPEC.md` anywhere except `issues/` and the one rule in `AGENTS.md`. Besides the code comments that cite moved sections, these lines need rewriting by then:
-  - `README.md` L12 and L41, the pointers to the spec;
-  - `AGENTS.md` L40 ("feasibility tests from the spec") and L67 (the reason for "Sizes", phase 4 with "Controls, icons and fonts");
-  - `CONTRIBUTING.md` L26 ("including `docs/SPEC.md`");
-  - `docs/ai-tooling.md` L16 (the spec's row in the table of instruction files);
-  - `docs/feasibility.md` L8 (which spec sections build on the results).
+- **Stage 1 (on from phase 1 to the end of phase 4, replaced by stage 2):** no mention of `SPEC.md` in `docs/user/`, `docs/dev/` and `.claude/skills/`, except the files on the check's allowlist.
+- **Stage 2 (on since the end of phase 4):** no mention of `SPEC.md` anywhere, by path or by the word `SPEC` (`checkSpecCitations`, `scripts/citation-rules.ts`). Exempt (`SPEC_CITATION_EXEMPT`): `issues/`, where open issues may cite the section they implement and done issues are history; `docs/superpowers/`, which is outside the repository by rule; `docs/SPEC.md` itself; and the checks of the spec with their tests, which name the file they check. The allowlist (`SPEC_CITATION_ALLOWLIST`) allows one citing line per file, and a second one fails: the authority rule in `AGENTS.md` and the move steps in `docs/dev/en/howto/docs.md`, both removed when `docs/SPEC.md` is deleted. Besides the code comments that cited moved sections, these lines were rewritten before it went on:
+  - `README.md` L12 and L41: point to the developer documentation in `docs/dev/en/` and the roadmap;
+  - `AGENTS.md` L40: "feasibility tests (`docs/feasibility.md`)";
+  - `CONTRIBUTING.md` L26: "including `docs/SPEC.md`" cut;
+  - `docs/ai-tooling.md` L16: the spec's row in the table of instruction files cut;
+  - `docs/feasibility.md` L8: names the reference and explanation pages that build on the results.
 
 ### Doing a row early
 
@@ -83,7 +83,7 @@ A feature branch may do a row before its phase. The steps of a move are in `docs
 
 | Section | Status | Destination | Phase |
 | --- | --- | --- | --- |
-| [ ] Goals and scope | not a requirement | `docs/dev/en/explanation/goals-and-scope.md` (new) | 3 |
+| [x] Goals and scope | not a requirement | `docs/dev/en/explanation/goals-and-scope.md` (new) | 3 |
 | [x] Delivery format | partly implemented | the browsers and the built part of the first `file://` bullet: `docs/dev/en/reference/browsers-and-file-urls.md`, phase 2; the recommendation and "No desktop wrapper": `docs/dev/en/explanation/delivery-format.md`, phase 2; the bullet on network access: `docs/dev/en/reference/security.md`, phase 2; the Pages version, the Pages layout, saving, browser storage (IndexedDB) and the other planned parts stay as tracking | 2 |
 | [x] Holiday sources and work week | not a requirement | the recommendation: `docs/dev/en/explanation/holiday-sources.md` | 2 |
 | [x] Rule types of the core | implemented | `docs/dev/en/reference/holiday-rules.md` | 2 |
@@ -99,29 +99,29 @@ A feature branch may do a row before its phase. The steps of a move are in `docs
 | [x] Date arithmetic | implemented | `docs/dev/en/reference/architecture.md` | 2 |
 | [x] Files: plan file, rule set and settings | partly implemented | the use of each file and what is stored where: `docs/dev/en/reference/files.md`; the recommendation: `docs/dev/en/explanation/file-kinds.md`; planned parts stay as tracking | 2 |
 | [x] Content of the files | partly implemented | `docs/dev/en/reference/file-format.md`; planned parts stay as tracking | 2 |
-| [ ] File operations (editor behavior) | partly implemented | opening the bundled example: `docs/dev/en/reference/start-screen.md` (new); planned parts stay as tracking | 4 |
+| [x] File operations (editor behavior) | partly implemented | opening the bundled example: `docs/dev/en/reference/start-screen.md`; planned parts stay as tracking | 4 |
 | [x] What is stored where | partly implemented | `docs/dev/en/reference/files.md`; planned parts stay as tracking | 2 |
 | [x] Format | partly implemented | cut where the file format reference says it already, the rest to `docs/dev/en/reference/file-format.md`; planned parts stay as tracking | 2 |
 | [x] Sharing and validation | partly implemented | cut where the file format reference says it already (done); what remains, the worker and the handover to the page: `docs/dev/en/reference/architecture.md`, phase 2; planned parts stay as tracking | 2 |
-| [ ] Operation (UI/UX) | not a requirement | the recommendation: `docs/dev/en/explanation/ui-principles.md` (new) | 3 |
-| [ ] View 1: Month tiles | implemented | `docs/dev/en/reference/calendar-views.md` (new) | 4 |
-| [ ] View 2: Month columns | partly implemented | `docs/dev/en/reference/calendar-views.md` (new), with "Align by weekday" and calendar weeks; planned parts stay as tracking | 4 |
-| [ ] Day cell: what is shown how | partly implemented | `docs/dev/en/reference/day-cell.md` (new); planned parts stay as tracking | 4 |
-| [ ] Screen sizes | implemented | `docs/dev/en/reference/screen-sizes.md` (new) | 4 |
-| [ ] First start | partly implemented | `docs/dev/en/reference/start-screen.md` (new); planned parts stay as tracking | 4 |
-| [ ] Calendar interaction | partly implemented | `docs/dev/en/reference/calendar-interaction.md` (new), with "Range rules" as a heading; "Detail view" and "Leave bar" as headings of `docs/dev/en/reference/day-detail.md` (new); planned parts stay as tracking | 4 |
-| [ ] Allowance display | partly implemented | `docs/dev/en/reference/allowance-display.md` (new); planned parts stay as tracking | 4 |
-| [ ] Problems | partly implemented | `docs/dev/en/reference/problems.md` (new); planned parts stay as tracking | 4 |
-| [ ] Colors, light and dark mode | partly implemented | `docs/dev/en/reference/colors.md` (new); planned parts stay as tracking | 4 |
-| [ ] Multilingual support (from the start) | partly implemented | the glossary: `docs/dev/en/reference/glossary.md`, phase 2, moved; the rest: `docs/dev/en/reference/multilingual-support.md` (new), phase 4; planned parts stay as tracking | 2, 4 |
-| [ ] Accessibility | partly implemented | `docs/dev/en/reference/accessibility.md` (new); planned parts stay as tracking | 4 |
-| [ ] Built-in help | partly implemented | the calendar's keys, V, W and K: `docs/dev/en/reference/keyboard-shortcuts.md` (new), phase 4; "View example": `docs/dev/en/reference/start-screen.md` (new), phase 4; the chapters: help, phase 5; planned parts (sources, build, syntax, topic IDs, dialog) stay as tracking | 4, 5 |
-| [ ] Controls, icons and fonts | partly implemented | `docs/dev/en/reference/controls.md` (new); planned parts stay as tracking | 4 |
-| [ ] Output: .ics and PDF | not a requirement | the recommendation: `docs/dev/en/explanation/pdf-with-typst.md` (new) | 3 |
+| [x] Operation (UI/UX) | not a requirement | the recommendation: `docs/dev/en/explanation/ui-principles.md` (new) | 3 |
+| [x] View 1: Month tiles | implemented | `docs/dev/en/reference/calendar-views.md` | 4 |
+| [x] View 2: Month columns | partly implemented | `docs/dev/en/reference/calendar-views.md`, with "Align by weekday" and calendar weeks; planned parts stay as tracking | 4 |
+| [x] Day cell: what is shown how | partly implemented | `docs/dev/en/reference/day-cell.md`; planned parts stay as tracking | 4 |
+| [x] Screen sizes | implemented | `docs/dev/en/reference/screen-sizes.md` | 4 |
+| [x] First start | partly implemented | `docs/dev/en/reference/start-screen.md`; planned parts stay as tracking | 4 |
+| [x] Calendar interaction | partly implemented | `docs/dev/en/reference/calendar-interaction.md`, with "Range rules" as a heading; "Detail view" and "Leave bar" as headings of `docs/dev/en/reference/day-detail.md`; planned parts stay as tracking | 4 |
+| [x] Allowance display | partly implemented | `docs/dev/en/reference/allowance-display.md`; planned parts stay as tracking | 4 |
+| [x] Problems | partly implemented | `docs/dev/en/reference/problems.md`; planned parts stay as tracking | 4 |
+| [x] Colors, light and dark mode | partly implemented | `docs/dev/en/reference/colors.md`; planned parts stay as tracking | 4 |
+| [x] Multilingual support (from the start) | partly implemented | the glossary: `docs/dev/en/reference/glossary.md`, phase 2, moved; the rest: `docs/dev/en/reference/multilingual-support.md`, phase 4; planned parts stay as tracking | 2, 4 |
+| [x] Accessibility | partly implemented | `docs/dev/en/reference/accessibility.md`; the screen reader check: `docs/dev/en/reference/test-strategy.md`; planned parts stay as tracking | 4 |
+| [x] Built-in help | partly implemented | the calendar's keys, V, W and K: `docs/dev/en/reference/keyboard-shortcuts.md`, phase 4, moved; "View example": `docs/dev/en/reference/start-screen.md`, phase 4, moved; the chapters: help, phase 5, which writes them when the help is built (the row is done: its built parts moved, and the rest is planned); planned parts (sources, build, syntax, topic IDs, dialog, Ctrl+S, Ctrl+O, ?, the menu-only commands, the Save and Open buttons, the file drop, "Save as own file" for the example) stay as tracking | 4, 5 |
+| [x] Controls, icons and fonts | partly implemented | `docs/dev/en/reference/controls.md`; planned parts stay as tracking | 4 |
+| [x] Output: .ics and PDF | not a requirement | the recommendation: `docs/dev/en/explanation/pdf-with-typst.md` (new) | 3 |
 | [ ] .ics export (RFC 5545) | planned | stays as tracking | – |
-| [ ] PDF: variants | planned | the rejected alternatives: `docs/dev/en/explanation/pdf-with-typst.md` (new); the rest stays as tracking | 3 |
+| [x] PDF: variants | planned | the rejected alternatives: `docs/dev/en/explanation/pdf-with-typst.md` (new); the rest stays as tracking | 3 |
 | [ ] Own templates: workflow and help | planned | stays as tracking | – |
-| [ ] Architecture, technology and tests | partly implemented | the engine, the worker, the single-file build and the size budget: `docs/dev/en/reference/architecture.md`, phase 2; the test strategy: `docs/dev/en/reference/test-strategy.md`, phase 2; the recommendation: `docs/dev/en/explanation/architecture-choices.md`, phase 2; the open feasibility tests: issues or the roadmap page, phase 3; planned parts stay as tracking | 2, 3 |
+| [x] Architecture, technology and tests | partly implemented | the engine, the worker, the single-file build and the size budget: `docs/dev/en/reference/architecture.md`, phase 2; the test strategy: `docs/dev/en/reference/test-strategy.md`, phase 2; the recommendation: `docs/dev/en/explanation/architecture-choices.md`, phase 2; the open feasibility tests: issues or the roadmap page, phase 3; planned parts stay as tracking | 2, 3 |
 | [x] Dependencies and supply chain | not a requirement | the recommendation: `docs/dev/en/explanation/supply-chain.md` | 2 |
 | [x] Dependencies | partly implemented | the whole table to `docs/dev/en/reference/dependencies.md`: it is the list of approved packages, and an approval applies today also for a package that isn't installed yet (ical.js, markdown-it, mdBook, typst.ts); the page marks which packages are installed. The same commit re-points `AGENTS.md` L58 ("only packages listed in the spec") to that page | 2 |
 | [x] Measures against supply chain attacks | implemented | `docs/dev/en/reference/dependencies.md` | 2 |
@@ -143,16 +143,25 @@ A feature branch may do a row before its phase. The steps of a move are in `docs
 | [x] Releases and updates | partly implemented | the release checklist: `docs/dev/en/howto/release.md`, the canonical copy, which gained the four steps only the spec's checklist had: the size budget, checking the data status of the holiday rules, and the `.typ` export and the Pages version on a phone, both marked as planned for version 1; the version and update rules: `docs/dev/en/reference/releases.md`; planned parts stay as tracking | 2 |
 | [x] Maintaining holiday data | partly implemented | `docs/dev/en/howto/holiday-data.md`, the canonical copy, phase 2; the notice that data can become outdated: help, phase 5 | 2, 5 |
 | [ ] Privacy | planned | help and `README.md`; unbuilt parts stay as tracking | 5 |
-| [ ] Stages, risks, decisions | not a requirement | the versions and risks: `docs/dev/en/explanation/roadmap.md` (new) and issues; the decisions: decision records in `docs/dev/en/explanation/decisions/` | 3 |
+| [x] Stages, risks, decisions | not a requirement | the versions and risks: `docs/dev/en/explanation/roadmap.md`; the items still to check: issue 0059 (checks before the first publication); the decisions: cut where a page, an issue or `AGENTS.md` states them | 3 |
 
 ### Indirect mentions
 
 Found with `git grep -n -i -E "the spec('s)?\b|\bSPEC\b"` in `src`, `scripts`, `e2e`, `tests` and `docs`: these lines refer to `docs/SPEC.md` without its file name, so the citation check doesn't see them. Each is reworded when the text it points to moves.
 
-- `docs/feasibility.md` L67: "The spec relies on documentation", the calendar apps' behaviour on re-import in ".ics export (RFC 5545)" and the feasibility table of "Architecture, technology and tests"; planned, so it rewords when the .ics export is built.
+- `docs/feasibility.md` L69: "The spec relies on documentation", the calendar apps' behaviour on re-import in ".ics export (RFC 5545)"; planned, so it rewords when the .ics export is built.
 
 More lines name the spec in a rule or in the description of a check, not as a citation, and go when `docs/SPEC.md` is deleted:
 
 - `docs/dev/en/howto/docs.md` L18 ("Docs never cite the spec");
-- `docs/ai-tooling.md` L21 ("The specification is deliberately not imported") and L67 ("text from the spec moved unchanged");
-- `AGENTS.md` L28 (the check fails on spec section names that don't resolve and on citations of the spec), L35 and L74 (the spec status check).
+- `docs/ai-tooling.md` L20 ("The spec file is deliberately not imported") and L66 ("text from the spec moved unchanged");
+- `AGENTS.md` L28 (the check fails on spec section names that don't resolve and on citations of the spec), L35 and L80 (the spec status check), and L44 (a call that "keeps to the reference and the spec");
+- `CONTRIBUTING.md` L14, `docs/dev/en/howto/release.md` L13 and `docs/dev/en/reference/build-and-ci.md` L28 (each names the spec status check in the list of what `npm run check` runs);
+- `.claude/skills/docs/SKILL.md` L3 (the skill's description: "moving text out of the spec").
+
+### Facts and reasons to write in when a section moves
+
+These are decided, but their text isn't in any page yet. Whoever moves the section writes the note in, in the register of the destination page.
+
+- **"File operations (editor behavior)", Restore:** the restore page has a checkbox "Don't keep recovery copies anymore" because restoring this time and keeping copies in future are separate decisions. Ticking it stops writing copies, since a copy that is never offered would only sit in storage. The reason is for this one control, so it goes with Restore when Restore is built and moves, not into the page on UI principles.
+- **"Built-in help" and "Documentation website":** planned work for the help (phase 5) and the website (phase 6). User docs have no quadrant in the website URL (`/docs/de/day-rules.html`). The twin check compares headings, anchors, topic links and placeholders. The converter fails on unresolved placeholders and unknown node types, and allows links only to topic IDs or allowlisted `https:` URLs.

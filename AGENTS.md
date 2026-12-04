@@ -11,7 +11,7 @@ Instructions for AI coding agents (Claude Code, Codex, Cursor, Copilot, …) wor
 
 restlos is an offline vacation planner delivered as a single HTML file (plus a GitHub Pages web app). German and English UI. Hobby project, open source.
 
-- **Authority:** Reference pages in `docs/dev/en/reference/` describe what is built. They are authoritative: if code and reference disagree, or a page is unclear, decide as "Decisions" under "Working style" says. Issue 0055 (move the spec into the docs) lists the phases and each section's destination; `docs/dev/en/howto/docs.md` has the steps for a move. `docs/SPEC.md` is being emptied. A section whose status line says "implemented" is authoritative until it moves; everything else in it is tracking for planned work. Follow `SPEC.md` when a task implements a part of it; move that part into reference in the same commit; never change existing code toward it unasked. Docs and code never cite `SPEC.md`: existing citations stay until their section moves. If new code or a new doc needs a spec section, move that section into reference first and cite the reference page. Issues may cite it. Explanation pages and decision records say why; they are not requirements.
+- **Authority:** Reference pages in `docs/dev/en/reference/` describe what is built. They are authoritative: if code and reference disagree, or a page is unclear, decide as "Decisions" under "Working style" says. Issue 0055 (move the spec into the docs) lists the phases and each section's destination; `docs/dev/en/howto/docs.md` has the steps for a move. `docs/SPEC.md` is being emptied. A section whose status line says "implemented" is authoritative until it moves; everything else in it is tracking for planned work. Follow `SPEC.md` when a task implements a part of it; move that part into reference in the same commit; never change existing code toward it unasked. Docs and code never cite `SPEC.md`. If new code or a new doc needs a spec section, move that section into reference first and cite the reference page. Issues may cite it. Explanation pages and decision records say why; they are not requirements.
 - **AI tooling rationale:** `docs/ai-tooling.md`.
 
 ## Language conventions
@@ -25,7 +25,7 @@ restlos is an offline vacation planner delivered as a single HTML file (plus a G
 - Everything in the repository must make sense from the repository alone: no pointers to chats, sessions, review rounds, rulings or files outside it. Write the reason or the rule itself.
 - A short reference never stands alone: a decision number such as "D4" or an issue number such as "issue 0032" always gets a short description next to it, for example "issue 0032 (light/dark switch not instant in Firefox ESR)".
 - `docs/superpowers/` holds design and plan documents written with AI tools. Treat it as outside the repository and as if it could disappear at any time: nothing else links to it or depends on it. **Only the maintainer may delete it or anything in it; agents never do.**
-- `npm run check` fails on links into `docs/superpowers/`, on rulings and on review files from outside the repository. It also fails on `docs/…` paths, Markdown link targets, anchors and spec section names that don't resolve, on citations of the spec in `docs/user/`, `docs/dev/` and `.claude/skills/`, on missing or malformed spec status lines and on breaks of the docs style rules.
+- `npm run check` fails on links into `docs/superpowers/`, on rulings and on review files from outside the repository. It also fails on `docs/…` paths, Markdown link targets, anchors and spec section names that don't resolve, on citations of the spec outside `issues/`, `docs/superpowers/`, the spec and its checks with their tests, apart from the authority rule and the move steps of the docs how-to, on missing or malformed spec status lines and on breaks of the docs style rules.
 
 ## Documentation
 
@@ -37,7 +37,7 @@ restlos is an offline vacation planner delivered as a single HTML file (plus a G
 ## Working style
 
 - Small, reviewable steps. Engine functions get tests before UI builds on them.
-- Order of work: feasibility tests from the spec → engine (holidays, counting model, file format) → UI → exports.
+- Order of work: feasibility tests (`docs/feasibility.md`) → engine (holidays, counting model, file format) → UI → exports.
 - Run `npm run check` before declaring a task done.
 - **Work packages:** agents work on their own, one work package after another, until issue 0058 (version 1) is done. The steps are in `docs/dev/en/howto/work-packages.md`.
 - **Decisions:** agents don't stop to ask the maintainer.
@@ -70,7 +70,7 @@ restlos is an offline vacation planner delivered as a single HTML file (plus a G
   - No worktree checks out the branch `main`. Remove each worktree when its work is done.
   - Never push, tag or sign: the maintainer reviews, signs and pushes. Always commit unsigned: `git -c commit.gpgsign=false commit …` turns signing off whatever the Git configuration says (Claude Code: see `CLAUDE.md`); never use the maintainer's keys or SSH agent.
 - **npm usage:** run tools through npm scripts (`npm run …`), never `npx`: without a TTY, npx installs missing packages without asking, bypassing the lockfile. `ignore-scripts=true` also skips `pre*`/`post*` scripts, so don't rely on them.
-- **Sizes:** rem for font sizes, spacing, anything that holds text, and breakpoints, also the width limits in code (`src/ui/state/width.ts`); px only for what must not grow with the text: borders, outlines, shadows, patterns and marks up to 16 px. `npm run check` fails on font sizes and breakpoints in px and on px boxes over 16 px. The reason is in `docs/SPEC.md`, "Controls, icons and fonts".
+- **Sizes:** rem for font sizes, spacing, anything that holds text, and breakpoints, also the width limits in code (`src/ui/state/width.ts`); px only for what must not grow with the text: borders, outlines, shadows, patterns and marks up to 16 px. `npm run check` fails on font sizes and breakpoints in px and on px boxes over 16 px. The reason is in `docs/dev/en/explanation/ui-principles.md`, "Why".
 - **Browsers:** only features available in the current Firefox ESR. Playwright's Firefox is not the ESR; check ESR behaviour manually with `firefox-esr` from the dev shell.
 - **Licensing (REUSE):** every new file gets SPDX headers (`SPDX-FileCopyrightText`, `SPDX-License-Identifier`) or an entry in `REUSE.toml`. Code, data and configuration: EUPL-1.2; templates/examples: MIT-0; documentation (Markdown, including agent instructions and skills): CC-BY-4.0; generated lockfiles: CC0-1.0. Missing license texts are added with `reuse download <SPDX-ID>`. `reuse lint` must pass.
 

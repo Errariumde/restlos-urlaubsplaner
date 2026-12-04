@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// Edge autoscroll (docs/SPEC.md, "Calendar interaction"): a drag held near the edge of the visible calendar
-// scrolls the page, or the month columns sideways, and the range follows without the pointer moving; so does a
-// wheel turn during the drag. The edges are the sticky region at the top and the selection bar at the bottom.
-// No timing: each test polls until the scroll and the range have moved. The example plan runs through 2027.
+// Edge autoscroll (docs/dev/en/reference/calendar-interaction.md, "Mouse"): a drag held near the edge of the
+// visible calendar scrolls the page, or the month columns sideways, and the range follows without the pointer
+// moving; so does a wheel turn during the drag. The edges are the sticky region at the top and the selection bar
+// at the bottom. No timing: each test polls until the scroll and the range have moved. The example plan runs
+// through 2027.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayFromYmd } from "../src/engine/days.ts";
 import { expectNoPageProblems, openApp, openExampleFromStart } from "./helpers.ts";

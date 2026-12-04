@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// The leave bar of the day detail (docs/SPEC.md, "Detail view"): the day in parts of the plan's smallest leave unit,
-// each part with work a switch drawn over its working time; time without work, and the parts that mandatory leave or
-// another plan's leave cover wholly, as fixed blocks; and the "Full day" checkbox. Own leave that overlaps no work at
-// all (from a file) turns the time without work it covers into switches that take it away. The bar draws leave where
-// it lies in the day: own and mandatory leave at the start or the end as its `part` says, another plan's leave at its
-// span. No press books own leave that would lie only on time without work.
+// The leave bar of the day detail (docs/dev/en/reference/day-detail.md, "Leave bar"): the day in parts of the plan's
+// smallest leave unit, each part with work a switch drawn over its working time; time without work, and the parts
+// that mandatory leave or another plan's leave cover wholly, as fixed blocks; and the "Full day" checkbox. Own leave
+// that overlaps no work at all (from a file) turns the time without work it covers into switches that take it away.
+// The bar draws leave where it lies in the day: own and mandatory leave at the start or the end as its `part` says,
+// another plan's leave at its span. No press books own leave that would lie only on time without work.
 import { evaluateLeave, type LeaveKind, type LeavePiece } from "../../engine/counting/leave.ts";
 import type { DayResult } from "../../engine/counting/plan.ts";
 import type { Part } from "../../engine/counting/types.ts";

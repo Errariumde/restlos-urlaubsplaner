@@ -5,7 +5,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 # Holiday data format
 
-Reference for the country data files in `src/data/holidays/` (one JSON file per country, for example `de.json`). The TypeScript shape is `CountryData` in `src/engine/holidays/types.ts`; `validateCountryData` in `src/engine/holidays/validate.ts` checks a file and reports every problem it finds, including unknown keys. The procedure for changing holiday data is in [`docs/dev/en/howto/holiday-data.md`](../howto/holiday-data.md).
+Reference for the country data files in `src/data/holidays/` (one JSON file per country, for example `de.json`). The TypeScript shape is `CountryData` in `src/engine/holidays/types.ts`; `validateCountryData` in `src/engine/holidays/validate.ts` checks a file and reports every problem it finds, including unknown keys. Its messages are English developer text, outside the message catalogs. The procedure for changing holiday data is in [`docs/dev/en/howto/holiday-data.md`](../howto/holiday-data.md).
 
 ## Top level
 
@@ -59,6 +59,8 @@ Two rules may produce the same day (in Germany, 1 May 2008 was both Labour Day a
 | `weekdayRelative` | `weekday`, `relation`, `month`, `day` | The `weekday` relative to the reference date `month`/`day` (never 29 February). `before` and `after` are strict: the reference date itself never matches. `onOrBefore` and `onOrAfter` include it. Example: the Day of Repentance and Prayer is `wed` `before` 11-23, so it is 16 November when 23 November is itself a Wednesday. |
 | `nthWeekday` | `month`, `weekday`, `n` | The `n`-th `weekday` of the month, `n` = 1 … 4, or `-1` for the last one. |
 | `once` | `date` | The ISO date, only in its own year. |
+
+An occurrence may fall into the neighbouring calendar year: a `weekdayRelative` rule such as `mon` `before` 01-01, or an `easter` or `orthodoxEaster` offset far from Easter. It still belongs to the rule's year, also for `validFrom` and `validUntil` (`holidaysBetween` in `src/engine/holidays/holidays.ts`).
 
 ## Local rules
 

@@ -185,26 +185,53 @@ export function checkCitations(files: readonly TextFile[]): string[] {
   return [...errors];
 }
 
-/** Where docs and code must not cite the spec yet; the rest of the repository follows as its sections move. */
-export const SPEC_CITATION_SCOPE: readonly string[] = ["docs/user/", "docs/dev/", ".claude/skills/"];
+// Stage 2 of the spec citation rule: no file cites docs/SPEC.md, by path or by the word SPEC, except the
+// exempt paths and one line in each allowlisted file. A line counts once, however many mentions it has.
 
-/** Scoped files that may still cite the spec, each with the step that removes it. */
+/**
+ * Paths that may cite the spec freely; an entry ending in `/` is a folder. `issues/`: open issues may cite the
+ * section they implement, and done issues are history. `docs/superpowers/`: outside the repository by rule.
+ * `docs/SPEC.md` itself. The checks of the spec and their tests, because they name the file they check.
+ */
+export const SPEC_CITATION_EXEMPT: readonly string[] = [
+  "issues/",
+  "docs/superpowers/",
+  "docs/SPEC.md",
+  "scripts/citation-rules.ts",
+  "scripts/spec-status-rules.ts",
+  "scripts/check-references.js",
+  "tests/scripts/citation-rules.test.ts",
+  "tests/scripts/spec-status-rules.test.ts",
+  "tests/scripts/reference-rules.test.ts",
+];
+
+/** Files that may cite the spec on one line, each with the step that removes it; a further citing line fails. */
 export const SPEC_CITATION_ALLOWLIST: Readonly<Record<string, string>> = {
+  "AGENTS.md": "removed when docs/SPEC.md is deleted",
   "docs/dev/en/howto/docs.md": "removed when docs/SPEC.md is deleted",
 };
 
 const SPEC_CITATION = /SPEC\.md|\bSPEC\b/;
 
-/** One line per line of a scoped file that cites the spec: `path:line: what it is; what to do instead`. */
+function exemptFromSpecCitations(path: string): boolean {
+  return SPEC_CITATION_EXEMPT.some((entry) => (entry.endsWith("/") ? path.startsWith(entry) : path === entry));
+}
+
+/** One line per line that cites the spec, after an allowlisted file's first: `path:line: what it is; what to do instead`. */
 export function checkSpecCitations(files: readonly TextFile[]): string[] {
   const errors: string[] = [];
   for (const { path, text } of files) {
-    if (!SPEC_CITATION_SCOPE.some((scope) => path.startsWith(scope)) || path in SPEC_CITATION_ALLOWLIST) continue;
+    if (exemptFromSpecCitations(path)) continue;
+    const reason = SPEC_CITATION_ALLOWLIST[path];
+    let oneLeft = reason !== undefined;
     text.split("\n").forEach((line, index) => {
-      if (SPEC_CITATION.test(line))
-        errors.push(
-          `${path}:${String(index + 1)}: a citation of the spec, which docs and code never cite; cite the reference page, or move the section into docs/dev/en/reference/ first.`,
-        );
+      if (!SPEC_CITATION.test(line)) return;
+      const at = `${path}:${String(index + 1)}`;
+      if (oneLeft) oneLeft = false;
+      else if (reason !== undefined)
+        errors.push(`${at}: a further citation of the spec in a file the allowlist allows one (${reason}); cite the reference page instead.`);
+      else
+        errors.push(`${at}: a citation of the spec, which docs and code never cite; cite the reference page, or move the section into docs/dev/en/reference/ first.`);
     });
   }
   return errors;

@@ -81,5 +81,5 @@ Tests:
 ## Notes
 
 - Week, period, leave and overrides are passed by reference into `PlanInput`. That is fine as long as the engine never mutates them. Keep it in mind if it ever does.
-- A top-level JSON value that isn't an object is refused as `unknownSchema`. The design doesn't say which code to use; this is acceptable.
-- Decided on 2026-10-23 (design `2026-10-23-required-and-optional-parts-design.md`): a dropped entry keeps its Errors and loses its Warnings and Infos.
+- A top-level JSON value that isn't an object is refused as `unknownSchema`. There is no code of its own for it; this is acceptable: reading stops only where nothing reliable can follow, and such a value has no `schema` to tell what the rest could contain (`docs/dev/en/explanation/file-format-choices.md`, "Why reading works this way").
+- Decided on 2026-10-23: a dropped entry keeps its Errors and loses its Warnings and Infos, because its Warnings and Infos describe values as loaded and nothing of it was loaded (`docs/dev/en/explanation/file-format-choices.md`, "Why reading works this way").

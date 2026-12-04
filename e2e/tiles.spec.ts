@@ -5,7 +5,7 @@
 // dragging. The example plan runs from January to December 2027 and has leave from 2 to 13 August.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayFromYmd } from "../src/engine/days.ts";
-import { expectNoPageProblems, openApp, openExampleFromStart, openGallery } from "./helpers.ts";
+import { expectNoPageProblems, laneCounts, numbersOverLanes, openApp, openExampleFromStart, openExampleWithLanes, openGallery } from "./helpers.ts";
 
 const cell = (page: Page, month: number, day: number): Locator => page.locator(`[data-day="${String(dayFromYmd(2027, month, day))}"]`);
 const hint = (page: Page): Locator => page.locator('[aria-live="polite"]');
@@ -213,6 +213,23 @@ test.describe("on a phone", () => {
     await expectNoPageProblems(page);
   });
 });
+
+// The lanes lie at the bottom of the cell and the day number at the top; the number never overlaps a lane
+// (docs/dev/en/reference/day-cell.md, "Layers", item 4). 552 px is the narrowest the tiles get: a calendar of
+// 520 px, two tiles per row, cells of about 28 px; 873 px is the same calendar beside the sidebar.
+for (const width of [552, 873, 1280]) {
+  test.describe(`at ${String(width)} px`, () => {
+    test.use({ locale: "en-GB", viewport: { width, height: 800 } });
+
+    test("the day number never overlaps a lane", async ({ page }) => {
+      await openExampleWithLanes(page);
+      await expect(cell(page, 9, 16)).toHaveAttribute("aria-label", /lane-more/);
+      expect(await laneCounts(page)).toEqual({ "1": 51, "2": 3, "3": 1, "3+": 1 });
+      expect(await numbersOverLanes(page)).toEqual([]);
+      await expectNoPageProblems(page);
+    });
+  });
+}
 
 test.describe("on a touch screen", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "Touch is emulated in Chromium only.");

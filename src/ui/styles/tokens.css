@@ -1,11 +1,11 @@
 /* SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors */
 /* SPDX-License-Identifier: EUPL-1.2 */
 
-/* The design tokens. This file is the scheme "Standard"; user schemes overwrite the --r-* properties with style.setProperty().
+/* The design tokens. This file is the scheme "Standard"; a user scheme, planned, will overwrite the --r-* properties with style.setProperty().
    Each role is light-dark(<light>, <dark>), so a scheme sets one value per role for both modes, and the mode is only
    color-scheme on <html>: light, dark or "light dark", which follows prefers-color-scheme. App.svelte sets it from the mode
-   (docs/SPEC.md, "Colors, light and dark mode"). Colours exist only in this file.
-   The colours mixed from other roles stay color-mix() of those roles, so they follow a user scheme too.
+   (docs/dev/en/reference/colors.md, "Mode"). Colours exist only in this file.
+   The colours mixed from other roles stay color-mix() of those roles, so they will follow a user scheme too.
    A finished value per mode was tried: in Firefox ESR on a desktop the switch took as long as with these tokens. What made it
    slow was the reduced-motion reset in reset.css (issue 0032, light/dark switch not instant in Firefox ESR).
    Neutrals take one hue (--nh) and one chroma factor (--nk); --nk 0 gives pure greys.
@@ -32,7 +32,7 @@
     --r-primary-hover: light-dark(oklch(31% 0.1 258), oklch(54% 0.1 258));
     --r-focus: light-dark(oklch(45% 0.19 262), oklch(78% 0.13 262));
 
-    /* Controls (docs/SPEC.md, "Controls, icons and fonts"): the fill is --r-surface-raised, one step lighter than the surface; the bottom edge is
+    /* Controls (docs/dev/en/reference/controls.md, "Buttons"): the fill is --r-surface-raised, one step lighter than the surface; the bottom edge is
        darker than --r-border-strong and disappears while pressed. */
     --r-control-hover: light-dark(oklch(96.5% calc(var(--nk) * 0.005) var(--nh)), oklch(29% calc(var(--nk) * 0.009) var(--nh)));
     --r-control-edge: light-dark(oklch(38% calc(var(--nk) * 0.014) var(--nh)), oklch(42% calc(var(--nk) * 0.012) var(--nh)));
@@ -46,7 +46,7 @@
     --r-weekend: light-dark(oklch(92% calc(var(--nk) * 0.009) var(--nh)), oklch(29% calc(var(--nk) * 0.009) var(--nh)));
     --r-holiday: light-dark(oklch(90% 0.075 80), oklch(38% 0.06 75));
     --r-half-required: light-dark(oklch(95.5% calc(var(--nk) * 0.006) var(--nh)), oklch(26% calc(var(--nk) * 0.008) var(--nh)));
-    /* One blue for full and half leave in each mode (maintainer, 2026-11-04: L2 light, D+ dark). */
+    /* One blue for full and half leave in each mode. */
     --r-leave-full: light-dark(oklch(64% 0.14 252), oklch(52% 0.13 250));
     --r-leave-half: light-dark(oklch(64% 0.14 252), oklch(52% 0.13 250));
     --r-mandatory: light-dark(oklch(48% 0.15 295), oklch(72% 0.12 295));
@@ -64,7 +64,7 @@
     --r-other-plan: light-dark(oklch(50% 0.17 320), oklch(75% 0.13 320));
     /*
      * The fills of the day types and of mandatory leave, pattern and colour: the cells, the detail's bars and the
-     * legend draw them alike (docs/SPEC.md, "Day cell: what is shown how").
+     * legend draw them alike (docs/dev/en/reference/day-cell.md, "Layers").
      */
     --r-fill-weekend: repeating-linear-gradient(in srgb 135deg, transparent 0 4px, var(--r-day-pattern) 4px 5px), var(--r-weekend);
     --r-fill-holiday: radial-gradient(circle, var(--r-day-pattern) 0 1px, transparent 1.5px) 0 0 / 6px 6px, var(--r-holiday);

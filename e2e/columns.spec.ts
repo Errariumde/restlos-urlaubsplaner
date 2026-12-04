@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// The month columns (docs/SPEC.md, "View 2"): one column per month with a fixed day column, the drag, the
-// alignment by weekday and the view switch, which both keep the focused day, the week markers, and
-// right-to-left text.
+// The month columns (docs/dev/en/reference/calendar-views.md, "Month columns"): one column per month with a
+// fixed day column, the drag, the alignment by weekday and the view switch, which both keep the focused day,
+// the week markers, and right-to-left text.
 // The example plan runs from January to December 2027.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayFromYmd } from "../src/engine/days.ts";
-import { expectNoPageProblems, openApp, openExampleFromStart, openGallery } from "./helpers.ts";
+import { expectNoPageProblems, laneCounts, numbersOverLanes, openApp, openExampleFromStart, openExampleWithLanes, openGallery } from "./helpers.ts";
 
 const cell = (page: Page, month: number, day: number): Locator => page.locator(`[data-day="${String(dayFromYmd(2027, month, day))}"]`);
 const grid = (page: Page): Locator => page.getByRole("grid", { name: "Calendar" });
@@ -240,6 +240,25 @@ for (const width of [552, 873, 1453]) {
         });
       });
     }
+  });
+}
+
+// The lanes stand at the inline end and the day number with its weekday at the inline start; the number never
+// overlaps a lane (docs/dev/en/reference/day-cell.md, "Layers", item 4). The widths are the narrowest columns'
+// above.
+for (const width of [552, 873, 1453]) {
+  test.describe(`at ${String(width)} px, in en-GB`, () => {
+    test.use({ locale: "en-GB", viewport: { width, height: 800 } });
+
+    test("the day number never overlaps a lane", async ({ page }) => {
+      await openExampleWithLanes(page);
+      await page.getByRole("button", { name: "Columns", exact: true }).click();
+      await expect(grid(page).getByRole("columnheader", { name: "Day", exact: true })).toBeVisible();
+      await expect(cell(page, 9, 16)).toHaveAttribute("aria-label", /lane-more/);
+      expect(await laneCounts(page)).toEqual({ "1": 51, "2": 3, "3": 1, "3+": 1 });
+      expect(await numbersOverLanes(page)).toEqual([]);
+      await expectNoPageProblems(page);
+    });
   });
 }
 

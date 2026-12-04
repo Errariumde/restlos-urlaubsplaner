@@ -30,7 +30,7 @@ Since leave is charged by its overlap with the working time, the engine, the ran
 ## Context
 
 - Found while finishing the branch `leave-on-working-time` (issue 0031, charge leave only where it overlaps the working time).
-- `docs/SPEC.md`, "Detail view" and "Leave bar"; `AGENTS.md`, "Performance" (`npm run perf`).
+- `docs/dev/en/reference/day-detail.md`, "Detail view" and "Leave bar"; `AGENTS.md`, "Performance" (`npm run perf`).
 
 ## Acceptance criteria
 

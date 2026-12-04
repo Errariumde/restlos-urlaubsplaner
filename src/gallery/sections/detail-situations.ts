@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// The situations of the day detail (docs/SPEC.md, "Detail view") in one plan: the built-in example with the rules,
-// calendars, leave and overrides that make each situation, so the real engine computes every one of them. Two more
-// plans show the leave bar in a finer smallest leave unit.
+// The situations of the day detail (docs/dev/en/reference/day-detail.md, "Detail view") in one plan: the built-in
+// example with the rules, calendars, leave and overrides that make each situation, so the real engine computes every
+// one of them. Two more plans show the leave bar in a finer smallest leave unit.
 import { dayFromYmd, type DayNumber } from "../../engine/days.ts";
 
 type Translate = (key: string) => string;

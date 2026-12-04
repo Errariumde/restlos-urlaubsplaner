@@ -1,0 +1,52 @@
+---
+status: waiting
+priority: 2
+area: design
+branch:
+created: 2026-11-20
+closed:
+---
+<!--
+SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
+SPDX-License-Identifier: CC-BY-4.0
+-->
+
+# Logo and icon
+
+## Problem
+
+The logo and icon design is decided, but the repository has no SVGs yet, and the licensing rule in `AGENTS.md` has no line for artwork. The design itself is fixed and is not to be changed here; this issue brings it into the repository.
+
+## Context
+
+Decided:
+
+- **Design.** The icon and the start-screen logo share the style "fine line": an upright slim ship with curved sails on a month page with real-month day boxes and blue wave lines. The logo shows six month pages (May to October), with the ship large, centred over pages 3 and 4, its keel in the water, and the name centred below as a plain wordmark.
+- **Colours.** Ink `#16324f`, main sail `#d9694a`, front sail `#eab676`, water and marks `#1f7a8c`.
+- **Wordmark and fonts.** The wordmark is Lexend Medium converted to outlines with `fill="currentColor"`; hence the credit for Lexend (OFL-1.1). The app itself uses system fonts.
+- **Generator.** A generator script, `make-brand.mjs` (plain Node, reads `Lexend-Medium.ttf`), draws both SVGs. The maintainer has the script and the SVGs; they are not in the repository.
+- **Licences.** The SVGs are CC-BY-SA-4.0; the licence text comes from `reuse download CC-BY-SA-4.0`. The licensing rule in `AGENTS.md` gets one line for artwork. The generator script that draws them is EUPL-1.2, like other code.
+- **Generator fixes.** Each SVG gets its own clip-path IDs, so inlined files don't collide. Each file gets SPDX headers. Light and dark variants use fixed colours, for the `<picture>` element in the README. Coordinates are rounded to two decimals.
+- **Where the logo and icon appear.** In About and Licenses, with the credit for the Lexend font (OFL-1.1); on the landing page; in the header of the documentation; as the favicon; and as the manifest icons.
+
+## Acceptance criteria
+
+- [ ] The SVGs and the generator script are in the repository, and the script applies the four generator fixes above.
+- [ ] `reuse download CC-BY-SA-4.0` has added the licence text, the SVGs carry CC-BY-SA-4.0 in SPDX headers or `REUSE.toml`, the script carries EUPL-1.2, and `reuse lint` passes.
+- [ ] The licensing rule in `AGENTS.md` names the artwork licence in one line.
+- [ ] The logo or icon is used in About and Licenses (with the Lexend OFL-1.1 credit), on the landing page, in the documentation header, as the favicon and as the manifest icons.
+- [ ] The light and dark variants exist with fixed colours.
+- [ ] `npm run check` passes.
+
+## Notes
+
+Parked for the maintainer, because the logo and icon design is reserved for the maintainer (`AGENTS.md`, "Decisions"):
+
+- **Question.** How do the generator script and the SVGs come into the repository?
+- **Options.** (a) The maintainer commits them as they are, and an agent then applies the four generator fixes and the licence lines. (b) The maintainer puts them into the working tree, and an agent commits them together with the fixes.
+- **Recommendation.** (b): the fixes, the licence text and the `AGENTS.md` line then come in one reviewed commit.
+
+Open points:
+
+- Which folders hold the generator script and the SVGs.
+- Whether the README shows the logo (the light and dark variants are meant for its `<picture>`).

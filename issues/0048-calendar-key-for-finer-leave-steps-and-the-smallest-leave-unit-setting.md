@@ -20,7 +20,7 @@ The day detail's leave bar offers the plan's smallest leave unit (`minUnit`), bu
 ## Context
 
 - `docs/SPEC.md`, "Finer granularity: prepared, offered only in the leave bar": "What is still missing later is only UI: a calendar key and range actions for finer steps, and the `minUnit` setting in the contract dialog." Its Contract row says the contract dialog of version 1 offers only `"1"` and `"1/2"`.
-- `docs/SPEC.md`, "Calendar interaction" (keyboard: Space = full, H = half) and the range rules; the keyboard shortcut table of the built-in help.
+- `docs/dev/en/reference/calendar-interaction.md`, "Keyboard" (Space and H) and "Range rules"; `docs/dev/en/reference/keyboard-shortcuts.md`, "Calendar".
 - `src/ui/calendar/range.ts`: `changeFor` takes the action `"full"`, `"half"` or `"remove"`; `src/ui/calendar/keyboard.svelte.ts` maps the keys.
 - `src/ui/calendar/leave-switch.ts`: the leave bar's parts (`partCount`) and the guards of a press, which a finer key could share.
 
@@ -28,7 +28,7 @@ The day detail's leave bar offers the plan's smallest leave unit (`minUnit`), bu
 
 - [ ] A key, and an action of the selection bar, set leave in steps of the plan's unit through the range rules, which then take a share instead of only "full" and "half"; the hint line says the result, and a step never books leave that lies only on time without work. Decide in a design which key, from which edge, and what pressing it again does.
 - [ ] The contract dialog offers the smallest leave unit, with the values its design decides; today `docs/SPEC.md` plans only `"1"` and `"1/2"` for it.
-- [ ] `docs/SPEC.md` ("Finer granularity", "Calendar interaction", the shortcut table) and the help's keyboard chapter describe both.
+- [ ] `docs/SPEC.md` ("Finer granularity"), `docs/dev/en/reference/calendar-interaction.md` ("Keyboard", "Range rules"), `docs/dev/en/reference/keyboard-shortcuts.md` ("Calendar") and the help's keyboard chapter describe both.
 - [ ] e2e tests in a plan with `minUnit` `"1/4"`, in both languages.
 - [ ] In parts below ½, a press on a part with work of a fully booked day that also has time without work keeps the day's other parts with work booked (those on the side of the pressed part away from the time without work), whichever edge of the day the work lies at (see the notes). In quarters on 24 December (work in the morning) with own leave over the whole day, a press on "2. Viertel" leaves own ¼ at the `"start"`; in quarters on a day with ½ of work in the afternoon (free time at the start) and own leave over the whole day, a press on "3. Viertel" leaves own ¼ at the `"end"`; in thirds on 24 December with own leave over the whole day, a press on "2. Drittel" leaves own ⅓ at the `"start"`. Unit tests show all three, and it is fixed before finer steps become reachable.
 

@@ -15,12 +15,13 @@ SPDX-License-Identifier: CC-BY-4.0
 
 ## Problem
 
-V (switch view), W (align by weekday) and K (calendar weeks) work from anywhere on the main screen except text fields: with nothing focused, and with the focus on a toolbar button. WCAG 2.1.4 (Character Key Shortcuts) asks that shortcuts of a single printable key can be turned off or remapped, unless they work only while a component has the focus. Speech input users, for example, can trigger them by accident when a spoken word starts with one of these letters. The help key `?` from the spec's shortcut table will be one more.
+V (switch view), W (align by weekday) and K (calendar weeks) work from anywhere on the main screen except in fields that take text input and while a bottom sheet is open: with nothing focused, and with the focus on a toolbar button. WCAG 2.1.4 (Character Key Shortcuts) asks that shortcuts of a single printable key can be turned off or remapped, unless they work only while a component has the focus. Speech input users, for example, can trigger them by accident when a spoken word starts with one of these letters. The help key `?` from the spec's shortcut table will be one more.
 
 ## Context
 
-- `src/ui/state/keys.ts` (`shortcut`) and the key handler in `src/ui/screens/MainScreen.svelte`, which skips text fields only.
-- `docs/SPEC.md`, "Built-in help" (shortcut table) and "What is stored where" (device settings).
+- `src/ui/state/keys.ts` (`shortcut`) and the key handler in `src/ui/screens/MainScreen.svelte`, which skips fields that take text input (`takesText`: text fields, select elements and editable content) and does nothing while a bottom sheet is open.
+- `docs/dev/en/reference/keyboard-shortcuts.md`, "Views" (V, W and K).
+- `docs/SPEC.md`, "Built-in help" (the planned `?` in the shortcut table) and "What is stored where" (device settings).
 - Kept global on purpose: they only change the display, never the plan, and they work wherever the user is on the main screen.
 
 ## Acceptance criteria

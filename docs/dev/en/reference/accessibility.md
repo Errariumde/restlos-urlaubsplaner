@@ -1,0 +1,102 @@
+<!--
+SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
+SPDX-License-Identifier: CC-BY-4.0
+-->
+
+# Accessibility
+
+What the app gives assistive technology. How axe, the ARIA snapshots and the Orca check test it is under [Test levels](test-strategy.md#test-levels).
+
+## Contrast and focus
+
+- **Contrast:** the ratios of the one built-in scheme, "Standard", in both modes are under [Contrast](colors.md#contrast).
+- **Keys:** the calendar grid's keys are under [Keyboard](calendar-interaction.md#keyboard), the leave bar's under [Keyboard](day-detail.md#keyboard).
+- **Focus:** an element with `:focus-visible` has a solid outline in `--r-focus`, in both modes.
+  - By default and on controls, the outline is 2px wide, 2px outside the element (`src/ui/styles/base.css`, `src/ui/controls/control.css`).
+  - On a day cell it is 3px wide, 1px outside the cell (`src/ui/calendar/DayCell.svelte`).
+  - On a switch of the leave bar it is 3px wide and lies inside the switch (`src/ui/calendar/LeaveBar.svelte`).
+  - In forced colours the default outline is `Highlight`.
+  - The grids themselves and the day detail's container have no outline when focused (`.tiles:focus` in `src/ui/calendar/MonthTiles.svelte`, `.columns:focus` in `src/ui/calendar/MonthColumns.svelte`, `.detail:focus` in `src/ui/calendar/DayDetail.svelte`).
+
+## Day labels
+
+Each day cell has an accessible label, the catalog key `day.label` (`cellLabel` in `src/ui/calendar/label.ts`). It is also the [day cell's](day-cell.md) tooltip. The English pattern:
+
+```text
+{date}, {kind, select, workday {working day} weekend {weekend} holiday {holiday {name}} halfRequired {half working day} halfRequiredHoliday {half working day, {name}} free {day off} other {working day}}, {leave}{hasCost, select, yes {, costs {cost}} other {}}{hasSources, select, yes {, calendars {sources}} other {}}{problemCount, plural, =0 {} one {, problem: {problems}} other {, problems: {problems}}}
+```
+
+The parts, in this order:
+
+1. **Date:** weekday, day, month and year, such as "Friday, 7 May 2027" or "Freitag, 7. Mai 2027".
+2. **Day type:** by the required work. A day with part of a day of required work is a half working day, whatever the part. A holiday adds its name, as under [Layers](day-cell.md#layers).
+3. **Leave:** own and mandatory leave with their amounts and where they lie, as under [Layers](day-cell.md#layers), then "leave in another plan". The items are joined as a list in the UI language. A day without leave says "no leave" ("kein Urlaub").
+4. **Cost:** "costs" and the amount, only when the day costs leave.
+5. **Calendars:** "calendars" and the names of the sources whose lanes the cell draws, as under [Layers](day-cell.md#layers).
+6. **Problems:** the day's problem sentences, as under [Day cell](problems.md#day-cell).
+
+| Day | English | German |
+| --- | --- | --- |
+| full leave | "Friday, 7 May 2027, working day, leave full, costs 1" | "Freitag, 7. Mai 2027, Arbeitstag, ganzer Tag Urlaub, kostet 1" |
+| holiday | "Tuesday, 9 February 2027, holiday Shrove Tuesday, no leave" | "Dienstag, 9. Februar 2027, Feiertag Faschingsdienstag, kein Urlaub" |
+| half working day | "Friday, 24 December 2027, half working day, no leave" | "Freitag, 24. Dezember 2027, halber Arbeitstag, kein Urlaub" |
+
+## Calendar grid
+
+Each [calendar view](calendar-views.md) is one element with the role `grid`, named "Kalender" ("Calendar"), with `aria-multiselectable="true"` (`src/ui/calendar/MonthTiles.svelte`, `src/ui/calendar/MonthColumns.svelte`).
+
+- **Day cells:** each day is a `gridcell` with its [day label](#day-labels) (`src/ui/calendar/DayCell.svelte`). The leave state is part of the label and has no attribute of its own.
+- **Selection:** a cell in the selection has `aria-selected="true"`.
+- **Tab stop:** the grid is one Tab stop ([Keyboard](calendar-interaction.md#keyboard)). The focused day's cell has `tabindex="0"`, every other day cell and the grid itself `tabindex="-1"`. The empty slots have no `tabindex`.
+- **Empty slots:** the slots before the first and after the last day of a month are empty grid cells. Every day cell sits under its column header.
+- **Month tiles:** each month is a `rowgroup` named by its heading, a level-2 heading in the first row's column header. The next row holds the column headers: the week column's, then the weekdays. Each week row starts with a row header that holds the [calendar week's](calendar-views.md#calendar-weeks) button. The week column's header and the row headers show only while calendar weeks show.
+- **Month columns:** the first row holds the day column's header and a column header per month. Each further row starts with a row header: the day number, or the weekday when aligned by weekday. The foot row is hidden from screen readers.
+
+## Reading order
+
+The main screen's document order (`src/ui/screens/MainScreen.svelte`):
+
+1. the toolbar;
+2. without the sidebar, the compact bar and the hint line; with it, the hint line ([Breakpoints](screen-sizes.md#breakpoints));
+3. the calendar, in `main`;
+4. the sidebar, an `aside` named "Kontingent" ("Allowance");
+5. an open day detail;
+6. in the selection mode, the selection bar, which holds the hint line then.
+
+The sidebar is a Tab stop while it scrolls itself.
+
+## Live regions
+
+The main screen has these live regions. Each is a `div` with `aria-live="polite"` and `aria-atomic="true"` ([UI principles](../explanation/ui-principles.md)).
+
+- **Hint line:** holds the hint line's text: the preview of a gesture, the result of a change, or why H did nothing ([Hint line](screen-sizes.md#hint-line)). It is rendered in one place only (`src/ui/calendar/HintLine.svelte`). The selection bar's prompt lies beside it, outside the live region.
+- **Live line of a bottom sheet:** `src/ui/calendar/SheetStatus.svelte`, in the bottom sheets of the allowance details and the day detail. The More menu's sheet has none. What it says is under [Hint line](screen-sizes.md#hint-line).
+
+Every second status, in either region, ends with a no-break space (`announced` in `src/ui/calendar/status.ts`). The same text twice in a row is therefore a change of the text.
+
+The start screen's error is a paragraph with the role `alert` ([Start screen](start-screen.md#start-screen)).
+
+## Forced colours
+
+In forced colours (Windows contrast themes) the browser replaces the tokens with system colours. The app sets these colours itself:
+
+| Element | Forced colours |
+| --- | --- |
+| borders, by default | `CanvasText` (`src/ui/styles/base.css`) |
+| control border | `ButtonText` (`src/ui/controls/control.css`) |
+| pressed control (`aria-pressed="true"`) | `HighlightText` on `Highlight` (`src/ui/controls/control.css`) |
+| own leave in a day cell, whole or a share | `Highlight` |
+| mandatory leave in a day cell | stripes of `Highlight` and `Canvas` |
+| preview of a drag that sets leave | `Highlight` |
+| day number on full own leave, full mandatory leave or a preview | `HighlightText` on `Highlight`, without the halo |
+| preview of a drag that removes leave | a hatch of `Canvas` and `CanvasText`, the day number in `CanvasText` on `Canvas` |
+| lanes | `CanvasText` |
+| today's ring | `CanvasText` |
+| selection ring and preview ring | 3px of `Highlight` |
+| the problem box on the day number | as under [Day cell](problems.md#day-cell) |
+| legend swatches | as in the day cells; another plan's border in `CanvasText` (`src/ui/allowance/Legend.svelte`) |
+| the day detail's calendar marks | `CanvasText` (`src/ui/calendar/DayDetail.svelte`) |
+| the leave bar's own leave | `Highlight`; a pressed switch's text in `HighlightText`, without its shadow (`src/ui/calendar/LeaveBar.svelte`) |
+| the leave bar's mandatory leave | a 2px outline in `CanvasText`, inside the part |
+
+The day cell rows are in `src/ui/calendar/DayCell.svelte`. The day types have no colours of their own in forced colours, and the allowance bar loses its fill: issue 0040 (forced colours: day types and the allowance bar).

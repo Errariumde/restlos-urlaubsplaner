@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// The detail popover of a day (docs/SPEC.md, "Detail view"): right-click, Enter, the context-menu key and
-// a long press open it; on a narrow calendar or a touch screen it is a bottom sheet.
+// The detail popover of a day (docs/dev/en/reference/day-detail.md, "Opening and closing"): right-click, Enter, the
+// context-menu key and a long press open it; on a narrow calendar or a touch screen it is a bottom sheet.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayFromYmd } from "../src/engine/days.ts";
 import { expectNoPageProblems, openApp, openEditedExample, openExampleFromStart, openGallery, recorded, recordTexts } from "./helpers.ts";
@@ -135,7 +135,8 @@ test.describe("in English at 1280 px", () => {
     await expectNoPageProblems(page);
   });
 
-  // The popover doesn't shade the calendar (docs/SPEC.md, "Detail view"): a click on a day closes it and acts.
+  // The popover doesn't shade the calendar (docs/dev/en/reference/day-detail.md, "Opening and closing"): a click on a
+  // day closes it and acts.
   test("a click on another day closes the detail, plans that day and leaves the focus there", async ({ page }) => {
     await expect(cell(page, 2, 2)).toHaveAttribute("aria-label", /no leave/);
     await cell(page, 6, 14).click({ button: "right" });

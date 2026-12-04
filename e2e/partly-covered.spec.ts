@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// A day that mandatory leave covers in part (docs/SPEC.md, "Range rules"): setting leave fills the free rest, and
-// the cell names both kinds with their shares (docs/SPEC.md, "Day cell: what is shown how").
+// A day that mandatory leave covers in part (docs/dev/en/reference/calendar-interaction.md, "Range rules"):
+// setting leave fills the free rest, and the cell names both kinds with their shares
+// (docs/dev/en/reference/day-cell.md, "Layers").
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayFromYmd } from "../src/engine/days.ts";
 import { expectNoPageProblems, openEditedExample } from "./helpers.ts";

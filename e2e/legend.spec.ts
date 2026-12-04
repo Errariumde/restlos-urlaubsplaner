@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// The legend at the end of the allowance panel (docs/SPEC.md, "Allowance display"): only what the calendar draws,
-// then the calendars; and one style for all the panel's section headings.
+// The legend at the end of the allowance panel (docs/dev/en/reference/allowance-display.md, "Legend"): only what
+// the calendar draws, then the calendars; and one style for all the panel's section headings (the same page,
+// "Panel headings").
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayFromYmd } from "../src/engine/days.ts";
 import { expectNoPageProblems, openApp, openEditedExample, openExampleFromStart } from "./helpers.ts";

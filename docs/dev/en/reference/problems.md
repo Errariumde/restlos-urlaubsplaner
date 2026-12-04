@@ -1,0 +1,82 @@
+<!--
+SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
+SPDX-License-Identifier: CC-BY-4.0
+-->
+
+# Problems
+
+A problem is something on a day that can't be right. The engine reports each problem as a code with its day (`Problem` in `src/engine/counting/plan.ts`). The app marks problems and blocks nothing, as with the [overdraft](allowance-display.md#overdraft).
+
+## Kinds
+
+The plan reports these kinds:
+
+| Code | Reported for |
+| --- | --- |
+| `leaveOutsidePeriod` | own leave on a day outside the plan period |
+| `leaveWithoutRequiredWork` | own leave on a day without required work |
+| `leaveOnFreeTime` | own leave on a day with required work, where the leave overlaps none of the work, such as leave on the free afternoon of 24 December ([Cost of a day](counting-model.md#cost-of-a-day)) |
+| `leaveTakenInOtherPlan` | own leave on working time that leave from another plan also covers ([Leave from another plan](file-format.md#leave-from-another-plan)) |
+| `conflictingForcedRules` | several `requiredExactly` rules that match the day with different values ([Effects](day-rules-format.md#effects)) |
+| `uncoveredNeed` | time off needed that the day does not cover ([Time off needed](file-format.md#time-off-needed)) |
+
+All kinds but `leaveOutsidePeriod` apply only to days in the plan period. The engine sorts the problems by day, and the problems of one day in the order of the table.
+
+Each kind has one sentence, the same wherever it shows (`problemText` in `src/ui/calendar/problems.ts`, the `detail.problem.*` keys of the catalogs):
+
+| Code | German | English |
+| --- | --- | --- |
+| `leaveOutsidePeriod` | "Dieser Urlaub liegt außerhalb des Planzeitraums." | "This leave lies outside the plan period." |
+| `leaveWithoutRequiredWork` | "Dieser Urlaub liegt auf einem freien Tag." | "This leave lies on a day off." |
+| `leaveOnFreeTime` | "Dieser Urlaub liegt auf ohnehin freier Zeit." | "This leave lies on time that is off anyway." |
+| `leaveTakenInOtherPlan` | "Dieser Urlaub steht schon in einem anderen Plan." | "This leave is already in another plan." |
+| `conflictingForcedRules` | "Diese Tagesregeln widersprechen sich." | "These day rules contradict each other." |
+| `uncoveredNeed` | "An diesem Tag brauchst du noch frei." | `"You still need time off on this day."` |
+
+The [day detail](day-detail.md#detail-view) lists the sentences of its day under "Probleme" ("Problems").
+
+## Day cell
+
+A day with a problem has its day number on a filled box (`src/ui/calendar/DayCell.svelte`):
+
+- The box has the overdraft colour. The digits are bold and in the surface colour, without the halo that digits on leave have.
+- A thin ring in the surface colour surrounds the box.
+- The box looks the same on every background, fill and overlay, in both [calendar views](calendar-views.md). In the month columns the weekday abbreviation stays outside it.
+- In forced colours the box has the text colour (`CanvasText`), the digits and the ring the background colour (`Canvas`), also on a `Highlight` fill.
+
+The cell's label ends with the day's sentences, joined by a space (`cellLabel` in `src/ui/calendar/label.ts`):
+
+| Problems | German | English |
+| --- | --- | --- |
+| one | "…, Problem: Dieser Urlaub liegt auf einem freien Tag." | "…, problem: This leave lies on a day off." |
+| several | "…, Probleme: …" | "…, problems: …" |
+
+## Allowance panel
+
+While the plan has problems, the allowance panel shows the list "Probleme ({count})" ("Problems ({count})") above the stretches (`src/ui/allowance/AllowancePanel.svelte`). The count is the number of problems. Without problems the list is not there.
+
+- The list has one row per problem, in the engine's order.
+- A row says the day and the sentence: "13. Feb.: Dieser Urlaub liegt auf einem freien Tag." ("13 Feb: This leave lies on a day off.").
+- The heading's look is under [Panel headings](allowance-display.md#panel-headings).
+
+The row of a day in the plan period is a button with the row's text, underlined like a link. Its press (`showProblem` in `src/ui/screens/MainScreen.svelte`):
+
+1. closes the allowance details of the compact bar, inline or in their sheet; the sidebar stays;
+2. scrolls the day into view and gives it the focus;
+3. opens the day's [detail](day-detail.md#opening-and-closing).
+
+A day outside the plan period is not in the calendar, and `leaveOutsidePeriod` is its only kind. Its row ends with the button "Urlaub entfernen" ("Remove leave"), named "Urlaub entfernen, {date}" ("Remove leave, {date}") for screen readers.
+
+- The press removes that day's own leave as one change and one undo step.
+- The [hint line](screen-sizes.md#hint-line) states the result, in the allowance sheet its own live line. The allowance details stay open.
+- The focus then moves to the button of the row in the removed row's place, else of the last row. Without a problem left it moves to the heading "Am Stück frei" ("Stretches").
+
+## Compact bar
+
+While the plan has problems, the [compact bar](allowance-display.md) shows their count after the days left, semi-bold (weight 600) and in the overdraft colour (`src/ui/screens/MainScreen.svelte`):
+
+| German | English |
+| --- | --- |
+| "1 Problem", "{count} Probleme" | "1 problem", "{count} problems" |
+
+The list is in the allowance details.

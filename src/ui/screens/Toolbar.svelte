@@ -15,7 +15,7 @@ SPDX-License-Identifier: EUPL-1.2
   import { app } from "../state/app.svelte.ts";
 
   interface Props {
-    /** The app is narrower than 520 px: mode, language and the checkboxes move into the More menu. */
+    /** The main screen is narrower than 32.5rem: mode, language and the checkboxes move into the More menu. */
     compact: boolean;
     /** Show the Select toggle of the touch selection mode (a touch screen or an app narrower than 800 px). */
     selectable?: boolean;

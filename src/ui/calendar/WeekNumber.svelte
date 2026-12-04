@@ -4,7 +4,7 @@ SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
   // The calendar week at the start of a tile row. A click plans the whole ISO week (or takes it back),
-  // through the range rules (docs/SPEC.md, "Calendar interaction").
+  // through the range rules (docs/dev/en/reference/calendar-interaction.md, "Range rules").
   import { i18n } from "../i18n/i18n.svelte.ts";
 
   interface Props {
@@ -17,7 +17,7 @@ SPDX-License-Identifier: EUPL-1.2
   const label = $derived(i18n.t("calendar.week", { week }));
 </script>
 
-<!-- The grid keeps one Tab stop (docs/SPEC.md, "Calendar interaction"): the week buttons are for the pointer; the keyboard selects a range instead. -->
+<!-- The grid keeps one Tab stop (docs/dev/en/reference/calendar-interaction.md, "Keyboard"): the week buttons are for the pointer; the keyboard selects a range instead. -->
 <div role="rowheader" class="week">
   <button type="button" tabindex="-1" aria-label={label} title={label} {onclick}>{week}</button>
 </div>

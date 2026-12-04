@@ -12,7 +12,9 @@ Every file from outside is untrusted, and the app has no network access. Templat
 - **No network access:** the data stays on the device. Malicious code in a dependency finds no way to send it anywhere.
 - **The policy in a `<meta>` tag:** GitHub Pages, which is to host the Pages version, cannot set custom HTTP headers.
 - **Right after `<meta charset>`:** a meta policy applies only to what comes after it.
+- **No `frame-ancestors`, `sandbox` or reporting:** a policy in a meta tag ignores `report-uri`, `frame-ancestors` and `sandbox`, while `base-uri` and `form-action` work. Firefox supports a meta policy from version 45 and `worker-src` from 58. It supports `'wasm-unsafe-eval'`, which the planned [Pro HTML](roadmap.md#version-2-pro-html) needs for WebAssembly, from 102.
 - **`style-src 'unsafe-inline'`:** the styles are embedded in the page. The risk is low, since no foreign HTML is rendered.
+- **A limit of 50,000 source days:** without it, 50 sources with 2000 repeating entries each could expand to about 120 million days.
 - **Defence in depth:** on `file://`, Firefox lets the page fetch its own file and show an image file next to it, without a `connect-src` or `img-src` violation, where Chromium blocks both ([feasibility tests](../../../feasibility.md#content-security-policy-from-meta-and-keyboard-shortcuts), C3 and C4). The app never fetches and embeds all images, so this gap changes nothing for it. The policy is defence in depth, not the only barrier.
 - **Private vulnerability reporting:** it is the reporting path that [`SECURITY.md`](../../../../SECURITY.md) names.
 - **Dependabot alerts and malware alerts:** known vulnerabilities and malicious packages in the dependencies are reported.

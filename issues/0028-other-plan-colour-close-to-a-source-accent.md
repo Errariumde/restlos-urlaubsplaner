@@ -28,7 +28,7 @@ SPDX-License-Identifier: CC-BY-4.0
 The maintainer decides, then one of these holds:
 
 - the other-plan hue is moved far enough from every accent that a border and a lane on the same cell are told apart, or
-- other-plan sources are left out of the lanes (the border and the cell label already show them), and the spec's "Day cell" section says so.
+- other-plan sources are left out of the lanes (the border and the cell label already show them), and `docs/dev/en/reference/day-cell.md`, "Layers", says so.
 
 ## Notes
 

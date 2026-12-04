@@ -43,3 +43,5 @@ Opening real files is what lets users reach plans and rule sets the example does
 - issue 0049 (leave bar parts below ¼ are under the target size);
 - issue 0050 (leave bar names in whole days on a partly free day);
 - issue 0051 (mandatory leave that lies wholly on time without work is silent).
+
+Editing a rule set in the app: overrides are personal, so a rule set can't hold one. When the user changes the required work of a single date while editing a rule set, the app creates a day rule with a `once` date instead (`docs/dev/en/reference/file-format.md`, "Plan", says that a company-wide single date is a day rule with a `once` date).

@@ -32,7 +32,7 @@ The problems are reported by `computePlan` in `src/engine/counting/plan.ts`. The
 
 Where partial leave lies also decides:
 
-- whether the day joins a stretch, an unbroken run of time off (`findStretches` in `src/engine/counting/stretches.ts`);
+- whether the day joins a [stretch](#stretches), an unbroken run of time off;
 - how it overlaps mandatory leave on the same day, see [Mandatory leave](#mandatory-leave);
 - where the day cell and the day detail draw it. Half days are shown as morning or afternoon.
 
@@ -52,14 +52,54 @@ Where partial leave lies also decides:
 
 Where the free time lies when several layers give the same value: [Part](day-rules-format.md#part). The source types are listed in [Types](file-format.md#types). Mandatory leave, time off needed, `info` sources and leave from another plan are no layers: they don't change the required work.
 
+The result, `RequiredWork`, records where the value comes from:
+
+- `value`: the required work;
+- `freePart`: where the free time lies when `value` is below a full day;
+- `layers`: every contribution of the day, each with its source: the work-week entry (`entryFrom`), public holidays (`ruleId`), `holiday` and `paidClosure` sources (`sourceId`), `requiredAtMost` and `requiredExactly` rules (`ruleId`) and the override;
+- `decidedBy`: the layer that decides the value;
+- `conflictingRules`: the IDs of `requiredExactly` rules with different values on the day, else empty.
+
 ## Mandatory leave
 
 Mandatory leave comes from `mandatory` day rules ([Effects](day-rules-format.md#effects)) and `mandatory` sources ([Types](file-format.md#types)).
 
 - **Changes:** the calendar's actions and the leave bar change only own leave (`changeFor` in `src/ui/calendar/range.ts`, `src/ui/calendar/leave-switch.ts`). Mandatory leave changes only with its rule or source.
-- **With own leave:** on different parts of the day they add up; on the same part see [Part](day-rules-format.md#part).
+- **With own leave:** on different parts of the day they add up; on the same part see [Part](day-rules-format.md#part). Own leave that lies wholly under mandatory leave is not reported as a problem, and the leave bar locks such parts.
 - **With leave from another plan:** see [Leave from another plan](file-format.md#leave-from-another-plan).
 
 ## Work week
 
 The work week is a list of entries with start dates ([Work week](file-format.md#work-week)). The list has no end date: the rules describe ongoing employment, and there is no separate state for days before or after it.
+
+Part-year work is expressed with a work-week entry whose values are all `"0"`, or with a day rule. Those days count as off.
+
+## Totals
+
+`computePlan` in `src/engine/counting/plan.ts` returns the totals as `PlanTotals`:
+
+- **Planned:** the sum of the costs of all days in the plan period, own and mandatory leave.
+- **Remaining:** allowance − planned. It may be negative.
+- **Per calendar year:** the costs summed by the calendar year of the day, within the plan period. Every calendar year the period touches has an entry, in ascending order.
+
+Days outside the plan period never cost anything.
+
+## Stretches
+
+`findStretches` in `src/engine/counting/stretches.ts` finds the stretches; `computePlan` returns every stretch with at least one day in the plan period.
+
+- **Timeline:** laid end to end, the days' working times form one timeline. A stretch is a maximal interval on it without remaining work. Any work ends a stretch.
+- **Days:** inside a stretch every day is wholly free. The first day adds its free time at the end, the last day its free time at the start.
+- **Days off:** the length of the interval, in units.
+- **Cost:** the cost inside the interval. Every unit of cost lies in exactly one stretch, so the costs of all stretches add up to planned.
+- **Listed:** a stretch is listed (`listed`) when its cost is above 0 or it holds a paid closure. A paid closure is a day with required work 0 and a base value above 0 that has a `paidClosure` source or a `requiredAtMost` or `requiredExactly` rule of 0 (`closure`). A stretch of only weekends, public holidays, `holiday` sources or leave from another plan is not listed.
+- **Beyond the period:** a stretch reaches beyond the plan period in both directions, up to `STRETCH_MARGIN_DAYS` (60) days. Only the cost inside the period counts.
+
+Examples for 2027, where Ascension Day is Thursday 6 May and 24 and 31 December have `requiredAtMost` ½:
+
+| Leave | Stretch | Cost → days off |
+| --- | --- | --- |
+| ½ on Fri 7 May, `start` | Thu 6 May to Fri 7 May noon | ½ → 1 ½ |
+| ½ on Fri 7 May, `end` | Fri 7 May noon to Sun 9 May; Thursday is a separate stretch that is not listed | ½ → 2 ½ |
+| full Mon 27 to Thu 30 Dec, ½ on Fri 31 Dec, `start` | Fri 24 Dec noon to Sun 2 Jan 2028 | 4 ½ → 9 ½ |
+| as above, and ½ on Fri 24 Dec, `start` | Fri 24 Dec to Sun 2 Jan 2028 | 5 → 10 |

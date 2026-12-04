@@ -6,7 +6,7 @@ import { ERROR_CODES } from "../../../src/engine/file/report";
 import { SEVERITY } from "../../../src/engine/file/severity";
 
 describe("SEVERITY", () => {
-  it("gives every code the severity the spec fixes", () =>
+  it("gives every code the severity docs/dev/en/reference/file-format.md fixes", () =>
     expect(SEVERITY).toEqual({
       missingValue: "error",
       invalidValue: "error",

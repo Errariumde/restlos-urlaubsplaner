@@ -25,6 +25,10 @@ The week start comes from the country data and not from the browser, because the
 
 Some holidays apply only in parts of a region, such as one city or certain municipalities. The municipality lists are long and change: the 2022 census changed the Bavarian list for Assumption Day. restlos does not embed them. Instead, the data models such a holiday as a switch that asks whether it applies at the place of work, with a link to the official source; the UI that offers the switch is planned. The place of work decides, not the place of residence, because the holiday frees a working day where the work is done.
 
+## Why validator messages are developer text
+
+`validateCountryData` reports problems in a country data file as English developer text, outside the message catalogs. Maintainers write these files, and users never load them, so no user reads the messages.
+
 ## Rejected alternatives
 
 - **A core for Germany only:** it would save little, and every further country would need new rule code.

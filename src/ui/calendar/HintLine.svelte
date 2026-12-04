@@ -3,9 +3,10 @@ SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
-  // What the gesture going on would do (docs/SPEC.md, "Calendar interaction"): the working days it changes,
-  // its cost, the resulting stretch and the remaining allowance, on a band. Without a gesture it says, quietly,
-  // what the last change did or why a key did nothing (`app.status`, status.ts); without either it shows `idle`.
+  // What the gesture going on would do (docs/dev/en/reference/calendar-interaction.md, "Mouse"): the working days
+  // it changes, its cost, the resulting stretch and the remaining allowance, on a band. Without a gesture it says,
+  // quietly, what the last change did or why a key did nothing (`app.status`, status.ts); without either it shows
+  // `idle`.
   import type { Snippet } from "svelte";
   import { pluralCount, formatDate, formatDays } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";

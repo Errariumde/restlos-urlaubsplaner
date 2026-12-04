@@ -5,7 +5,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 # Feasibility tests of version 1
 
-Before the UI was built, small test pages checked what browsers allow a single HTML file that is opened from disk (`file://`): storage, the Content Security Policy from `<meta>`, keyboard shortcuts, the policy of the Pages version and a Web Worker. `docs/SPEC.md` builds on these results in "Delivery format", "What is stored where" and "Architecture, technology and tests", `docs/dev/en/explanation/architecture-choices.md` in "Why", `docs/dev/en/explanation/delivery-format.md`, `docs/dev/en/reference/browsers-and-file-urls.md` and `docs/dev/en/reference/security.md` in "Content Security Policy". The test pages were used once and are not in the repository.
+Before the UI was built, small test pages checked what browsers allow a single HTML file that is opened from disk (`file://`): storage, the Content Security Policy from `<meta>`, keyboard shortcuts, the policy of the Pages version and a Web Worker. `docs/dev/en/reference/architecture.md` builds on these results in "Worker", `docs/dev/en/reference/browsers-and-file-urls.md` in "Opened from disk", `docs/dev/en/reference/security.md` in "Content Security Policy", `docs/dev/en/explanation/architecture-choices.md` in "Why", `docs/dev/en/explanation/security-choices.md` in "Why", `docs/dev/en/explanation/roadmap.md` in "Risks" and `docs/dev/en/explanation/delivery-format.md`. The results on storage, keyboard shortcuts and the Pages version are for parts that aren't built yet. The test pages were used once and are not in the repository.
 
 ## How the tests ran
 
@@ -17,7 +17,7 @@ Before the UI was built, small test pages checked what browsers allow a single H
 
 ## Not tested
 
-Taken from documentation instead: S7 (Chromium's file pickers need real dialogs), S8 with "Always ask where to save files", whether `persist()` shows a prompt, K3, K4, whether Chromium fetches the manifest, and the calendar re-import I1 to I4. Safari and iOS were not tested at all.
+Taken from documentation instead: S7 (Chromium's file pickers need real dialogs), S8 with "Always ask where to save files", whether `persist()` shows a prompt, K3, K4, whether Chromium fetches the manifest, and the calendar re-import I1 to I4 (Thunderbird and Nextcloud), and how Google's, Outlook's and Apple's calendars handle a re-import. Safari and iOS were not tested at all; what is known about them comes from documentation.
 
 ## Storage and files
 
@@ -59,6 +59,8 @@ The page embedded the model of the largest plan within the file limits: about 13
 | W2 | Inside the worker: `eval`, `new Function`, `fetch` and `importScripts` of a `blob:` URL, WebAssembly | All blocked in all three, except WebAssembly under the Pro policy. |
 | W3 | Handing the whole model to the page, median of 10: (a) structured clone, (b) JSON text, (c) UTF-8 bytes in a transferred buffer, (d) only what one year shows; the page's longest block | Firefox ESR: (a) 120 to 152 ms, (b) 72 to 85 ms, (c) 107 to 118 ms. Firefox 159: (a) 110 to 128 ms, (b) 69 to 75 ms, (c) 103 to 110 ms. Chromium: (a) 128 to 129 ms, (b) 81 to 82 ms, (c) 89 to 90 ms. Until the whole model is usable: 158 to 325 ms. Only one year (d): 0.3 to 2 ms in all three. Single handovers reached 250 ms in the ESR. **Decision** (maintainer, 2026-11-02): the model stays in the worker, and the page gets only what it shows. Only (b) stays under 100 ms in the ESR, and only in its median, on the reference machine. |
 | W4 | `JSON.parse` of the 13.2 MB text in the worker and on the page | 83 to 103 ms in the worker, 77 to 97 ms on the page, in all three. |
+
+How W3 was measured: "blocked" is the time in the page's message handler, including decoding and parsing, and the longest gap between timer ticks on the page, because Firefox has no Long Tasks API. The model was the engine's `readFile` result of the largest file (`npm run perf -- --largest-file`) plus the computed plan, with `positions` as an entries array.
 
 ## Calendar re-import
 

@@ -20,6 +20,7 @@ import { BUDGET_TOLERANCE, GROWTH_LIMIT, SIZES, checkScenarios, verdict } from "
 
 const ROOT = join(import.meta.dirname, "..");
 const BASELINE = "tests/perf/baseline.json";
+// --vgdb=no keeps Valgrind from creating FIFOs in /tmp, which the agents' sandbox blocks.
 const VALGRIND = ["--tool=cachegrind", "--cache-sim=no", "--cachegrind-out-file=/dev/null", "--vgdb=no"];
 // V8 settings under which a count depends only on the code and its input (issue 0020, perf counts depend on the checkout location):
 // - --predictable: single-threaded, with fixed seeds.

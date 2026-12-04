@@ -90,3 +90,21 @@ Fine as designed: several events on one day, since their kind and content differ
 - The calendar test (T4 in Thunderbird and Nextcloud) was dropped by the maintainer; nothing about calendars was tested. So whether `UID`s in Nextcloud's trash bin block a re-import is still open.
 - Until that is checked, the spec's help text recommends workflow 1 in its safe form: **delete the restlos calendar and create it again** before importing a new export, instead of emptying it. If the trash bin turns out not to block re-imports, emptying is enough again.
 - `crypto.subtle` exists on `file://` in Firefox ESR 153, Firefox 159 and Chromium 147 (a SHA-256 digest works), so the random-`UID` fallback isn't needed in these browsers; it stays for browsers without a secure context.
+
+### The calendar check, for when this issue runs it
+
+The calendar check that the feasibility run dropped (`docs/feasibility.md`, "Calendar re-import") is still open. Its steps, so this branch can run it:
+
+- Make two `.ics` files of one fictional plan. Version 2 differs from version 1 in four events: one day moved, one full day turned into a half day, one day deleted and one added.
+- I1: import version 1 into an empty throwaway calendar.
+- I2: import version 1 again.
+- I3: import version 2.
+- I4: delete all events (in Nextcloud they go to the trash bin) and import version 2.
+
+### A draft of the exact `UID` form
+
+The finding "The key must be encoded unambiguously and never change" leaves the exact form to this issue. A concrete draft:
+
+- Hash `JSON.stringify([version tag, planId, kind, date, take, part or null, rule or null])` with SHA-256, take the first 32 hex digits and write them as 8-4-4-4-12.
+- The title is not part of the hashed text, because it follows from the other fields and the UI language.
+- The draft lacks the `id` of the source an entry comes from: two sources with an entry on the same date with the same share would get the same `UID`. It has to go in, for example as "source or rule id or null" in place of "rule or null".

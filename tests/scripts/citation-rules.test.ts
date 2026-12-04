@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import {
   SPEC_CITATION_ALLOWLIST,
-  SPEC_CITATION_SCOPE,
+  SPEC_CITATION_EXEMPT,
   checkCitations,
   checkSpecCitations,
   githubSlug,
@@ -149,9 +149,15 @@ describe("checkCitations", () => {
 });
 
 describe("checkSpecCitations", () => {
-  it("reports a citation of the spec in a scoped file, by path or by name", () => {
+  const error = (path: string, line: number): string =>
+    `${path}:${String(line)}: a citation of the spec, which docs and code never cite; cite the reference page, or move the section into docs/dev/en/reference/ first.`;
+
+  it("reports a citation of the spec anywhere in the repository, by path or by name", () => {
+    expect(checkSpecCitations([{ path: "src/a.ts", text: "// docs/SPEC.md\n" }])).toEqual([error("src/a.ts", 1)]);
+    expect(checkSpecCitations([{ path: "README.md", text: "see docs/SPEC.md\n" }])).toHaveLength(1);
+    expect(checkSpecCitations([{ path: "e2e/a.spec.ts", text: "// SPEC\n" }])).toHaveLength(1);
     expect(checkSpecCitations([{ path: "docs/dev/en/reference/a.md", text: "x\nsee docs/SPEC.md\n" }])).toEqual([
-      "docs/dev/en/reference/a.md:2: a citation of the spec, which docs and code never cite; cite the reference page, or move the section into docs/dev/en/reference/ first.",
+      error("docs/dev/en/reference/a.md", 2),
     ]);
     expect(checkSpecCitations([{ path: "docs/user/de/howto/b.md", text: "laut SPEC\n" }])).toHaveLength(1);
   });
@@ -159,17 +165,43 @@ describe("checkSpecCitations", () => {
   it("reports a skill that cites the spec", () =>
     expect(checkSpecCitations([{ path: ".claude/skills/x/SKILL.md", text: "see docs/SPEC.md\n" }])).toHaveLength(1));
 
-  it("skips allowlisted files and files outside the scope", () => {
-    expect(checkSpecCitations([{ path: "docs/dev/en/howto/docs.md", text: "docs/SPEC.md\n" }])).toEqual([]);
-    expect(checkSpecCitations([{ path: "src/a.ts", text: "// docs/SPEC.md\n" }])).toEqual([]);
+  it("skips issues, docs/superpowers, the spec itself and the checks of the spec", () => {
+    for (const path of ["issues/0001-x.md", "docs/superpowers/plans/x.md", "docs/SPEC.md", "scripts/spec-status-rules.ts"])
+      expect(checkSpecCitations([{ path, text: "docs/SPEC.md\n" }])).toEqual([]);
+  });
+
+  it("matches a folder entry only as a folder", () =>
+    expect(checkSpecCitations([{ path: "issuesx/a.md", text: "docs/SPEC.md\n" }])).toHaveLength(1));
+
+  it("matches a file entry only as the exact path", () => {
+    for (const path of ["docs/SPEC.md.bak", "scripts/citation-rules.ts.orig"])
+      expect(checkSpecCitations([{ path, text: "docs/SPEC.md\n" }])).toHaveLength(1);
+  });
+
+  it("allows one citing line in an allowlisted file and reports every further one", () => {
+    expect(checkSpecCitations([{ path: "AGENTS.md", text: "docs/SPEC.md\n" }])).toEqual([]);
+    expect(checkSpecCitations([{ path: "docs/dev/en/howto/docs.md", text: "docs/SPEC.md and SPEC.md\n" }])).toEqual([]);
+    expect(checkSpecCitations([{ path: "AGENTS.md", text: "docs/SPEC.md\nx\nSPEC\n" }])).toEqual([
+      `AGENTS.md:3: a further citation of the spec in a file the allowlist allows one (${SPEC_CITATION_ALLOWLIST["AGENTS.md"] ?? ""}); cite the reference page instead.`,
+    ]);
   });
 
   it("leaves other specs alone", () =>
     expect(checkSpecCitations([{ path: "docs/dev/en/reference/a.md", text: "the CommonMark spec\n" }])).toEqual([]));
 
-  it("keeps the stage 1 scope and allowlist, each entry with the step that removes it", () => {
-    expect(Object.keys(SPEC_CITATION_ALLOWLIST).sort()).toEqual(["docs/dev/en/howto/docs.md"]);
+  it("keeps the stage 2 exemptions and allowlist, each allowlist entry with the step that removes it", () => {
+    expect(SPEC_CITATION_EXEMPT).toEqual([
+      "issues/",
+      "docs/superpowers/",
+      "docs/SPEC.md",
+      "scripts/citation-rules.ts",
+      "scripts/spec-status-rules.ts",
+      "scripts/check-references.js",
+      "tests/scripts/citation-rules.test.ts",
+      "tests/scripts/spec-status-rules.test.ts",
+      "tests/scripts/reference-rules.test.ts",
+    ]);
+    expect(Object.keys(SPEC_CITATION_ALLOWLIST).sort()).toEqual(["AGENTS.md", "docs/dev/en/howto/docs.md"]);
     for (const reason of Object.values(SPEC_CITATION_ALLOWLIST)) expect(reason).toMatch(/^removed /);
-    expect(SPEC_CITATION_SCOPE).toEqual(["docs/user/", "docs/dev/", ".claude/skills/"]);
   });
 });

@@ -15,7 +15,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 ## Problem
 
-Version 1, the standard HTML, is not finished. Its scope is the "Must in version 1" list in `docs/SPEC.md`, "Goals and scope", and every spec section whose status line says "planned for version 1". Phase 3 of issue 0055 (move the spec into the docs) moves the list to `docs/dev/en/explanation/roadmap.md` (new).
+Version 1, the standard HTML, is not finished. Its scope is the planned scope of version 1 in `docs/dev/en/explanation/roadmap.md`, and every spec section whose status line says "planned for version 1".
 
 ## Context
 
@@ -23,7 +23,7 @@ Agents build version 1 in work packages, one after another, as `docs/dev/en/howt
 
 ## Acceptance criteria
 
-- Every item of the "Must in version 1" list is built.
+- Every item of version 1 on `docs/dev/en/explanation/roadmap.md` is built.
 - No spec section's status line says "planned for version 1"; the built parts are in reference pages.
 - `npm run check` and `npm run test:e2e` pass.
 - The release checklist (`docs/dev/en/howto/release.md`) passes up to the steps that are the maintainer's: tagging, pushing and publishing.

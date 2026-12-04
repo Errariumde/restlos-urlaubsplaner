@@ -24,7 +24,7 @@ test.describe("in English", () => {
     await expectNoPageProblems(page);
   });
 
-  // The mode is color-scheme on <html> (docs/SPEC.md, "Colors, light and dark mode"): light, dark or "light dark",
+  // The mode is color-scheme on <html> (docs/dev/en/reference/colors.md, "Mode"): light, dark or "light dark",
   // with which the light-dark() tokens follow prefers-color-scheme without a script.
   const surface = (page: Page): Promise<string> => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 

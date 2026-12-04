@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// How a day's leave looks (docs/SPEC.md, "Day cell: what is shown how"): one reading of where the engine placed
+// How a day's leave looks (docs/dev/en/reference/day-cell.md, "Layers"): one reading of where the engine placed
 // each kind of leave, for the cell's fill, its label and the detail alike. Shares are drawn on the cell's
 // diagonal so that the area before a stop is the share of the day.
 import type { DayResult } from "../../engine/counting/plan.ts";

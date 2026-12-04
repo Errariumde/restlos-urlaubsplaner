@@ -9,50 +9,7 @@ As of: 2026-11-14
 
 ## Goals and scope
 
-Status: not a requirement; moves to docs/dev/en/explanation/ in phase 3.
-
-A personal vacation planner as a single HTML file that runs offline: calculate public holidays, plan leave with a click, see the allowance live, export the plan as PDF and .ics. A plan file holds everything for one person's planning period, including a copy of the rules; rules can be shared as a rule set per company or collective agreement; the next year is created as a new file based on the old one.
-
-**Must in version 1 (standard HTML)**
-
-- One HTML file (everything inline), offline, no installation.
-- German and English, properly internationalized.
-- Country-neutral rule core including a country-specific work week; holiday data initially for Germany with regional special cases.
-- Several iCal imports at the same time, each with its own name, type and color; also for showing days already taken from the previous year.
-- Days with fractions (e.g. New Year's Eve = ½); a plan has exactly one allowance, without automatic carry-over.
-- Two calendar views (month tiles, month columns), fluid from phone to widescreen.
-- Light/dark mode, three built-in color schemes and a simple editor (one color per role).
-- Plan file with rules, calendar sources, colors, own templates and one plan; rule set file with the same content without a plan, for colleagues; exportable device settings.
-- Export .ics, `.typ` for PDF and browser print view; help with example template and example data for own templates.
-
-**Must in version 2 (Pro HTML):** embedded Typst, PDF with one click, test compilation of loaded own templates with error message. No template editor.
-
-**Non-goals**
-
-- No team/approval workflow, no accounts, no server, no synchronization.
-- No hour accounts, no automatic carry-over of remaining leave.
-- No lunar or other non-Gregorian calendars in the rule core; such holidays come via iCal.
-- No template editor in the app; templates are created with Typst outside the app.
-- No desktop wrapper (.exe, Tauri, Electron); reasoning under "Delivery format".
-- No comparison of several contracts in one view; other people's leave days (e.g. a partner's) come as a calendar source.
-- No formal requirements management and no load-time targets; the size budgets and the release checklist apply.
-- No legal advice: the user maps collective-agreement or company rules via day rules.
-
-**License:** code and rule data under **EUPL-1.2** (copyleft for the whole work, unlike MPL-2.0's file-level copyleft, also when provided over a network). The EUPL compatibility clause (Art. 5) allows derivative works combined with code under a listed compatible license (e.g. GPL, LGPL, MPL-2.0) to be distributed under that license. No conflict with what is needed:
-
-| Component | License | Relation to the EUPL |
-| --- | --- | --- |
-| Typst / typst.ts (Pro HTML) | Apache-2.0 | permissive, may be included in an EUPL work; pass on NOTICE |
-| Svelte 5 | MIT | permissive, unproblematic |
-| intl-messageformat | BSD-3-Clause | permissive, unproblematic; pass on the copyright notice |
-| Lucide icons | ISC (icons derived from Feather: MIT) | permissive |
-| Embedded fonts | SIL OFL | separate works, bundling allowed; include license text |
-| ical.js (iCal import at runtime) | MPL-2.0 | file-level copyleft: ical.js stays MPL-2.0 inside the larger EUPL work (MPL-2.0 §3.3); the About page says where to get its source code |
-| date-holidays data, python-holidays | CC BY-SA / MIT | tests only, not shipped |
-
-Other licenses only where necessary: built-in PDF templates, example template and example data under **MIT-0** (own templates may be derived freely), help and documentation under **CC BY 4.0**. License information in the repository follows REUSE (see Project operations). The "About / Licenses" page names the source repository (the minified HTML is the executable form), contains the NOTICE and license texts of all components and says where to get the source code of MPL-2.0 components (ical.js). No legal advice; have it checked once before the first publication if doubts remain.
-
-**Target group:** employees (initially in Germany) who plan their annual leave including bridge days and pass the plan on to their calendar, partner or boss.
+Status: moved to `docs/dev/en/explanation/goals-and-scope.md`.
 
 ## Delivery format
 
@@ -250,93 +207,35 @@ Status: planned for version 1.
 
 ## Operation (UI/UX)
 
-Status: not a requirement; moves to docs/dev/en/explanation/ in phase 3.
-
-Recommendation: one screen with a switchable calendar view and an always visible allowance display. Every action shows its cost immediately; nothing is blocked, overdraft is only marked.
+Status: moved to `docs/dev/en/explanation/ui-principles.md`.
 
 ### View 1: Month tiles
 
-Status: implemented.
-
-```text
-Wireframe month tiles: calendar on the left, allowance always visible on the right
-+----------------------------------------------------------------------+
-| Profile: Bavaria, Agreement X | Period: Jan 2027 - Jan 2028 | Load · Save · Export |
-+----------------------------------------------------------------------+
-| [Jan 2027] [Feb] [Mar] [Apr]          | Allowance                    |
-| [May]      [Jun] [Jul] [Aug]          | Plan allowance: 33           |
-| ... further months up to Jan 2028     | Planned 24 ½ · Remaining 8 ½ |
-|                                       | [#########......]            |
-|                                       | Stretches                    |
-|                                       | 21 Dec-3 Jan: 3 ½ -> 16 off  |
-|                                       | 14-25 May: 6 -> 12 off       |
-|                                       | Per calendar year            |
-|                                       | 2027: 22 · 2028: 2 ½ (info)  |
-|                                       | Legend: leave, weekend,      |
-|                                       | holiday, half working day    |
-+----------------------------------------------------------------------+
-```
-
-Classic calendar sheets per month (week start according to the country data, for DE Mon–Sun); the number per row adapts to the width. Good for planning individual weeks.
+Status: moved to `docs/dev/en/reference/calendar-views.md`.
 
 ### View 2: Month columns
 
-Status: partly implemented; the view, alignment by weekday and calendar weeks are built, storing both settings in the device settings and the templates' switches are not, planned for version 1.
+Status: planned for version 1.
 
-```text
-Wireframe month columns: one month per column, days as rows
-Day | Jan | Feb | Mar | Apr | May | Jun | Jul ...
-  1 | Fr  | Mo  | ...                       (weekday abbreviation in every cell)
-  2 | Sa  | Tu  | ...
- .. |
- 31 |
-Narrow width: scroll horizontally, the day column stays fixed.
-```
+**Option "Align by weekday":** The setting is a personal display preference and is stored in the **device settings**, not in the plan file; the year band template gets the same switch as a template parameter.
 
-One month per column, days 1–31 as rows, weekday abbreviation in every cell, like a wall year planner. Good for an overview of 13 months and as the model for the year band PDF. The month names repeat in a row after the last row, so the end of a long column has them too; screen readers skip that row, since the column headers already name the months. Both views share selection, keyboard and context menu; switching keeps focus and scroll position on the current date.
-
-**Option "Align by weekday":** instead of days 1–31, the rows show weeks (repeated from the configured week start, up to 6 weeks or 37 rows), so that all Mondays are at the same height and bridge days become comparable across months. A single toggle in the view menu, no additional control in the calendar. The setting is a personal display preference and is stored in the **device settings**, not in the plan file; the year band template gets the same switch as a template parameter.
-
-**Calendar weeks:** both views can show ISO 8601 calendar weeks (month tiles: narrow column on the left; month columns: marker at the start of each week). Default: on. Label from the language catalog ("KW", "Wk"). Stored in the device settings; the print templates have the same switch as a parameter.
+**Calendar weeks:** Stored in the device settings; the print templates have the same switch as a parameter.
 
 ### Day cell: what is shown how
 
-Status: partly implemented; every layer is drawn, the sources list that shows each source's colour and line style is not built, planned for version 1.
+Status: planned for version 1.
 
-A cell in the month columns is only about 75 px wide on desktop, so a fixed ranking of the layers applies:
-
-1. **Background:** required work (working day, weekend, holiday). A partly free day is split along the diagonal: the work block in the working-day colour where it lies (in the morning unless the free time is at the start), the free time with its pattern. A day that a holiday calendar frees, wholly or in part, counts as a holiday like a public holiday; the label names it after its entry, or after the calendar when the entry has no name. A worked one stays a working day.
-2. **Fill:** own leave in blue, mandatory leave with its stripes. A kind fills the cell when it is the day's only leave and no work is left. Otherwise each share lies on the diagonal where it lies in the day, with its share of the cell's area: ½ stays the middle, ¼ at the start is a small corner. Own leave beside mandatory leave shows both, own leave only where no mandatory leave lies; half a day of mandatory leave alone leaves the working half white. The label names each kind with its amount and where it lies ("leave half, morning", "leave ¼, at the start of the day"; "halber Tag Urlaub, vormittags").
-3. **Border:** days from sources of type "Leave from another plan" (dashed, no deduction).
-4. **Lanes:** calendar sources as thin bars at the bottom of the cell, each on its own thin surface-coloured band that is drawn only where a line is (in month columns, vertically at the right edge). The day number moves to the top, so they never overlap. Consecutive days join into one bar. Lanes are packed per month: each run of days gets the lowest lane that no overlapping run uses. Each source has a colour and a line style (solid, dashed, dotted), which the sources list shows. Up to three lanes; beyond that, a "+" pattern marks the cell and the detail view lists all sources. The cell's label and the detail view name the sources; the detail view adds the names of the day's entries ("School holidays: Autumn break").
-5. **Overlay:** today, focus, selection.
-
-Day number and weekday abbreviation are always shown; the detail view shows everything else. A day with a problem has its number on a filled box (see Problems).
+**Lanes:** the sources list shows each source's colour and line style.
 
 ### Screen sizes
 
-Status: implemented.
-
-The **views** switch on the **width of the calendar area** (container queries), not of the whole window. The **allowance layout** (sidebar or top bar) switches on the **width of the app's main container**, because the sidebar takes its width from the calendar area and a rule on the calendar area would be circular. The table uses the same breakpoints for both: the view columns read them as the calendar area's width, the Allowance column as the app's width. The sidebar has a fixed width (20rem); the calendar area gets the rest. A row therefore doesn't describe one window: with the sidebar shown, the calendar area is 20rem narrower than the app, so an app of 1100 px shows the views of the 520–799 px row. The widths are px at the browser's default text size; the code uses rem (520 px = 32.5rem, 800 px = 50rem, 1100 px = 68.75rem), so with a larger text size the layout switches earlier, when the text needs the room.
-
-| Width (views: calendar area; allowance: app) | Month tiles | Month columns | Allowance |
-| --- | --- | --- | --- |
-| ≥ 1100 px | 4 months per row | all columns that fit, at least 13; more scroll horizontally | sidebar at the inline end |
-| 800–1099 px | 3 per row | scroll horizontally, day column fixed | sidebar at the inline end |
-| 520–799 px | 2 per row | 6 columns visible | compact bar at the top, expandable |
-| < 520 px | 1 per row (**default on phones**) | 3 columns visible | compact bar at the top, details as a bottom sheet |
-
-The allowance and the hint line stay in view while the page scrolls: the compact bar with the hint line under it sticks to the top of the window; beside the sidebar, which sticks too, the hint line sticks to the top of the calendar area. The hint line keeps room for one line; a longer text grows over the calendar instead of pushing it down, so the cells stay under the pointer during a drag, and a day reached with the keyboard stops below the whole text. Dates and amounts in it don't break inside. In the selection mode the hint line moves into the action bar at the bottom.
-
-After every change, by keyboard, mouse or touch, the hint line says the result, quietly (no band, not bold) so that it looks different from a preview: "15. Jan.: ganzer Tag Urlaub. 6 Tage übrig.", "5 Tage geändert. 6 Tage übrig.", "Rückgängig. 6 Tage übrig.", "Wiederholt. 6 Tage übrig."; past the allowance it ends with "3½ Tage über dem Kontingent." The result stays until the next preview or change replaces it, with no timer, so it stays true, and a language switch re-renders it. The hint line is the page's one polite live region, so screen readers hear every result; the same text twice is announced twice. The bottom sheet makes the page inert, so it says the result of its own actions in a live line of its own.
-
-Minimum size for tap targets on touch devices: 40 × 40 px.
+Status: moved to `docs/dev/en/reference/screen-sizes.md`.
 
 ### First start
 
-Status: partly implemented; the start screen offers only "View example", Open file, New and its steps are not built, planned for version 1.
+Status: planned for version 1.
 
-1. Start screen: **Open file** · **New** · **View example**. If the HTML already contains a rule set (HTML self-copy, version 3), it starts directly with "New → From rule set".
+1. Start screen: **Open file** · **New**. If the HTML already contains a rule set (HTML self-copy, version 3), it starts directly with "New → From rule set".
 2. On "New": language (preset), country/federal state.
 3. Work week (suggestion from the country data, part-time adjustable).
 4. Period: presets "Calendar year", "Year + January", "Custom".
@@ -347,91 +246,50 @@ With "From rule set", country, region, local rules and day rules come from the r
 
 ### Calendar interaction
 
-Status: partly implemented; the detail view doesn't set notes or change the required work yet, planned for version 1.
+Status: planned for version 1.
 
-- **Mouse:**
-  - Click = full leave day on/off; Shift-click = range up to the last clicked day.
-  - **Drag to paint a range:** pressing on a day and dragging previews the range, and the hint line shows the working days, the cost, the resulting stretch and the remaining allowance. Releasing applies it, and the hint line then says the result. Starting on a day with own leave removes leave instead. A drag held near an edge of the visible calendar scrolls it, faster closer to the edge: the page below the sticky region and above the selection bar, and the month columns sideways at their ends. The range follows the day under the pointer while the calendar moves, also when the wheel scrolls it; the same goes for a drag in the selection mode.
-  - A click on a **week number** sets the days of that week with required work, clipped to the plan period, or removes them when all are set.
-  - Right-click = detail view (see below), with half day, note and change of required work for this date.
-- **Touch:** tap = full on/off; long press = detail view. Ranges only in the **selection mode** (button in the bar), so that swiping to scroll and dragging to select don't collide. In it, both a drag and two taps (first and last day) select a range, and a tap on a week number selects that week's days with required work in the plan period. Nothing changes until an action bar confirms it: Full day, Half day, Remove leave, Clear selection. The bar looks the same with and without a selection; an X button at the end of its hint line leaves the mode. Escape clears the selection and, with nothing selected, leaves the mode. A day reached with the keyboard stops above the bar. In the mode only the day cells take the touch, so the headers, the day column and the gaps still scroll the page.
-- **Keyboard:** the calendar is one widget with one Tab stop (ARIA grid, roving tabindex); arrow keys, Home/End and PageUp/PageDown move inside it. Home and End go to the start and the end of the week, in both views and also into the neighbouring month; Ctrl+Home and Ctrl+End (Cmd on macOS) go to the first and the last day of the month. No key moves the focus out of the plan period. Shift+arrow grows a visible selection; Space sets full days, H half days and Delete removes leave on the selection (on a single cell: Space = full, H = half); in a plan without half days (smallest leave unit `"1"`), H changes nothing and the hint line says so. Ctrl+Z/Ctrl+Y. In the month columns, Up and Down stop at the first and the last day of a month, since a month is one column; the other keys move between months. When there is no month in that direction inside the plan period, PageUp and PageDown, and Left and Right in the month columns, leave the focus where it is. Week numbers are buttons for the pointer; with the keyboard a week is selected with Shift+arrows and then planned with Space, H or Delete. Switching the view (V) or the alignment by weekday (W) keeps the focused day: an open detail closes, and the day is scrolled into view in the new layout and keeps the focus.
-- **Range rules** (one function for drag, Shift-click, week click, keyboard and touch ranges):
-  - **Setting** puts a full day on every day in the range that has required work above 0, lies in the plan period and is not wholly mandatory leave or wholly covered by "Leave from another plan". Half days in the range become full days. Days with ½ required work (24 and 31 Dec) get a full day and cost ½, the same as a click. Own leave lies at an edge of the day: H puts half a day at the end, unless the end half has no work, then at the start; on 24 December, whose afternoon is free, H books the morning, which frees the whole day for ½. A day that mandatory leave or another plan's leave covers in part gets own leave for the work they leave free (with H half a day of it at most), from the edge of the day that work reaches, directly or across time without work, as long as it is one stretch; a day with free work on both sides of such leave is left alone. For example, 24 December with mandatory leave in its first quarter leaves the work from ¼ to ½: Space books ¾ at the end and costs ¼. H never books half a day that frees no work. A day whose work leave covers wholly, with own leave on it, counts as set: setting full days (a drag or Shift-click that sets, Space on a selection, a week click, "Full day" in the selection bar) leaves it alone, but H still puts its half day there, so on 24 December H turns a full day into the morning. The detail's "Full day" checkbox sets full days by the same rules.
-  - **Removing** removes all own leave in the range, whatever its share.
-  - Days that wouldn't change are left alone, so the hint line counts only real changes. A gesture that changes nothing adds no undo step. One undo step undoes a range.
-  - A week-number click covers the whole ISO week (starting on the country's week start), not just the visible row, and goes through the range rules. It removes leave instead when setting would change none of its days (each has a full day already, or own leave that leaves no work).
-  - Every pointer action has a single-pointer alternative (WCAG 2.5.7): clicks, Shift-click, the keyboard and the touch taps.
-- **Detail view:** from top to bottom: the date; the required work as a line ("Soll ½ Tag") and a bar over the full width with the day's work and free time in the month view's colours and patterns, one word per block ("arbeiten", "frei"); the leave as a line with all leave of the day and a "Ganzer Tag" checkbox, and the leave bar below it (see the next item), lined up with the bar above; what the day costs and the work left ("Restarbeitszeit"); each calendar of the day with its name and a bar of where it lies in the day; the reasons as "Name (kind): value", one per layer of the required work and then the mandatory leave and the other plans' leave, "Normaler Arbeitstag" when nothing changes the day and "frei" for no work; the day's problems as sentences in the overdraft colour. The value lines don't name the part of the day; screen readers hear it with the required work. A zero shows as a dash, which screen readers hear as words ("Kein Urlaub"). A day without work and without leave of any kind has no leave part, only "Kein Urlaub nötig", or "Außerhalb des Planzeitraums" outside the plan period. The checkbox fills all the work beside the other kinds of leave, or takes the own leave away when leave covers all the work of the day. On a day without required work or outside the plan period, own leave can only be taken away. Each click on the checkbox or the leave bar, and each drag along the bar, is one change and one undo step, and the detail stays open. On desktop a **popover** opened on demand by right-click, the context-menu key, Enter or a long press; on narrow widths a bottom sheet (a modal `<dialog>`). The popover doesn't shade the calendar, which stays usable while it is open: a click on free space only closes it, and a click on a day or a week number closes it and acts on that day or week. The bottom sheet shades the page and blocks it until it is closed. The hover title only repeats the cell's label and is not interactive: a hover tooltip that holds actions fails WCAG 1.4.13 and can't be reached reliably by keyboard.
-- **Leave bar** of the detail view: the day in parts of the plan's smallest leave unit (`minUnit`): two halves ("vormittags", "nachmittags") with ½, four quarters with ¼, sixteen parts with 1/16, one part ("Ganzer Tag") with `"1"`; a unit that would give more than 32 parts uses the smallest multiple of it that gives at most 32 (1/48 → 1/24, 1/480 → 1/32). One element per segment, in the order of the day:
-  - **Switches:** each part with work is a switch drawn only over its working time, grey where no leave is taken, with own, mandatory and other plans' leave drawn inside it where they lie (own and mandatory leave at the start or the end of the day as its `part` says, another plan's leave at its span). A press on a free part extends the own leave up to and including it, a press on a booked part shrinks it to just before it, and without own leave a press fills from the nearer edge of the day; no press books leave that would lie only on time without work.
-  - **Fixed blocks:** time without work, and a part that mandatory leave or another plan's leave covers wholly. Time without work looks exactly like the free block of the Soll bar above it (the same fill and "frei"); mandatory leave and another plan's leave show in their colours and patterns, also on time without work. Neighbouring fixed blocks of one kind merge. So the afternoon of a ¾ day with unit ½ is a ¼ "nachmittags" switch beside a ¼ fixed block. Own leave that overlaps no work at all (from a file, a problem) turns the time without work it covers into pressed switches that take it away; once it is gone, that time is a fixed block again.
-  - **Widths:** every segment is as wide as its share of the day, so the bar lines up with the Soll bar. With at most four parts (units `"1"`, ½, ⅓ and ¼) a switch is never narrower than 2.75rem, and the fixed blocks beside it give way. A segment too narrow for its text shows none (it is measured, so the same bar can show its names in one language and hide them in another); its name for screen readers stays. Finer parts go below the touch size (a 1/16 part is about 18 px wide in the 20rem detail); the accessibility checks (axe, with its target-size rule) cover the bar down to ¼. An equivalent control of full size for the finer parts, and the checks on them, are issue 0049 (leave bar parts below ¼ are under the target size).
-  - **Names:** a switch is a toggle button (`aria-pressed`) named by its part, and its name doesn't change with its state: the halves "vormittags" and "nachmittags", the whole day "Ganzer Tag", a smaller part by its place and share ("4. Sechzehntel", "4th sixteenth"). A switch over time without work is named like the fixed block it stands for ("nachmittags: frei"), so no two switches of a bar share a name. A fixed block shows a short word and is read by where it lies and what it is ("nachmittags: frei", "13. bis 16. Sechzehntel: frei", "13th to 16th sixteenth: off", "vormittags bis nachmittags: frei" for time without work from inside the morning to the end of the day, "Ganzer Tag: aus anderem Plan").
-  - **Keyboard:** the bar is one Tab stop (roving tabindex): the switch the focus was on last, else the first one. The arrow keys move to the next or the previous switch (left and right in the reading direction), Home and End to the first and the last, Space and Enter press. Fixed blocks are no stops; screen readers read them in browse mode. After a press the focus stays on the pressed switch, or goes to the switch nearest to it when that one is gone. "Ganzer Tag" is a Tab stop of its own.
-  - **Touch and mouse:** a tap or click on a switch is a press. Pressing a switch and dragging along the bar sets how far the own leave reaches from its edge, snapping to the parts: from the edge own leave lies at when it is below a full day and the bar shows it, else from the edge nearer to the pressed part, as a press does (own leave that mandatory leave hides wholly is not shown), with the guards of a press. The pointer picks the switch nearest to it, also over a fixed block. A press becomes a drag only once the pointer is over another part and more than 10 px from where it was pressed (the same distance a long press on a day may move), so a finger that wobbles across the edge of a part still presses the part it went down on. Past either end of the bar the pointer still counts as on the bar and picks the end switch; it is off the bar only above or below it by more than the bar's own height. While dragging, the detail itself shows the preview: the bar, the leave line and "Ganzer Tag" draw the leave as it would be, and "Kostet" and "Restarbeitszeit" show the values the engine gives for it. The hint line doesn't, because on narrow screens the detail is a bottom sheet that shades it. The switches keep their state (`aria-pressed`, disabled) as the bar is until the drag ends; the preview shows only in their look. While a pointer is down on the bar, Space and Enter press neither a switch nor "Ganzer Tag"; its release decides. Releasing on the bar applies the change as one change and one undo step; the result is said once, by the hint line beside the popover or by the sheet's own status line, and screen readers hear only that result, not the steps of the drag. Escape (which then leaves the detail open), a cancelled pointer and a release off the bar end the drag without a change; while the pointer is off the bar, the bar shows no preview. Leaving the window ends it too, and the click of a release that comes back over the bar later does nothing. After a drag without a change, also one released where no leave can reach, the focus is on the pressed switch, or on the switch nearest to it when the preview took it away. While the engine can't give a preview, "Kostet" and "Restarbeitszeit" show the day's own values; the release still applies the change. A finger moved sideways on a switch drags; moved up or down it scrolls the sheet.
+- **Mouse:** Right-click = detail view (`docs/dev/en/reference/day-detail.md`, "Opening and closing"), with note and change of required work for this date.
+- An equivalent control of full size for the leave bar's parts finer than ¼, and the checks on them, are issue 0049 (leave bar parts below ¼ are under the target size).
 
 ### Allowance display
 
-Status: partly implemented; "Change allowance" in the overdraft line is not built, planned for version 1; bridge day hints, planned for version 3.
+Status: planned for version 1.
 
-- Plan allowance, planned, remaining, progress bar; remaining < 0 clearly marked. No carry-over field.
-- **Overdraft:** the bar is scaled to what is planned, with a tick at the allowance. The part over the allowance is hatched red (a pattern, not colour alone), and a warning line says by how much, with "Change allowance". Nothing is blocked.
-- List of **stretches**: a stretch is unbroken time off without any work in it (even 15 minutes of work ends it), including weekends, holidays, paid closures and days from "Leave from another plan". Its first and last day may be partial. It shows the cost (the leave charged inside it) and the days off from its start to its end (from noon counts ½ for that day). It is listed when it contains leave that costs something or a paid closure (a paid-closure source or a day rule that frees the whole day), so a paid closure without leave appears with cost 0; it may extend beyond the plan period.
-- **Totals per calendar year** as pure information.
-- **Legend** as the last block: only what the calendar draws in the plan period (own leave, mandatory leave, leave from another plan, weekend, holiday, half working day, day off, the problem mark), each drawn as the cells draw it, then each visible calendar with a day in the period, by name with its line. On narrow widths it is in the details with the rest of the panel.
-- All section headings of the panel (problems, stretches, totals per year, legend) look alike; only the problems heading has its own colour, the overdraft colour.
+- **Overdraft:** the warning line (`docs/dev/en/reference/allowance-display.md`, "Overdraft") offers "Change allowance".
 - Bridge day hints (version 3): working days that yield many days off with little leave; can be turned off.
 
 ### Problems
 
-Status: partly implemented; issue 0043 (dismiss a time-off need for one day) is open, planned for version 1.
-
-A problem is something on a day that can't be right; like the overdraft, it is only marked, nothing is blocked. The plan reports own leave outside the plan period, own leave on a day without required work, own leave on time that is off anyway (a day with required work whose work the leave doesn't overlap, such as the free afternoon of 24 December; it costs nothing), own leave on a day that another plan already has as leave, day rules that force contradicting values, and time off needed that is not covered. Each kind has one sentence ("Dieser Urlaub liegt auf einem freien Tag."), the same wherever it shows:
-
-- **Day cell:** the day number on a filled box in the overdraft colour, the digit in the surface colour with a thin ring in the surface colour, so it stays legible on every fill, pattern and overlay; in forced colours the box takes the text colour. A mark in a corner would clash with small shares of leave there, and a frame around the number would vanish under the today and focus rings. The cell's label ends with the sentences ("…, Problem: Dieser Urlaub liegt auf einem freien Tag.").
-- **Allowance panel:** a list "Probleme (n)" above the stretches, only while there are problems, in the order of the days: "13. Feb.: Dieser Urlaub liegt auf einem freien Tag." The row of a day in the plan period is a button: the details close where they cover the calendar (the compact bar's details and the bottom sheet), the day scrolls into view, takes the focus and opens its detail. A day outside the plan period isn't in the calendar, and own leave there is the only problem it can have: its row ends with "Urlaub entfernen", which removes that leave as one change and one undo step, said like any other change (in the bottom sheet by its own live line). The focus then moves to the row in its place, else to the row before, else to the stretches heading.
-- **Compact bar:** "n Probleme" in the overdraft colour beside the remaining days; the list is in the details.
-- **Detail view:** the day's problems as sentences in the overdraft colour.
+Status: planned for version 1.
 
 Dismissing a problem of time off needed for one day is not built yet: issue 0043 (dismiss a time-off need for one day).
 
 ### Colors, light and dark mode
 
-Status: partly implemented; the colour roles, the scheme "Standard" and the three modes are built, "High contrast", "Color vision deficiency", the editor and the print palette are not, planned for version 1; the editor's contrast check, planned for version 3.
+Status: planned for version 1.
 
-- **Color roles:** working day, weekend, holiday, required work ½, leave full, leave half, mandatory leave, other plan, overdraft, today, focus, info band, accent 1–8 (for calendar sources).
-- **Color scheme** = values for all roles, each for light and dark. Built in: "Standard", "High contrast", "Color vision deficiency" (Okabe-Ito); not changeable, only duplicable.
-- **Mode:** light, dark, automatic (follows `prefers-color-scheme`, also when it changes). Technically: one custom property per colour role with `light-dark()` values; the mode is `color-scheme` on the root (`light`, `dark` or `light dark`). User schemes are written with `style.setProperty()`, one value per role for both modes; colours mixed from other roles (the second stripe of mandatory leave, the drag preview) are `color-mix()` of those roles, so they follow. A finished value per mode was tried and did not make a switch faster in Firefox ESR; what made it slow was a reduced-motion reset with a transition duration above 0 (issue 0032, light/dark switch not instant in Firefox ESR).
-- **Neutral surfaces:** neutral grey, no hue. The tokens keep a hue and a chroma factor (`--nh`, `--nk`, both 0), so a tint stays a change of those two numbers.
-- **Primary action colour:** navy, `oklch(37% 0.11 258)` in light mode and `oklch(50% 0.1 258)` with white text in dark mode. Both are darker and greyer than the leave blue, so a filled button never looks like a leave day. **Blue is reserved for leave.**
+- **Color scheme:** built in besides "Standard" (`docs/dev/en/reference/colors.md`, "Colour schemes"): "High contrast", "Color vision deficiency" (Okabe-Ito); not changeable, only duplicable.
+- **User schemes** are written with `style.setProperty()`, one value per role for both modes (`docs/dev/en/reference/colors.md`, "Mode").
 - **Editor in version 1:** choose a color per role and mode, preview on a sample month. Contrast check with warning only in version 3.
-- Day types additionally differ by pattern, never by color alone.
 - **Print/PDF** uses its own light print palette per scheme.
 
 ### Multilingual support (from the start)
 
-Status: partly implemented; the catalogs, formatting, the language switch, the catalog check, the pseudo-locales and right-to-left readiness are built, the bilingual help and PDF templates, Intl.Collator for sorted lists and the locale's decimal separator in number fields are not, planned for version 1.
+Status: planned for version 1.
 
-- All texts via message IDs in catalogs (`de.json`, `en.json`) in ICU MessageFormat, including plural rules; no composed sentence parts in code.
-- Dates and month names via `Intl.DateTimeFormat`, numbers via `Intl.NumberFormat`, plurals via `Intl.PluralRules` (also for 1.5 days). Week start from the country data, not from the browser.
-- Language and country are independent. Holiday names are keys with translations; names from iCal and user texts stay unchanged.
-- Files store only IDs and ISO values, never texts translated by the app; free texts (names, descriptions, rule labels and notes, reference titles) are plain strings or maps from language code to text (see Format).
-- Language switch at runtime without reload; help and built-in PDF templates bilingual.
-- CI checks for missing/unused keys; pseudo-localization reveals truncated layouts.
-- **Ready for right-to-left languages from the first component,** although only DE and EN ship: logical CSS properties only (enforced by a check script), `dir` from the catalog, grid arrow keys that follow the visual direction, and a list of icons that mirror.
-- **Two pseudo-locales** in the component gallery: `en-XA` (long, accented) and `en-XB` (right-to-left). Only the gallery registers them and its own texts, so the app ships German and English alone.
-- No `text-transform: uppercase` on translated text. `Intl.Collator` for sorted lists; the locale's decimal separator is accepted in number fields; engine tests include a country with a Saturday week start.
+- Names from iCal stay unchanged (`docs/dev/en/reference/multilingual-support.md`, "Catalogs").
+- Help and built-in PDF templates bilingual.
+- `Intl.Collator` for sorted lists; the locale's decimal separator is accepted in number fields.
 
 ### Accessibility
 
-Status: partly implemented; issue 0040 (forced colours: day types and the allowance bar) is open, planned for version 1.
+Status: planned for version 1.
 
-Contrast according to WCAG AA for the built-in schemes, a screen reader label per day ("Friday, 7 May 2027, working day, leave full, costs 1"), fully operable by keyboard, focus visible in both modes. Each view is an ARIA grid with a roving tabindex (one Tab stop, not 365); the selection is `aria-selected` and the leave state is part of the label. The slots before the first and after the last day of a month are empty grid cells, so every cell sits under its header. The allowance panel follows the calendar in the document, because the calendar is the main content. In forced colours (Windows contrast themes) the system colours replace the tokens; planned days and pressed buttons draw Highlight with HighlightText themselves, because the browser's backplate behind their text would hide it. What a screen reader gets is checked in two layers: e2e tests compare the accessibility tree with ARIA snapshots (the grid and its labels, the day detail, the allowance panel, the live regions), and before each release Orca's debug log is read after a fixed sequence of keys in the Firefox ESR (`npm run orca`, release checklist), for a result that wasn't said, a text said twice in a row and very long texts; nothing has to be heard. Orca 50 drops some results at random with its own filters (issue 0046, Orca 50 drops some hint line results), so the check lists those apart and fails only when the app didn't give Orca a result, when fewer than half were said or when a text was said twice. The live regions are divs: Orca 50 lets a live region's text change past its filter for changes that come many at once only from an element Firefox reports as a section, and every change updates many texts at the same time. axe-core checks the component gallery and the main screens; in the gallery it leaves out the whole group of day details in sixteenths (its heading, details and leave bars), because the parts of those leave bars are smaller than the target size of WCAG 2.5.8 (issue 0049, leave bar parts below ¼ are under the target size).
+Forced colours for the day types and the allowance bar are not built yet: issue 0040 (forced colours: day types and the allowance bar).
 
 ### Built-in help
 
-Status: partly implemented; "View example" and the keys of the calendar, V, W and K are built, the help with its sources, build, checks and dialog, Ctrl+S, Ctrl+O, ? and catching a file dropped anywhere on the page are not, planned for version 1.
+Status: planned for version 1.
 
 Offline, bilingual, context-sensitive ("?" on every dialog). Chapters: Getting started, Work week and part-time, Day rules, Calendar sources (incl. showing the previous year), Plan and allowance, Plan file, rule set and saving (incl. the Firefox setting for overwriting and installing the web app with file association), Colors, Keyboard shortcuts, Privacy (incl. what the browser stores: device settings, recovery copies and the revision record, and that in Chrome and Edge other local HTML files can read them), **Own PDF templates** (see Output), About/Licenses.
 
@@ -449,55 +307,30 @@ Offline, bilingual, context-sensitive ("?" on every dialog). Chapters: Getting s
 
 | Key | Action |
 | --- | --- |
-| Arrow keys | move focus in the calendar |
-| Home / End | start / end of the week |
-| Ctrl+Home / Ctrl+End | first / last day of the month |
-| PageUp / PageDown | same day in the previous / next month |
-| Space / H | set or remove leave full / half |
-| Shift + click or Shift + arrow key | extend range |
-| Ctrl+Z / Ctrl+Y | undo / redo |
 | Ctrl+S | save (taken over: the browser's "Save page" doesn't appear; tested in the Firefox ESR) |
 | Ctrl+O | opens the app's Open dialog (see File operations, Open; taken over: the Firefox ESR doesn't open the file picker from a key press) |
-| V | switch view (tiles / columns) |
-| W | align month columns by weekday |
-| K | calendar weeks on/off |
 | ? | help |
 
-New, Save as and Close are only available in the menu: Ctrl+N, Ctrl+T and Ctrl+W are reserved by the browser and don't reach the page ([Mozilla bug 1203059](https://bugzilla.mozilla.org/show_bug.cgi?id=1203059)), and Ctrl+Shift+S opens screenshots in Firefox ([Mozilla help](https://support.mozilla.org/en-US/kb/take-screenshots-firefox)). Save and Open stay visible as buttons, because Firefox users can stop pages from taking over shortcuts ("Override Keyboard Shortcuts" in Page Info). Shortcuts match `event.key`, falling back to `event.code` for non-Latin layouts. A file dropped anywhere on the page is caught, so the browser never navigates away from unsaved changes.
+New, Save as and Close are only available in the menu: Ctrl+N, Ctrl+T and Ctrl+W are reserved by the browser and don't reach the page ([Mozilla bug 1203059](https://bugzilla.mozilla.org/show_bug.cgi?id=1203059)), and Ctrl+Shift+S opens screenshots in Firefox ([Mozilla help](https://support.mozilla.org/en-US/kb/take-screenshots-firefox)). Save and Open stay visible as buttons, because Firefox users can stop pages from taking over shortcuts ("Override Keyboard Shortcuts" in Page Info). A file dropped anywhere on the page is caught, so the browser never navigates away from unsaved changes.
 
-**View example:** the start screen opens a built-in, fictional plan file, `examples/plans/beispiel-gmbh-2027.urlaub.json`, made from the rule set `beispiel-gmbh.regeln.json`: "Beispiel GmbH" (Example Ltd) without a collective agreement in Bavaria (Assumption Day applies, not Augsburg), full-time, with an allowance of 30 days and the calendar year 2027 as its period. Its day rules give the afternoons of 24 and 31 Dec off ("at most ½") and close the company from 27 to 30 Dec (Mon–Fri, mandatory leave); an info source "Projektphase" (project phase) and a source "Leave from another plan" with January days from a 2026 plan are stored as entries. The plan has leave around Easter, on the bridge days after Ascension (7 May) and Corpus Christi (28 May) and two weeks in summer. Changes to the example are not saved automatically; "Save as own file" turns it into an own plan file.
+**View example:** "Save as own file" turns it into an own plan file.
 
 ### Controls, icons and fonts
 
-Status: partly implemented; Open and Save, the File menu, colour picking, the order of calendar sources and the print font are not built, planned for version 1.
+Status: planned for version 1.
 
-No component or icon library.
-
-**Look and structure**
-
-- **Styles:** our own CSS, no framework. Svelte's scoped component CSS on top of one token file, ordered with `@layer reset, tokens, base, layout, components`. A small check script (no package) fails on literal colours outside the token file, on physical properties, on `text-transform: uppercase` and on repeating gradients without `in srgb`: the tokens are oklch, so a gradient would interpolate in oklab, and Firefox without hardware rendering (headless, for example) drew the day patterns wrong that way.
-- **Sizes follow the text size:** rem for font sizes, spacing, anything that holds text, and breakpoints, also the width limits in code; px only for what must not grow with the text (borders, outlines, shadows, patterns, marks up to 16 px). Users who raise the browser's text size need the boxes and breakpoints to grow with it, or text overflows fixed boxes. The check script fails on font sizes and breakpoints in px and on px boxes over 16 px.
-- **Buttons:** tactile. A 1 px border at 3:1 contrast, a fill one step lighter than the surface, a 1 px darker bottom edge and a 6 px radius; pressing removes the edge. One filled primary button per area. A filled or pressed button keeps its strong 1 px border, so in dark mode the primary colour is never the only sign of its state.
 - **File commands:** Open and Save are visible buttons, everything else is in a "File" menu button. No menubar (a `role="menubar"` would collide with the browser's Alt menu). On the phone the File menu merges into the menu button; Save stays visible.
-- **More menu:** below 520 px app width, the toolbar moves the mode, the language and the checkboxes into a More menu. It opens as a bottom sheet on touch screens (`pointer: coarse`) and as a popover otherwise.
-- **Settings switches** are native checkboxes; toggles in menus are `menuitemcheckbox` items with a check mark.
-
 
 | Need | Solution |
 | --- | --- |
-| Icons (approx. 15: open, save, export, settings, help, light/dark, undo/redo, view, warning, close …) | selected SVGs from [Lucide](https://lucide.dev) (ISC, Feather-derived icons MIT; compatible with the EUPL) as files in the repository, license notice on the license page; no npm package |
-| Dialogs, menus, detail popover and sheet | the browser's built-in `<dialog>` and popover elements, positioned with CSS anchor positioning and opened by small JS handlers (`showPopover()`, `showModal()`); invoker commands and `popover="hint"` are not relied on. The phone's bottom sheet is a modal `<dialog>` |
+| Icons | license notice on the license page |
 | Color picking | `<input type="color">` |
 | Order of calendar sources | up/down buttons instead of dragging (reliable by touch and keyboard) |
-| Date picking | not needed, the calendar itself is the selection |
-| UI font | system fonts, 0 KB |
 | Font for print/PDF | one embedded OFL font, only for Typst or the print view |
 
 ## Output: .ics and PDF
 
-Status: not a requirement; moves to docs/dev/en/explanation/ in phase 3.
-
-Recommendation: generate .ics ourselves. PDF with **Typst as the only template language**: the standard HTML exports a standalone `.typ` file and offers a browser print view; the **Pro HTML** contains Typst as WASM and creates the PDF with one click. Templates are created outside the app with Typst and loaded ready-made; there is no editor.
+Status: moved to `docs/dev/en/explanation/pdf-with-typst.md`.
 
 ### .ics export (RFC 5545)
 
@@ -525,8 +358,6 @@ Status: planned for version 1.
 | `.typ` export, user compiles with `typst compile` | \~0 | standard HTML |
 | Typst WASM in the page ([typst.ts](https://myriad-dreamin.github.io/typst.ts/cookery/guide/all-in-one.html)) | measure in feasibility test | Pro HTML |
 
-Rejected: pdfmake and pdf-lib/jsPDF (a second template language or templates as JavaScript).
-
 **Pro HTML feasibility test** (before version 2): pass WASM and fonts as bytes instead of loading them from the network; WASM gzip-compressed in a non-executed `<script type="application/octet-stream">`, unpacked with `DecompressionStream` on the first export; measure size and load time from `file://` in Firefox and Chromium. The browser has no system fonts, so fonts are bundled (with the OFL license text). `@preview` packages are not available offline.
 
 **Typst version:** the build pins a Typst version. Templates declare a minimum version; the lower bound is **0.13**, because `pdf.embed` (file attachments in the PDF) was added there ([Typst 0.13 changelog](https://typst.app/docs/changelog/0.13.0/)). The exported `.typ` names the expected version and the bundled font names with fallback.
@@ -548,7 +379,7 @@ Own templates are created outside the app. The help page "Create your own PDF te
 
 ## Architecture, technology and tests
 
-Status: partly implemented; the About / Licenses page, the .ics, PDF and JSON outputs, help, templates and a font in the size budget, the iCal and PDF/Typst tests and the other planned parts of the test strategy are not built, planned for version 1; the Pro HTML and its feasibility test, planned for version 2; the feasibility test of the HTML self-copy, planned for version 3.
+Status: partly implemented; the About / Licenses page, the .ics, PDF and JSON outputs, help, templates and a font in the size budget, the iCal and PDF/Typst tests and the other planned parts of the test strategy are not built, planned for version 1; the Pro HTML, planned for version 2.
 
 ```text
 Architecture: one engine calculates, all outputs read the same state
@@ -569,20 +400,7 @@ All outputs (.ics, PDF, JSON) read the same computed state; no output recalculat
 
 **Size budget:** standard HTML under 600 KB including help, templates and one font. The Pro HTML is a second build target from the same sources plus Typst WASM; its size is measured in the feasibility test.
 
-**Licenses in the build:** third-party licenses and NOTICE files are collected automatically and embedded as the "About / Licenses" page with a link to the source repository.
-
-**Feasibility tests before implementation**
-
-| Test | Question | Before |
-| --- | --- | --- |
-| Browser storage with `file://` | Do local files share one storage? Does it survive renaming the file? (Firefox, Chromium) | version 1: **done** 2026-11-02 (see Delivery format) |
-| CSP and keyboard shortcuts | Do all CSP directives work via `<meta>` in the Firefox ESR? Do Ctrl+S and Ctrl+O reach the page? | version 1: **done** 2026-11-02 (see Content Security Policy, Built-in help) |
-| Web Worker from `file://` | Does a worker built into the HTML file start from `file://` with the CSP from `<meta>` (`worker-src blob:`) in the Firefox ESR, Chromium and Safari? How long does handing a 10 MB file's model to the page take? | version 1: **done** 2026-11-02 for Firefox and Chromium (see Architecture); Safari from documentation |
-| Calendar import | Behavior of Thunderbird, Google, Outlook on re-import of the same `UID` | version 1: **from documentation only** (see .ics export) |
-| Typst WASM offline | compressed size, load time, fonts as bytes, compiling from `file://` | version 2 |
-| HTML self-copy | rewrite the app's original bytes unchanged (carry the app source along as `type="text/plain"`) | version 3 |
-
-The version 1 tests ran automated and headless in Firefox ESR 153, Firefox 159 and Chromium 147 (Playwright's `chrome-headless-shell`, not a user's Chrome) on the reference machine, and Ctrl+S and Ctrl+O by hand in the Firefox ESR; the results are in [`docs/feasibility.md`](feasibility.md). Not tested, and taken from documentation: Safari and iOS, Chromium's File System Access API from `file://`, Firefox's "Override Keyboard Shortcuts" set to Block, dropping a file outside a drop zone, and every calendar app (Thunderbird, Nextcloud, Google, Outlook, Apple).
+**Licenses in the build:** third-party licenses and NOTICE files are collected automatically and embedded as the "About / Licenses" page with a link to the source repository. The "About / Licenses" page names the source repository (the minified HTML is the executable form), contains the NOTICE and license texts of all components and says where to get the source code of MPL-2.0 components (ical.js).
 
 **Test strategy** (engine first, like a DUT against reference models)
 
@@ -619,7 +437,6 @@ Status: planned for version 1.
 
 | Input / risk | Example | Countermeasure |
 | --- | --- | --- |
-| Plan file or rule set from a colleague | manipulated JSON, huge file, `__proto__` key | data in `Map` or objects without prototype |
 | iCal file from the internet | script in event names, endless `RRULE`, millions of events | size limit (5 MB) and event limit; recurrences stored as a `match` or expanded only for a period chosen at import; names always displayed as text |
 | Own Typst template | endless loop, file or network access | Typst runs as WASM in a Web Worker with a time limit; it only sees the passed data and the bundled fonts, no files, no network |
 | Data in Typst | injecting Typst code via holiday or note names | data is never inserted into Typst source code, but passed as JSON input and read there |
@@ -753,70 +570,4 @@ In the help and README: no accounts, no tracking, no network access; all data st
 
 ## Stages, risks, decisions
 
-Status: not a requirement; moves to docs/dev/en/explanation/ and issues in phase 3.
-
-Recommendation: three versions; each is usable on its own. The must lists under "Goals and scope" apply to versions 1 and 2; version 3 is only described here.
-
-**Versions**
-
-1. **Version 1 (standard HTML + GitHub Pages):** rule core with DE data, work week per country and contract (with validity), local rules; DE/EN with glossary; both views responsive incl. touch selection mode; counting model: cost = the overlap of the leave with the working time; multiple calendar sources incl. mandatory leave and "Leave from another plan"; one plan with one allowance per file, file operations like in an editor; plan file with `revision` warning; rule sets with "Save as rule set" and "Update rules from rule set"; device settings with export; light/dark, three schemes, simple color editor; .ics export; `.typ` export and print view with three templates; help incl. template starter pack, keyboard shortcuts and example; security measures and CSP; Pages version with service worker; project files (README, SUPPORT, CONTRIBUTING, SECURITY).
-2. **Version 2 (Pro HTML):** after the feasibility test, Typst WASM, PDF with one click in the Web Worker, loading finished own templates with error messages, optionally the contract part as a PDF attachment; also on Pages.
-3. **Version 3 (comfort):** contrast check in the color editor, bridge day hints, HTML self-copy (after the feasibility test), further countries as data files.
-
-**Risks**
-
-| Risk | Impact | Countermeasure |
-| --- | --- | --- |
-| Holiday rules wrong or outdated | wrong costs | reference model tests, versioned rule data, iCal as an escape hatch |
-| Municipality special cases incomplete | wrong required work on 1–2 days | switch "applies at my place of work" with a link to the official source; single dates can be overridden |
-| Browser storage with `file://` unreliable | settings lost | plan file is the source of truth; settings exportable; IndexedDB with app version and schema per record; start screen offers the settings import (tested 2026-11-02, see Delivery format) |
-| Old file versions in the download folder | user loads an old state | `revision`, the revision warning (see File operations), file name with the revision (`.revN`) |
-| Month columns on narrow devices | poor UX on the phone | month tiles as the phone default, fixed day column, selection mode |
-| Typst WASM large or not runnable offline | Pro HTML is delayed | feasibility test before version 2; the standard HTML is fully usable without Pro |
-| Typst versions differ | templates break | pinned version, minimum version in templates, CI with the pinned version |
-| iCal files inconsistent | wrong days | import preview with checkboxes and a list of skipped events |
-| Translations drift apart | missing texts | CI check of the catalogs, pseudo-localization |
-
-**Decided**
-
-- Project name **restlos-urlaubsplaner** (repository and file name of the HTML); short name in the app "restlos", subtitle "Urlaub rund um Feiertage und Brückentage planen" (EN: "Vacation planner for bridge days and holidays").
-- Country-neutral core incl. work week per country; data initially only for Germany.
-- Only days, no hours: taken as a share (in the UI the day detail's leave bar offers the plan's smallest leave unit, H and the range actions half and full days; data model and engine down to 1/32), required work with fractions; cost = the overlap of the leave with the working time.
-- One plan, one allowance; no automatic carry-over; days from sources "Leave from another plan" (.ics or .urlaub.json) are displayed here and counted in the other plan, not in this one.
-- License EUPL-1.2 for code and data; templates and examples MIT-0; documentation CC BY 4.0.
-- German and English from version 1, with a fixed glossary.
-- Development language English (code, identifiers, file-format keys, comments, commits, developer documentation including this specification); user-facing texts (UI, help, templates, README, SUPPORT, issue templates) in German and English.
-- Pro HTML with Typst is accepted; no template editor, templates are created with Typst outside the app.
-- No online fetching of holidays, no contract data in .ics, no loading back from .ics except as a one-time import into calendar sources (stored as entries; the .ics file is not kept).
-- Svelte 5, TypeScript, Vite with vite-plugin-singlefile, Vitest; ical.js for the import; no component or icon library (Lucide SVGs as files); hardening according to "Measures against supply chain attacks".
-- Option "Align by weekday" in the month columns, stored in the device settings.
-- Public repository on GitHub Free; distribution as a download and via GitHub Pages (installable, offline); everything also buildable locally, CI only mirrors.
-- GitHub settings as listed in `docs/dev/en/reference/github-settings.md`, including immutable releases, enforced SHA pinning of actions, rulesets for `main` and release tags, Dependabot malware alerts and CodeQL default setup.
-- Browser baseline: current Firefox ESR, plus current Chromium browsers and Safari.
-- Hobby project without commitments, visible in README, SUPPORT, CONTRIBUTING and the issue templates.
-- Three kinds of files without references between them: plan file `.urlaub.json`, rule set `.regeln.json`, device settings export `.einstellungen.json` (German like the established `.urlaub.json`). Rule sets are copied into plan files and updated explicitly. No separate color scheme file: schemes live in the device settings and can be embedded in plan files and rule sets.
-
-**Still to check at project start:** npm package name (only relevant when publishing on npm) and a trademark search in the DPMA register for "restlos".
-
-**Sources**
-
-- [Bayerisches Feiertagsgesetz, Art. 1](https://www.gesetze-bayern.de/Content/Document/BayFTG-1)
-- [Bayerisches Landesamt für Statistik: Mariä Himmelfahrt](https://www.statistik.bayern.de/statistik/gebiet_bevoelkerung/zensus/himmelfahrt/index.php)
-- [Bayerische Staatsregierung: changes after the 2022 census](https://www.bayern.de/pdf/printpdf.php?id=172032)
-- [KMK holiday calendar](https://www.kmk.org/service/ferienregelung/ferienkalender.html)
-- [date-holidays (GitHub)](https://github.com/commenthol/date-holidays)
-- [python-holidays: Germany](https://python-holidays.readthedocs.io/en/latest/_autosummary/holidays.countries.germany.html)
-- [typst.ts all-in-one library](https://myriad-dreamin.github.io/typst.ts/cookery/guide/all-in-one.html)
-- [Typst 0.13 changelog](https://typst.app/docs/changelog/0.13.0/)
-- [Svelte releases](https://releases.sh/svelte/svelte-releases.md)
-- depscope: svelte
-- [Unit 42: npm supply chain attacks](https://unit42.paloaltonetworks.com/?p=179395)
-- [npm min-release-age and Dependabot cooldown](https://dev.classmethod.jp/en/articles/npm-min-release-age-dependabot-cooldown/)
-- [GitHub: billing for Actions](https://docs.github.com/billing/managing-billing-for-your-products/managing-billing-for-github-actions)
-- [GitHub: plans](https://docs.github.com/en/get-started/learning-about-github/githubs-plans)
-- [GitHub: immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
-- [GitHub: workflow execution protections](https://github.blog/changelog/2026-09-17-workflow-execution-protections-in-github-actions-generally-available/)
-- [GitHub: Dependabot malware alerts](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependabot-malware-alerts)
-- [Chrome: File Handling API](https://developer.chrome.com/articles/file-handling)
-- [web.dev: saving files](https://web.dev/articles/files/save-a-file)
-- [Mozilla: Firefox release calendar](https://whattrainisitnow.com/calendar/)
+Status: moved to `docs/dev/en/explanation/roadmap.md`.
