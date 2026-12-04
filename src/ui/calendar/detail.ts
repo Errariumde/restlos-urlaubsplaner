@@ -62,7 +62,7 @@ export interface DayDetailData {
   readonly calendars: readonly DetailCalendar[];
   /** What decided the required work, in the order of its layers, then the mandatory leave and other plans' leave. */
   readonly reasons: readonly Reason[];
-  readonly problems: readonly Problem["code"][];
+  readonly problems: readonly Problem[];
 }
 
 const FULL = UNITS_PER_DAY;
@@ -173,7 +173,7 @@ export function dayDetail(day: DayResult, meta: PlanMeta, problems: readonly Pro
     required: requiredView(day, meta),
     calendars: calendarsOf(day, meta, locale),
     reasons: reasonsOf(day, meta, locale),
-    problems: problems.filter((problem) => problem.day === day.day).map((problem) => problem.code),
+    problems: problems.filter((problem) => problem.day === day.day),
   };
   // The leave part goes only where there is neither work nor leave of any kind; own leave on a free day stays removable.
   if (day.leave.length === 0 && !(day.inPeriod && day.required.value > 0)) return { ...base, noLeave: day.inPeriod ? "notNeeded" : "outsidePeriod" };

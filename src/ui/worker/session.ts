@@ -1,18 +1,46 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// The open plan inside the engine worker: the file, its leave with undo and redo, and the computed result.
-// Pure: the worker wiring (`self`) lives in engine-worker.ts.
+// The open plan inside the engine worker: the file, its leave with undo and redo, and the computed result;
+// also opening a file in steps: reading, the check, and the list of the report and the hints; and saving it in
+// two steps: writing the text, then committing once the page has written it.
+// Pure: the message loop lives in serve.ts, the worker wiring (`self`) in engine-worker.ts.
 import { countries } from "../../data/holidays/index.ts";
 import { computePlan } from "../../engine/counting/plan.ts";
 import type { DayResult, PlanResult } from "../../engine/counting/plan.ts";
 import type { LeaveDay, PlanInput } from "../../engine/counting/types.ts";
 import type { DayNumber } from "../../engine/days.ts";
+import { checkCount, checkSteps, type CheckEntry } from "../../engine/file/check.ts";
 import { planInput } from "../../engine/file/model.ts";
 import { readFile } from "../../engine/file/read.ts";
-import type { PlanFile } from "../../engine/file/types.ts";
+import { prepareSave, writeFile } from "../../engine/file/write.ts";
+import type { ReportEntry, ReportSubject } from "../../engine/file/report.ts";
+import { SEVERITY, type Severity } from "../../engine/file/severity.ts";
+import type { AnyFile, PlanFile } from "../../engine/file/types.ts";
 import { UNITS_PER_DAY } from "../../engine/weight.ts";
-import type { Hint, LeaveChange, PlanMeta, PlanState, Request, Response } from "./protocol.ts";
+import {
+  MAX_LISTED,
+  type ChangeRequest,
+  type CheckHint,
+  type Hint,
+  type LeaveChange,
+  type ListedEntry,
+  type OpenedFile,
+  type OpenList,
+  type OpenOutcome,
+  type OpenRefusal,
+  type PlanMeta,
+  type PlanState,
+  type Response,
+  type SaveMode,
+  type Written,
+} from "./protocol.ts";
+
+/**
+ * The worker's `crypto`; Node has the same. The worker code is type-checked without the DOM types, so it names
+ * only what it needs.
+ */
+const { crypto } = globalThis as unknown as { readonly crypto: { randomUUID(): string } };
 
 /** The most undo steps a session keeps; the oldest goes first. */
 export const MAX_UNDO_STEPS = 200;
@@ -99,10 +127,64 @@ function metaOf(file: PlanFile, example: boolean): PlanMeta {
   };
 }
 
+/**
+ * The subject of each check step, in the order of `checkSteps`: a contract rule's id and label, then each
+ * source's match entries by name. Undefined when the entry has no name.
+ */
+function* checkSubjects(file: AnyFile): Generator<ReportSubject | undefined, void, undefined> {
+  for (const rule of file.contract.rules) {
+    yield rule.label === undefined ? { id: rule.id } : { id: rule.id, name: rule.label };
+  }
+  for (const source of file.sources) {
+    for (const entry of source.entries) {
+      if ("match" in entry) yield entry.name === undefined ? undefined : { name: entry.name };
+    }
+  }
+}
+
+const CHECK_SKIPPED: ListedEntry = Object.freeze({ code: "checkSkipped", severity: "info", path: "" });
+
+/**
+ * The list of the report and the hints in one pass: Errors, then Warnings, then Infos, each in the order given;
+ * at most `MAX_LISTED` entries, with the total and the counts of all.
+ */
+function listOf(report: readonly ReportEntry[], hints: readonly CheckHint[], skipped: boolean): OpenList {
+  const buckets: Record<Severity, ListedEntry[]> = { error: [], warning: [], info: [] };
+  for (const entry of report) {
+    const severity = SEVERITY[entry.code];
+    buckets[severity].push({ ...entry, severity });
+  }
+  for (const hint of hints) buckets.warning.push({ ...hint, severity: "warning" });
+  if (skipped) buckets.info.push(CHECK_SKIPPED);
+  const all = [...buckets.error, ...buckets.warning, ...buckets.info];
+  return {
+    entries: all.length > MAX_LISTED ? all.slice(0, MAX_LISTED) : all,
+    total: all.length,
+    counts: { error: buckets.error.length, warning: buckets.warning.length, info: buckets.info.length },
+  };
+}
+
+/** A file that was read and waits for its check. */
+interface Reading {
+  readonly file: AnyFile;
+  readonly report: readonly ReportEntry[];
+  readonly example: boolean;
+  readonly total: number;
+  readonly steps: Generator<readonly CheckEntry[], void, undefined>;
+  readonly subjects: Generator<ReportSubject | undefined, void, undefined>;
+  readonly hints: CheckHint[];
+  done: number;
+}
+
 interface Opened {
-  readonly file: PlanFile;
+  /** The file as opened or last saved: its leave is the baseline of `changed`. */
+  file: PlanFile;
   readonly input: PlanInput;
-  readonly meta: PlanMeta;
+  meta: PlanMeta;
+  /** The read report has an Error: the open plan lacks what was dropped, so it differs from the file until saved. */
+  dropped: boolean;
+  /** The newest file written and not yet committed; an older token commits nothing. */
+  saving: { readonly token: number; readonly file: PlanFile; readonly copy: boolean } | undefined;
   /** Leave lists from the oldest kept to the newest; `at` is the current one. */
   readonly history: Leave[];
   at: number;
@@ -111,17 +193,99 @@ interface Opened {
 
 export class Session {
   #open: Opened | undefined;
+  #reading: Reading | undefined;
+  #tokens = 0;
 
-  /** Opens a plan file from its text; a file that can't be opened gives the refusal code. */
-  open(text: string, example: boolean): PlanState | { refused: string } {
+  /**
+   * Reads a file from its text; a loaded file waits for its check, which takes `total` steps. Whatever was
+   * open before is gone, and a refusal keeps nothing.
+   *
+   * One open per worker: the page starts a fresh worker for every Open. A second read on the same session
+   * replaces the first without a word, and a refusal clears the plan opened before.
+   */
+  read(text: string, example: boolean): { readonly refused: OpenRefusal } | { readonly total: number } {
+    this.#open = undefined;
+    this.#reading = undefined;
     const read = readFile(text);
-    if (!read.ok) return { refused: read.refusal.code };
-    // A rule set opens for editing, which is a later step of the UI.
-    if (read.file.kind !== "plan") return { refused: "notAPlan" };
-    const file = read.file;
+    if (!read.ok) {
+      const { code, path, data } = read.refusal;
+      const refusal: OpenRefusal = {
+        code,
+        ...(path === undefined ? {} : { path }),
+        ...(data === undefined ? {} : { data }),
+        ...(code === "invalidCore" ? { list: listOf(read.report, [], false) } : {}),
+      };
+      return { refused: refusal };
+    }
+    const total = checkCount(read.file);
+    this.#reading = {
+      file: read.file,
+      report: read.report,
+      example,
+      total,
+      steps: checkSteps(read.file, read.positions),
+      subjects: checkSubjects(read.file),
+      hints: [],
+      done: 0,
+    };
+    return { total };
+  }
+
+  /**
+   * Takes check steps until all are done or `stop()` is true after a step; at least one step when any is
+   * left. Returns the steps done so far.
+   */
+  checkSome(stop: () => boolean): number {
+    const reading = this.#currentReading();
+    while (reading.done < reading.total) {
+      const step = reading.steps.next();
+      const subject = reading.subjects.next();
+      if (step.done === true) {
+        reading.done = reading.total; // checkSteps takes checkCount steps; this only guards the loop
+        break;
+      }
+      for (const { code, path } of step.value) {
+        reading.hints.push(subject.value === undefined ? { code, path } : { code, path, subject: subject.value });
+      }
+      reading.done++;
+      if (stop()) break;
+    }
+    return reading.done;
+  }
+
+  /** Ends the open with the list; a skipped check gives no hints and `checkSkipped`. A rule set keeps no plan. */
+  finish(skipped: boolean): OpenedFile {
+    const reading = this.#currentReading();
+    this.#reading = undefined;
+    const list = listOf(reading.report, skipped ? [] : reading.hints, skipped);
+    const { file } = reading;
+    if (file.kind !== "plan") return { kind: "ruleSet", list };
     const input = planInput(file);
-    this.#open = { file, input, meta: metaOf(file, example), history: [file.plan.days], at: 0, result: computePlan(input) };
-    return this.#state();
+    this.#open = {
+      file,
+      input,
+      meta: metaOf(file, reading.example),
+      // Every Error of the report is in the list's counts; the check's hints are only Warnings.
+      dropped: list.counts.error > 0,
+      saving: undefined,
+      history: [file.plan.days],
+      at: 0,
+      result: computePlan(input),
+    };
+    return { kind: "plan", state: this.#state(), list };
+  }
+
+  /** Reads, checks and opens a file at once: for the tests and the bundled example. */
+  open(text: string, example: boolean): OpenOutcome {
+    const read = this.read(text, example);
+    if ("refused" in read) return { kind: "refused", refusal: read.refused };
+    this.checkSome(() => false);
+    return this.finish(false);
+  }
+
+  #currentReading(): Reading {
+    if (!this.#reading) throw new Error("No file is being opened");
+    return this.#reading;
   }
 
   /** Applies the changes as one undo step; changes that alter no day add no step. */
@@ -154,6 +318,36 @@ export class Session {
       stretch: stretchAt(after, first),
       ...(day === undefined ? {} : { day: { cost: day.evaluation.cost, remaining: day.evaluation.remaining } }),
     };
+  }
+
+  /**
+   * The file with the current leave, written for saving: Save raises the revision, Save as ("copy") gives a new
+   * id and revision 1. Commits nothing: the page sends `saved` with the token once it has written the text.
+   */
+  save(mode: SaveMode): Written {
+    const open = this.#current();
+    const current: PlanFile = { ...open.file, plan: { ...open.file.plan, days: open.history[open.at]! } };
+    const copy = mode === "copy";
+    const file = prepareSave(current, copy ? crypto.randomUUID() : undefined) as PlanFile;
+    const text = writeFile(file);
+    const token = ++this.#tokens;
+    open.saving = { token, file, copy };
+    return { text, fileId: file.id, revision: file.revision, token };
+  }
+
+  /**
+   * Commits the save with this token: its file and leave become the baseline of `changed`, and the example saved
+   * as a copy is no longer the example. A token other than the newest save's commits nothing.
+   */
+  saved(token: number): PlanState {
+    const open = this.#current();
+    const saving = open.saving;
+    if (saving?.token !== token) return this.#state();
+    open.saving = undefined;
+    open.file = saving.file;
+    open.dropped = false;
+    if (saving.copy && open.meta.example) open.meta = { ...open.meta, example: false };
+    return this.#state();
   }
 
   undo(): PlanState {
@@ -189,20 +383,17 @@ export class Session {
       result: open.result,
       canUndo: open.at > 0,
       canRedo: open.at < open.history.length - 1,
-      changed: !sameLeave(open.history[open.at]!, open.file.plan.days),
+      changed: open.dropped || !sameLeave(open.history[open.at]!, open.file.plan.days),
+      revision: open.file.revision,
     };
   }
 }
 
-/** The answer to one request; an exception becomes `failed`. */
-export function respond(session: Session, request: Request): Response {
+/** The answer to one change request; an exception becomes `failed`. */
+export function respond(session: Session, request: ChangeRequest): Response {
   const { id } = request;
   try {
     switch (request.type) {
-      case "open": {
-        const opened = session.open(request.text, request.example);
-        return "refused" in opened ? { id, type: "refused", code: opened.refused } : { id, type: "state", state: opened };
-      }
       case "apply":
         return { id, type: "state", state: session.apply(request.changes) };
       case "preview":
@@ -211,6 +402,10 @@ export function respond(session: Session, request: Request): Response {
         return { id, type: "state", state: session.undo() };
       case "redo":
         return { id, type: "state", state: session.redo() };
+      case "save":
+        return { id, type: "written", written: session.save(request.mode) };
+      case "saved":
+        return { id, type: "state", state: session.saved(request.token) };
     }
   } catch (error) {
     return { id, type: "failed", message: error instanceof Error ? error.message : String(error) };

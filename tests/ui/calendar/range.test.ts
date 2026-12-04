@@ -10,6 +10,7 @@ import type { Part } from "../../../src/engine/counting/types.ts";
 import { dayFromYmd } from "../../../src/engine/days.ts";
 import type { PlanState } from "../../../src/ui/worker/protocol.ts";
 import { Session } from "../../../src/ui/worker/session.ts";
+import { openPlan } from "../../fixtures/open-plan.ts";
 import {
   actionForDrag,
   changeFor,
@@ -27,7 +28,7 @@ const d = (y: number, m: number, day: number): number => dayFromYmd(y, m, day);
 
 function opened(): { session: Session; state: PlanState } {
   const session = new Session();
-  return { session, state: session.open(example, true) as PlanState };
+  return { session, state: openPlan(session, example, true) };
 }
 
 /** The result's day; the test fails when it lies outside the computed window. */
@@ -264,7 +265,7 @@ describe("partly covered days", () => {
   );
   file.sources[1]!.entries.push({ date: "2027-03-02", from: "0", to: "1/2", kind: "leave" }, { date: "2027-03-03", from: "1/4", to: "3/4", kind: "leave" });
   const session = new Session();
-  const r = (session.open(JSON.stringify(file), true) as PlanState).result;
+  const r = openPlan(session, JSON.stringify(file), true).result;
   const march = (day: number): number => d(2027, 3, day);
 
   it("fills the free rest beside mandatory leave or another plan's leave", () => {

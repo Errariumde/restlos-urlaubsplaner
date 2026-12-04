@@ -9,11 +9,11 @@ import { dayFromYmd } from "../../../src/engine/days.ts";
 import { amountText, dayDetail, fixedText, partText, reasonText, switchText, type FixedSegment, type Reason, type SwitchSegment } from "../../../src/ui/calendar/detail.ts";
 import { leaveSwitch, type PartName } from "../../../src/ui/calendar/leave-switch.ts";
 import type { Catalog, Locale } from "../../../src/ui/i18n/locale.ts";
-import type { PlanState } from "../../../src/ui/worker/protocol.ts";
 import { Session } from "../../../src/ui/worker/session.ts";
+import { openPlan } from "../../fixtures/open-plan.ts";
 
 const example = readFileSync("examples/plans/beispiel-gmbh-2027.urlaub.json", "utf8");
-const state = new Session().open(example, true) as PlanState;
+const state = openPlan(new Session(), example, true);
 const first = state.result.days[0]!.day;
 
 function at(month: number, day: number, year = 2027): DayResult {
@@ -187,7 +187,7 @@ describe("dayDetail: problems", () => {
       { code: "uncoveredNeed", day: day.day, sourceIds: ["kita"] },
       { code: "leaveTakenInOtherPlan", day: day.day, sourceIds: ["previous-year"] },
     ] as const;
-    expect(dayDetail(day, state.meta, problems, "en").problems).toEqual(["uncoveredNeed", "leaveTakenInOtherPlan"]);
+    expect(dayDetail(day, state.meta, problems, "en").problems).toEqual([problems[1], problems[2]]);
   });
 });
 

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 import { expect, test, type Page } from "@playwright/test";
-import { expectNoPageProblems, openApp, openExampleFromStart } from "./helpers.ts";
+import { dayFromYmd } from "../src/engine/days.ts";
+import { editedPlan, exampleText, expectNoPageProblems, jsonFile, openApp, openExampleFromStart, useFileInput } from "./helpers.ts";
 
 test.describe("in English", () => {
   test.use({ locale: "en-US", viewport: { width: 1100, height: 800 } });
@@ -145,6 +146,36 @@ test.describe("in English", () => {
     await page.keyboard.press("Control+Shift+z");
     await expectNoPageProblems(page);
   });
+
+  test("the Open button opens a file, and asks first over unsaved changes", async ({ page }) => {
+    await useFileInput(page);
+    await openApp(page);
+    const text = editedPlan(await exampleText(page), (file) => (file.contract.name = "Test AG"));
+    await openExampleFromStart(page);
+    const open = page.getByRole("button", { name: "Open", exact: true });
+    const heading = page.getByRole("heading", { level: 1 });
+
+    let chooser = page.waitForEvent("filechooser");
+    await open.click();
+    await (await chooser).setFiles(jsonFile("test.urlaub.json", text));
+    await expect(heading).toHaveText("Test AG");
+    await expect(open).toBeFocused();
+
+    // A full day on 14 June 2027, so the plan has unsaved changes.
+    const day = page.locator(`[data-day="${String(dayFromYmd(2027, 6, 14))}"]`);
+    await day.focus();
+    await page.keyboard.press(" ");
+    await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeEnabled();
+    await open.click();
+    const prompt = page.getByRole("dialog", { name: "Unsaved changes" });
+    await expect(prompt).toBeVisible();
+    // "Don't save" goes on to the picker inside its own click, which still counts as the user's action.
+    chooser = page.waitForEvent("filechooser");
+    await prompt.getByRole("button", { name: "Don't save" }).click();
+    await chooser;
+    await expect(prompt).toBeHidden();
+    await expectNoPageProblems(page);
+  });
 });
 
 test.describe("on a narrow app", () => {
@@ -199,10 +230,11 @@ test.describe("on a narrow app", () => {
 test.describe("German at 375 px", () => {
   test.use({ locale: "de-DE", viewport: { width: 375, height: 700 } });
 
-  test("view switch, Select, undo, redo and More share one line", async ({ page }) => {
+  test("Save, view switch, Select, undo, redo and More share one line", async ({ page }) => {
     await openApp(page);
     await openExampleFromStart(page);
-    const names = ["Kacheln", "Spalten", "Auswählen", "Rückgängig", "Wiederholen", "Mehr"];
+    // In the example, Save reads "Als eigene Datei speichern" ("Save as own file").
+    const names = ["Als eigene Datei speichern", "Kacheln", "Spalten", "Auswählen", "Rückgängig", "Wiederholen", "Mehr"];
     const tops: number[] = [];
     for (const name of names) {
       const box = await page.getByRole("button", { name, exact: true }).boundingBox();
@@ -210,6 +242,26 @@ test.describe("German at 375 px", () => {
       tops.push(Math.round(box!.y));
     }
     expect(new Set(tops).size, `tops ${tops.join(", ")}`).toBe(1);
+  });
+});
+
+test.describe("compact at 375 px", () => {
+  test.use({ locale: "en-US", viewport: { width: 375, height: 700 } });
+
+  test("the compact toolbar has Open in the More menu", async ({ page }) => {
+    await useFileInput(page);
+    await openApp(page);
+    await openExampleFromStart(page);
+    // The bar has no room for another button: Open waits at the top of the More menu.
+    await expect(page.getByRole("button", { name: "Open", exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    const menu = page.getByRole("dialog", { name: "More options" });
+    await expect(menu).toBeVisible();
+    const chooser = page.waitForEvent("filechooser");
+    await menu.getByRole("button", { name: "Open", exact: true }).click();
+    await chooser;
+    await expect(menu).toBeHidden();
+    await expectNoPageProblems(page);
   });
 });
 
@@ -252,6 +304,28 @@ test.describe("on a touch device", () => {
     const weeks = await page.getByRole("checkbox", { name: "Calendar weeks" }).locator("xpath=..").boundingBox();
     expect(weeks!.height).toBeGreaterThanOrEqual(40);
     await expect(page.locator("[popover]:popover-open")).toHaveCount(0);
+    await expectNoPageProblems(page);
+  });
+
+  test("Enter on Open in the sheet opens the file chooser, and More has the focus", async ({ page }) => {
+    // The sheet closes before the file input's click, because Chromium ignores a click on an inert file input.
+    // Whether the sheet's later focus return drops a real chooser is check (e) of issue 0067 (manual checks of
+    // opening and saving files).
+    await useFileInput(page);
+    await openApp(page);
+    await openExampleFromStart(page);
+    const more = page.getByRole("button", { name: "More", exact: true });
+    // Waiting starts before the steps that lead to the chooser: Playwright turns on catching the chooser
+    // asynchronously, and a key press right after the wait began could open it before that.
+    const chooser = page.waitForEvent("filechooser");
+    await more.tap();
+    const sheet = page.locator("dialog[open]");
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole("button", { name: "Open", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await chooser;
+    await expect(sheet).toHaveCount(0);
+    await expect(more).toBeFocused();
     await expectNoPageProblems(page);
   });
 });

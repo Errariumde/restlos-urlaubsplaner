@@ -183,9 +183,10 @@ test.describe("beside the calendar", () => {
     await expectNoPageProblems(page);
   });
 
-  test("the hint line is the page's one live region and says the result of a change", async ({ page }) => {
+  test("without an engine error the hint line is the page's one live region and says the result of a change", async ({ page }) => {
+    // The engine error's alert line is a live region too, but only while an error shows (e2e/engine-error.spec.ts).
+    await expect(page.locator('[aria-live], [role="alert"]')).toHaveCount(1);
     const live = page.locator("[aria-live]");
-    await expect(live).toHaveCount(1);
     await expect(live).toHaveAttribute("aria-live", "polite");
     await expect(live).toHaveAttribute("aria-atomic", "true");
     await expect(page.getByTestId("hint-line").locator("[aria-live]")).toHaveCount(1);

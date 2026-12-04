@@ -297,7 +297,8 @@ SPDX-License-Identifier: EUPL-1.2
 
   // The engine's cost and work left for the shown change, once it answers. An answer for an older change is dropped
   // (it comes as `undefined`). A preview that fails drops the one shown, so that the lines show the day's own values
-  // rather than those of another change, and the release still applies the change.
+  // rather than those of another change, and the release still applies the change. The failure itself is logged and
+  // shown by `onpreview` (`app.previewDay`), once and not again for every pointer move after the worker died.
   $effect(() => {
     const change = dragged;
     if (change === undefined) {
@@ -312,9 +313,8 @@ SPDX-License-Identifier: EUPL-1.2
       (hint) => {
         if (current && hint?.day !== undefined) preview = hint.day;
       },
-      (error: unknown) => {
+      () => {
         if (current) preview = undefined;
-        console.error(error);
       },
     );
     return () => {

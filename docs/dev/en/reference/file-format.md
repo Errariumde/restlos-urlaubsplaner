@@ -329,6 +329,19 @@ Nothing of a refused file is loaded. Unknown keys are reported but never looked 
 
 A report entry has a `code`, the `path` of the key itself in the text that was read (`"contract.rules[2].match.month"`, `"plan.days[0].take"`), for an Error `dropped`: what is not loaded because of it (the empty string `""` is the whole file, otherwise the path of the dropped part or key), and, for some codes, `data` with what the message needs. A key that is the empty string is written in a path as two double-quote characters: an unknown top-level key `""` is reported with `path` and `dropped` both the two characters `""` (so only that key is dropped and the file loads), and an empty key inside `contract` at `contract.""`. The report carries no sentences; the app writes them in the UI language. A refusal has a `code`; a stop also has a `path` and `data` where they apply, while `invalidCore` has neither, because its report says where.
 
+An entry whose `path` lies in a list entry or a reference also has `subject`, the values that name that part in the text that was read:
+
+| Path lies in | `subject` |
+| --- | --- |
+| a rule, `contract.rules[i]` | `id` and `name`, the rule's `label` |
+| a reference, `contract.references.<key>` | `id`, the key |
+| a source, `sources[i]` (outside its entries) | `id` and `name` |
+| a source entry, `sources[i].entries[j]` | `date` and `name` |
+| a template, `templates[i]` | `id` and `name` |
+| a leave day, override or note, `plan.days[i]`, `plan.overrides[i]`, `plan.notes[i]` | `date` |
+
+Each value is in `subject` only when it is valid itself: an `id` that is a valid ID and no prototype key (`__proto__`, `constructor`, `prototype`), a `name` that is a valid text of at most 200 characters, a `date` that is a valid ISO date, kept as written. An entry whose part has no such value, or whose list entry isn't an object, has no `subject`. A reference key may contain dots, so the longest valid key that the path continues with, up to its end or a dot, is the reference. Like `data`, `subject` holds values, not sentences.
+
 `readFile` also returns `positions`: for every kept rule, source, source entry, template, leave day, override and note, its index in the list in the text that was read. Report entries and hints use paths in that text; `textPath` in `src/engine/file/positions.ts` turns a path in the loaded file into one in the text. `positions` is never saved: `writeFile` writes only the file.
 
 ### Refused
@@ -336,7 +349,7 @@ A report entry has a `code`, the `path` of the key itself in the text that was r
 | Code | When |
 | --- | --- |
 | `tooLarge` | The text is larger than 10 MB in UTF-8. Checked before parsing. |
-| `notJson` | The text is not JSON. |
+| `notJson` | The text is not JSON. `data.line` and `data.column`, both from 1, give the first character that can't continue a JSON text, or the end of the text when it stops too early. The column counts code points, a leading byte-order mark isn't counted, and LF, CR LF and CR each end a line. `data` is left out when the scanner finds no position. |
 | `unknownSchema` | The text is not a JSON object with a `schema` `"restlos/N"`, N a whole number from 1 without leading zeros. |
 | `newerSchema` | N is higher than 1, the only schema `readFile` reads: the file was made with a newer version of restlos. |
 | `unknownKind` | `kind` is not `"plan"`, `"ruleSet"` or `"settings"`. |
@@ -411,6 +424,8 @@ Example: a leave day `{ "date": "2027-06-01", "take": "1/4" }` without other lea
 Hints are not part of the read report. Their paths are positions in the text that was read, like the paths of the read report (see `positions`), so a hint and a report entry about the same rule have the same path.
 
 Progress: `onProgress` is called with `(0, N)` first and then once per rule or match entry. `checkCount(file)` gives N.
+
+Steps: `checkSteps(file, positions)` gives the same hints in steps, one step per contract rule or match entry in the same order. Each step is the list of hints of its rule or entry, possibly empty, so there are N steps. `checkRules` runs on it. A caller that stops taking steps stops the check.
 
 ## Limits
 

@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { checkCount, checkRules } from "../../../src/engine/file/check";
+import { checkCount, checkRules, checkSteps } from "../../../src/engine/file/check";
 import { readFile } from "../../../src/engine/file/read";
 import { BAVARIA_CONTRACT, minimal, planFile } from "./helpers";
 
@@ -48,7 +49,7 @@ describe("checkRules", () => {
       { code: "invalidValue", path: "contract.rules[0].id", dropped: "contract.rules[0]" },
       { code: "missingValue", path: "contract.rules[0].match", dropped: "contract.rules[0]" },
       { code: "missingValue", path: "contract.rules[0]", dropped: "contract.rules[0]", data: { oneOf: ["requiredAtMost", "requiredExactly", "mandatory"] } },
-      { code: "unknownField", path: "contract.rules[1].colour", dropped: "contract.rules[1].colour" },
+      { code: "unknownField", path: "contract.rules[1].colour", dropped: "contract.rules[1].colour", subject: { id: "carnival" } },
     ]);
     expect(checkRules(result.file, result.positions)).toEqual([{ code: "mixedRangeEnds", path: "contract.rules[1]" }]);
   });
@@ -93,5 +94,44 @@ describe("checkRules", () => {
     expect(entries).toHaveLength(1000);
     expect(entries.every((entry) => entry.code === "neverApplies")).toBe(true);
     expect(entries[999]?.path).toBe("contract.rules[999]");
+  });
+});
+
+const EXAMPLE_DIRS = ["examples/minimal", "examples/plans", "examples/rules"];
+
+describe("checkSteps", () => {
+  const sourceWithMatchAndDate = [
+    {
+      id: "s",
+      name: "S",
+      type: "info",
+      color: { slot: "accent-1" },
+      visible: true,
+      entries: [{ match: { type: "range", from: { type: "fixed", month: 2, day: 27 }, days: 4 } }, { date: "2027-03-01" }],
+    },
+  ];
+  const texts = [
+    planFile({}, { contract: { ...BAVARIA_CONTRACT, rules: [carnival, oldClosure] } }),
+    planFile({}, { sources: sourceWithMatchAndDate }),
+    ...EXAMPLE_DIRS.flatMap((dir) =>
+      readdirSync(dir)
+        .filter((name) => name.endsWith(".json"))
+        .map((name) => readFileSync(`${dir}/${name}`, "utf8")),
+    ),
+  ];
+
+  it("gives the hints of checkRules, one step per rule or match entry", () => {
+    expect(texts.length).toBeGreaterThan(2);
+    for (const text of texts) {
+      const { file, positions } = load(text);
+      const steps = [...checkSteps(file, positions)];
+      expect(steps.flat()).toEqual(checkRules(file, positions));
+      expect(steps).toHaveLength(checkCount(file));
+    }
+  });
+  it("stops where the caller stops", () => {
+    const { file, positions } = load(planFile({}, { contract: { ...BAVARIA_CONTRACT, rules: [carnival, oldClosure] } }));
+    const steps = checkSteps(file, positions);
+    expect(steps.next()).toEqual({ done: false, value: [{ code: "mixedRangeEnds", path: "contract.rules[0]" }] });
   });
 });

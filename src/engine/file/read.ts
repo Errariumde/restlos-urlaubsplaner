@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
+import { jsonErrorPosition } from "./json-position";
 import { LIMITS, utf8Length } from "./limits";
 import { computationWindow, periodBounds } from "../counting/plan";
 import { suggestParts } from "../counting/suggest";
@@ -13,6 +14,7 @@ import { readSources } from "./read-sources";
 import { readTemplates, readTheme } from "./read-templates";
 import { Refused, Report, checkKeys, isRecord, readRequired, type ReadResult } from "./report";
 import { SEVERITY } from "./severity";
+import { withSubjects } from "./subject";
 import type { PlanFile, RuleSetFile } from "./types";
 
 const RULE_SET_KEYS = ["schema", "kind", "id", "revision", "contract", "sources", "templates", "theme"];
@@ -33,14 +35,22 @@ function refuseCore(report: Report): ReadResult {
   return { ok: false, refusal: { code: "invalidCore" }, report: report.entries.filter((entry) => SEVERITY[entry.code] === "error") };
 }
 
-function readEnvelope(text: string): ReadResult {
+/**
+ * The JSON of `text`; a text over the size limit or one that isn't JSON is refused. The position of a syntax
+ * error is looked for only after `JSON.parse` failed, so a valid file pays nothing for it.
+ */
+function parseText(text: string): unknown {
   if (utf8Length(text) > LIMITS.fileBytes) throw new Refused({ code: "tooLarge" });
-  let json: unknown;
+  const json = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   try {
-    json = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+    return JSON.parse(json);
   } catch {
-    throw new Refused({ code: "notJson" });
+    const position = jsonErrorPosition(json);
+    throw new Refused(position === undefined ? { code: "notJson" } : { code: "notJson", data: { line: position.line, column: position.column } });
   }
+}
+
+function readEnvelope(json: unknown): ReadResult {
   if (!isRecord(json)) throw new Refused({ code: "unknownSchema", path: "schema" });
   checkSchema(json["schema"]);
 
@@ -112,7 +122,10 @@ function readEnvelope(text: string): ReadResult {
  */
 export function readFile(text: string): ReadResult {
   try {
-    return readEnvelope(text);
+    const json = parseText(text);
+    const result = readEnvelope(json);
+    // A stop is thrown and has no report; a loaded file and `invalidCore` get their subjects here, in one pass.
+    return result.report.length === 0 ? result : { ...result, report: withSubjects(json, result.report) };
   } catch (error) {
     if (error instanceof Refused) return { ok: false, refusal: error.refusal, report: [] };
     // Reading must not throw whatever the input; an unexpected error is a core problem of the file.

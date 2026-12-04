@@ -1,10 +1,10 @@
 ---
-status: open
+status: done
 priority: 2
 area: UI state (src/ui/state/app.svelte.ts), main screen
-branch:
+branch: wp-real-files
 created: 2026-11-04
-closed:
+closed: 2026-11-21
 ---
 <!--
 SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
@@ -25,12 +25,14 @@ When the engine worker answers an apply, undo, redo or preview with `failed` (an
 
 ## Acceptance criteria
 
-- [ ] `#change` (and `preview`, `previewDay`) catch the failure and set an error state on `app` (for example `app.engineError`); no unhandled rejection is left.
-- [ ] The main screen shows the error in a `role="alert"` line with a text from both catalogs; it goes away with the next successful change.
+- [x] `#change` (and `preview`, `previewDay`) catch the failure and set an error state on `app` (for example `app.engineError`); no unhandled rejection is left.
+- [x] The main screen shows the error in a `role="alert"` line with a text from both catalogs; it goes away with the next successful change.
 - [x] `applying` is reset after a failure, so the calendar takes input again. The `finally` in `#change` already does this.
-- [ ] An e2e test makes the worker fail (e.g. by intercepting `postMessage`, as `e2e/tiles.spec.ts` does) and checks the alert and that `expectNoPageProblems` sees no page error.
-- [ ] `npm run check` and `npm run test:e2e` pass.
+- [x] An e2e test makes the worker fail (e.g. by intercepting `postMessage`, as `e2e/tiles.spec.ts` does) and checks the alert and that `expectNoPageProblems` sees no page error.
+- [x] `npm run check` and `npm run test:e2e` pass.
 
 ## Notes
 
 Decide whether a dead worker is restarted from the last state or the page asks to reload.
+
+Decided: a dead worker is not restarted. Only the worker held the plan, so a restart would have nothing to start from; the alert says to reload the page and that unsaved changes are lost (`docs/dev/en/reference/architecture.md`, "Worker"). A failed change and a dead worker have their own texts (`main.engineFailed`, `main.engineDead`), and a death stays shown over later failures.

@@ -39,7 +39,7 @@ The roles of the surfaces, the text and the controls:
 | text | `--r-text`, `--r-text-muted` |
 | primary action | `--r-primary`, `--r-primary-hover`, `--r-on-primary` |
 | controls | `--r-control-hover`, `--r-control-edge` |
-| overlays | `--r-shadow` for the popover's shadow, `--r-backdrop` for the sheet's backdrop |
+| overlays | `--r-shadow` for the popover's shadow, `--r-backdrop` for the sheet's and the dialog's backdrop |
 | day numbers | `--r-on-leave` on leave, `--r-on-mandatory` on mandatory leave, `--r-leave-aura` for the halo around digits on leave, which is the surface colour |
 | patterns | `--r-day-pattern` for the hatches and dots of the day types |
 

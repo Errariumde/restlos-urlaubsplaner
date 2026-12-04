@@ -10,8 +10,9 @@ SPDX-License-Identifier: EUPL-1.2
   import type { Stretch } from "../../engine/counting/stretches.ts";
   import type { DayNumber } from "../../engine/days.ts";
   import type { Units } from "../../engine/weight.ts";
+  import type { PlanMeta } from "../worker/protocol.ts";
   import { pluralCount, formatDate, formatDays } from "../i18n/format.ts";
-  import { problemText } from "../calendar/problems.ts";
+  import { problemRow } from "../calendar/problems.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import AllowanceBar from "./AllowanceBar.svelte";
   import LegendList from "./Legend.svelte";
@@ -32,9 +33,11 @@ SPDX-License-Identifier: EUPL-1.2
     period?: { readonly from: DayNumber; readonly to: DayNumber } | undefined;
     /** What the calendar draws in the plan period; the panel ends with it when there is anything. */
     legend?: Legend | undefined;
+    /** The plan's rules and sources: with them a problem's sentence names those it points to; without them it speaks of them in general. */
+    meta?: Pick<PlanMeta, "rules" | "sources"> | undefined;
   }
 
-  let { allowance, totals, stretches, showBar = true, problems = [], onproblem, onremove, period, legend }: Props = $props();
+  let { allowance, totals, stretches, showBar = true, problems = [], onproblem, onremove, period, legend, meta }: Props = $props();
 
   // Per instance: the gallery shows several panels on one page.
   const uid = $props.id();
@@ -59,13 +62,6 @@ SPDX-License-Identifier: EUPL-1.2
     const rows = problemList ? [...problemList.children] : [];
     const row = rows[Math.min(index, rows.length - 1)];
     (row?.querySelector<HTMLElement>("button") ?? stretchesHeading)?.focus();
-  }
-
-  function problemRow(problem: Problem): string {
-    return i18n.t("allowance.problem", {
-      date: formatDate(problem.day, i18n.locale, "dayMonth"),
-      problem: problemText(problem.code, (key) => i18n.t(key)),
-    });
   }
 
   const listed = $derived(stretches.filter((stretch) => stretch.listed));
@@ -116,9 +112,9 @@ SPDX-License-Identifier: EUPL-1.2
         {#each problems as problem, index (index)}
           <li>
             {#if showable(problem.day)}
-              <button type="button" class="jump" onclick={() => onproblem?.(problem.day)}>{problemRow(problem)}</button>
+              <button type="button" class="jump" onclick={() => onproblem?.(problem.day)}>{problemRow(problem, i18n, meta)}</button>
             {:else if problem.code === "leaveOutsidePeriod" && onremove}
-              {problemRow(problem)}
+              {problemRow(problem, i18n, meta)}
               <button
                 type="button"
                 class="jump"
@@ -126,7 +122,7 @@ SPDX-License-Identifier: EUPL-1.2
                 onclick={() => void remove(problem.day, index)}>{i18n.t("allowance.removeLeave")}</button
               >
             {:else}
-              {problemRow(problem)}
+              {problemRow(problem, i18n, meta)}
             {/if}
           </li>
         {/each}

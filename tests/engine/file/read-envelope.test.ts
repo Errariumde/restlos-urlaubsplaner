@@ -24,7 +24,7 @@ describe("readFile: a refused file lists every Error", () => {
       refusedWith(
         core("missingValue", "id"),
         core("missingValue", "contract.week"),
-        { code: "missingValue", path: "contract.rules[0].match", dropped: "contract.rules[0]" },
+        { code: "missingValue", path: "contract.rules[0].match", dropped: "contract.rules[0]", subject: { id: "r1" } },
         core("missingValue", "plan.allowance"),
       ),
     ));
@@ -45,6 +45,12 @@ describe("readFile: a refused file lists every Error", () => {
     expect(result).toMatchObject({ ok: false, refusal: { code } });
     expect(!result.ok && result.report).toEqual([]);
   });
+});
+
+describe("readFile: a text that isn't JSON", () => {
+  const atEnd = { ok: false, refusal: { code: "notJson", data: { line: 1, column: 2 } }, report: [] };
+  it("gives the line and column of the syntax error", () => expect(readFile("{")).toEqual(atEnd));
+  it("doesn't count a leading byte-order mark", () => expect(readFile("\uFEFF{")).toEqual(atEnd));
 });
 
 describe("readFile: an empty key", () => {

@@ -10,6 +10,7 @@ SPDX-License-Identifier: EUPL-1.2
   import AllowancePanel from "../allowance/AllowancePanel.svelte";
   import { legendOf } from "../allowance/legend.ts";
   import DayDetail from "../calendar/DayDetail.svelte";
+  import EngineAlert from "../calendar/EngineAlert.svelte";
   import HintLine from "../calendar/HintLine.svelte";
   import MonthColumns from "../calendar/MonthColumns.svelte";
   import MonthTiles from "../calendar/MonthTiles.svelte";
@@ -17,6 +18,7 @@ SPDX-License-Identifier: EUPL-1.2
   import SheetStatus from "../calendar/SheetStatus.svelte";
   import Button from "../controls/Button.svelte";
   import Sheet from "../controls/Sheet.svelte";
+  import DownloadNote from "../files/DownloadNote.svelte";
   import { pluralCount, formatDays } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { app } from "../state/app.svelte.ts";
@@ -46,9 +48,25 @@ SPDX-License-Identifier: EUPL-1.2
   let detailsOpen = $state(false);
   let detailsButton = $state<HTMLButtonElement>();
   let heading = $state<HTMLHeadingElement>();
+  let saveButton = $state<HTMLButtonElement>();
+  let moreButton = $state<HTMLButtonElement>();
+
+  /** After the first download of the page session, until its close button (docs/dev/en/reference/file-operations.md, "Download note"). */
+  const downloadNote = $derived(app.downloads > 0 && !app.downloadNoteClosed);
+
+  function closeDownloadNote(): void {
+    app.downloadNoteClosed = true;
+    // Save, or More on the compact bar, where Save as and the other file commands are.
+    (compact ? moreButton : saveButton)?.focus();
+  }
 
   // The main screen has just replaced the start screen: the focus would otherwise be lost with the old button.
-  $effect(() => heading?.focus());
+  // After the update: a file from the start screen's "Open file" comes in through the modal open dialog, which
+  // keeps the page inert, and so unable to take the focus, until it closes in this same update.
+  $effect(() => {
+    const target = heading;
+    if (target) void tick().then(() => target.focus());
+  });
   const compact = $derived(width !== undefined && belowRem(width, COMPACT_BELOW, rem()));
   const sidebar = $derived(width !== undefined && !belowRem(width, SIDEBAR_FROM, rem()));
   /** What the calendar draws, for the legend at the end of the allowance panel. */
@@ -73,15 +91,20 @@ SPDX-License-Identifier: EUPL-1.2
   /** The hint line's height and its one-line slot's: a wrapped line grows past the slot over the calendar. */
   let hintLine = $state(0);
   let hintSlot = $state(0);
+  /** How far a wrapped hint line grows past its slot; the engine alert starts below it. */
+  const hintOverflow = $derived(app.selectMode ? 0 : Math.max(0, hintLine - hintSlot));
+  /** The engine alert's height while it shows. It lies over the calendar, like a wrapped hint line. */
+  let alertSize = $state(0);
+  const alertShown = $derived(app.engineError === undefined ? 0 : alertSize);
   /**
-   * What covers the top of the window over the calendar, with a wrapped hint line. Each binding keeps its
-   * last value once its element goes, so only the one that is shown counts; in the selection mode the hint
-   * line is in the selection bar, and the sidebar layout has nothing there.
+   * What covers the top of the window over the calendar, with a wrapped hint line and the engine alert. Each
+   * binding keeps its last value once its element goes, so only the one that is shown counts; in the selection mode
+   * the hint line is in the selection bar, and the sidebar layout has only the engine alert there.
    */
   const stuckSize = $derived.by(() => {
-    if (app.selectMode) return barShown ? barSize : undefined;
+    if (app.selectMode) return barShown ? (barSize ?? 0) + alertShown : alertShown || undefined;
     const size = barShown ? barSize : hintSize;
-    return size === undefined ? undefined : size + Math.max(0, hintLine - hintSlot);
+    return size === undefined ? undefined : size + hintOverflow + alertShown;
   });
   const stuckBlockStart = $derived(stuckSize === undefined ? undefined : `${String(stuckSize)}px`);
 
@@ -219,8 +242,25 @@ SPDX-License-Identifier: EUPL-1.2
 
 <svelte:window {onkeydown} />
 
+<!--
+  The engine's failure, at the end of the sticky region and below a wrapped hint line. It takes no room in the
+  layout: it lies over the calendar, so the calendar doesn't move under the pointer when it appears.
+-->
+{#snippet engineAlert()}
+  <div class="alert-slot" style:--hint-overflow={`${String(hintOverflow)}px`}>
+    <EngineAlert band bind:size={alertSize} />
+  </div>
+{/snippet}
+
 <div class="screen" bind:clientWidth={width} style:--stuck-block-start={stuckBlockStart} style:--stuck-block-end={stuckBlockEnd}>
-  <Toolbar {compact} {selectable} onview={(view: "tiles" | "columns") => void switchView(view)} bind:heading />
+  <Toolbar bind:saveButton bind:moreButton {compact} {selectable} onview={(view: "tiles" | "columns") => void switchView(view)} bind:heading />
+  <!--
+    In the flow under the toolbar, not in the sticky region: it shows once in a page session, after a click on Save,
+    and may push the calendar down that once (docs/dev/en/reference/screen-sizes.md, "Download note").
+  -->
+  {#if downloadNote}
+    <DownloadNote onclose={closeDownloadNote} />
+  {/if}
   <!--
     The hint line is the drag's feedback (docs/dev/en/reference/calendar-interaction.md, "Mouse"), so it sticks
     with the allowance: under the compact bar here, at the top of the calendar area beside the sidebar. It is
@@ -255,6 +295,7 @@ SPDX-License-Identifier: EUPL-1.2
                 onproblem={(day: DayNumber) => void showProblem(day)}
                 onremove={removeLeave}
                 {legend}
+                {meta}
               />
             {/if}
           </div>
@@ -263,6 +304,7 @@ SPDX-License-Identifier: EUPL-1.2
       {#if !app.selectMode}
         <HintLine overlay bind:lineSize={hintLine} bind:slotSize={hintSlot} />
       {/if}
+      {@render engineAlert()}
     </div>
     {#if compact}
       <Sheet id="allowance-details" anchor={detailsButton} open={detailsOpen} onclose={() => (detailsOpen = false)} label={i18n.t("allowance.label")}>
@@ -276,6 +318,7 @@ SPDX-License-Identifier: EUPL-1.2
           onproblem={(day: DayNumber) => void showProblem(day)}
           onremove={removeLeave}
           {legend}
+          {meta}
         />
         {#if detailsOpen}<SheetStatus />{/if}
       </Sheet>
@@ -286,7 +329,11 @@ SPDX-License-Identifier: EUPL-1.2
       {#if !barShown && !app.selectMode}
         <div class="stuck" bind:offsetHeight={hintSize}>
           <HintLine overlay bind:lineSize={hintLine} bind:slotSize={hintSlot} />
+          {@render engineAlert()}
         </div>
+      {:else if !barShown}
+        <!-- In the selection mode the hint line is in the selection bar; the alert still sticks here. -->
+        <div class="stuck">{@render engineAlert()}</div>
       {/if}
       <main bind:this={calendar} class="calendar" bind:clientWidth={calendarWidth}>
         {#if app.state && app.view === "tiles"}
@@ -313,6 +360,7 @@ SPDX-License-Identifier: EUPL-1.2
           onproblem={(day: DayNumber) => void showProblem(day)}
           onremove={removeLeave}
           {legend}
+          meta={app.state.meta}
         />
       </aside>
     {/if}
@@ -356,6 +404,18 @@ SPDX-License-Identifier: EUPL-1.2
       position: sticky;
       inset-block-start: 0;
       z-index: 5;
+    }
+
+    /* No room in the layout; the alert hangs below the sticky region (and a wrapped hint line) over the calendar. */
+    .alert-slot {
+      position: relative;
+      block-size: 0;
+    }
+
+    .alert-slot > :global(.engine-error) {
+      position: absolute;
+      inset-inline: 0;
+      inset-block-start: var(--hint-overflow, 0);
     }
 
     /* Expanded details scroll inside the bar, so it never takes more than half the window. */

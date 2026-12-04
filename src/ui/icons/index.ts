@@ -6,10 +6,12 @@
 import check from "./check.svg?raw";
 import columns from "./columns-3.svg?raw";
 import more from "./ellipsis.svg?raw";
+import open from "./folder-open.svg?raw";
 import languages from "./languages.svg?raw";
 import tiles from "./layout-grid.svg?raw";
 import moon from "./moon.svg?raw";
 import redo from "./redo-2.svg?raw";
+import save from "./save.svg?raw";
 import select from "./square-dashed-mouse-pointer.svg?raw";
 import sunMoon from "./sun-moon.svg?raw";
 import sun from "./sun.svg?raw";
@@ -36,6 +38,8 @@ const SOURCES: Record<IconName, string> = {
   warning,
   check,
   more,
+  open,
+  save,
 };
 
 export const ICONS: Record<IconName, IconData> = Object.fromEntries(

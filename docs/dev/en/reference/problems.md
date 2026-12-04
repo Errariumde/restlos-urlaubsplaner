@@ -16,6 +16,7 @@ The plan reports these kinds:
 | `leaveOutsidePeriod` | own leave on a day outside the plan period |
 | `leaveWithoutRequiredWork` | own leave on a day without required work |
 | `leaveOnFreeTime` | own leave on a day with required work, where the leave overlaps none of the work, such as leave on the free afternoon of 24 December ([Cost of a day](counting-model.md#cost-of-a-day)) |
+| `mandatoryOnFreeTime` | mandatory leave from a day rule or a source of type Mandatory leave, on a day with required work, a piece of which overlaps none of the work, such as `mandatory` ½ at the `"end"` on a 24 December whose work stops at noon ([Mandatory leave](counting-model.md#mandatory-leave)); it names those pieces' rules (`ruleIds`) and sources (`sourceIds`). Mandatory leave on work that another plan's leave covers is not reported |
 | `leaveTakenInOtherPlan` | own leave on working time that leave from another plan also covers ([Leave from another plan](file-format.md#leave-from-another-plan)) |
 | `conflictingForcedRules` | several `requiredExactly` rules that match the day with different values ([Effects](day-rules-format.md#effects)) |
 | `uncoveredNeed` | time off needed that the day does not cover ([Time off needed](file-format.md#time-off-needed)) |
@@ -29,11 +30,14 @@ Each kind has one sentence, the same wherever it shows (`problemText` in `src/ui
 | `leaveOutsidePeriod` | "Dieser Urlaub liegt außerhalb des Planzeitraums." | "This leave lies outside the plan period." |
 | `leaveWithoutRequiredWork` | "Dieser Urlaub liegt auf einem freien Tag." | "This leave lies on a day off." |
 | `leaveOnFreeTime` | "Dieser Urlaub liegt auf ohnehin freier Zeit." | "This leave lies on time that is off anyway." |
+| `mandatoryOnFreeTime` | "Dieser Pflichturlaub liegt auf ohnehin freier Zeit. Sieh dir seine Tagesregel oder Kalenderquelle an."; with the names: "Dieser Pflichturlaub liegt auf ohnehin freier Zeit. Sieh dir an: {names}." | "This mandatory leave lies on time that is off anyway. Look at its day rule or calendar source."; with the names: "This mandatory leave lies on time that is off anyway. Look at: {names}." |
 | `leaveTakenInOtherPlan` | "Dieser Urlaub steht schon in einem anderen Plan." | "This leave is already in another plan." |
 | `conflictingForcedRules` | "Diese Tagesregeln widersprechen sich." | "These day rules contradict each other." |
 | `uncoveredNeed` | "An diesem Tag brauchst du noch frei." | `"You still need time off on this day."` |
 
 The [day detail](day-detail.md#detail-view) lists the sentences of its day under "Probleme" ("Problems").
+
+The day detail and the [allowance panel](#allowance-panel) write the `mandatoryOnFreeTime` sentence with the names: each rule by its label in the UI language, by its ID when it has no label or the plan doesn't have it, then each source by its name, by its ID when the plan doesn't have it; the names are joined as a list in the UI language ("A, B and C", "A, B und C"; `problemSentence` in `src/ui/calendar/problems.ts`). The [day cell](#day-cell)'s label uses the sentence without names.
 
 ## Day cell
 

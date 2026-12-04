@@ -26,6 +26,7 @@
     "scripts"
   ],
   "exclude": [
+    "tests/ui-dom",
     "src/ui",
     "src/gallery",
     "e2e"

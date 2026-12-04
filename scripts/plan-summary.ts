@@ -59,7 +59,7 @@ function section(title: string, entries: readonly Line[]): string {
 }
 
 function problem(item: Problem): string {
-  const ids = "ruleIds" in item ? item.ruleIds : "sourceIds" in item ? item.sourceIds : [];
+  const ids = [...("ruleIds" in item ? item.ruleIds : []), ...("sourceIds" in item ? item.sourceIds : [])];
   return `  ${item.code} ${isoFromDay(item.day)}${ids.length > 0 ? ` (${ids.join(", ")})` : ""}`;
 }
 

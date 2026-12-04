@@ -7,8 +7,9 @@ import type { DayResult, PlanResult } from "../../../src/engine/counting/plan.ts
 import { dayFromYmd, type DayNumber } from "../../../src/engine/days.ts";
 import { lineStyle, monthCellLanes, sourceAccent } from "../../../src/ui/calendar/cell-lanes.ts";
 import { monthBlock } from "../../../src/ui/calendar/months.ts";
-import type { PlanState, SourceMeta } from "../../../src/ui/worker/protocol.ts";
+import type { SourceMeta } from "../../../src/ui/worker/protocol.ts";
 import { Session } from "../../../src/ui/worker/session.ts";
+import { openPlan } from "../../fixtures/open-plan.ts";
 
 const june = (day: number): DayNumber => dayFromYmd(2027, 6, day);
 
@@ -70,7 +71,7 @@ describe("monthCellLanes", () => {
 });
 
 describe("monthCellLanes on the example", () => {
-  const { meta, result } = new Session().open(readFileSync("examples/plans/beispiel-gmbh-2027.urlaub.json", "utf8"), true) as PlanState;
+  const { meta, result } = openPlan(new Session(), readFileSync("examples/plans/beispiel-gmbh-2027.urlaub.json", "utf8"), true);
 
   it("draws the Info source from 6 September to 29 October and the other plan's days in January", () => {
     const september = monthCellLanes(monthBlock(2027, 9), result, meta.sources, meta.weekStart, "row");

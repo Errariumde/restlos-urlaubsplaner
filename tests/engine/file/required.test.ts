@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { checkRules } from "../../../src/engine/file/check";
 import { readFile } from "../../../src/engine/file/read";
-import type { ReportEntry } from "../../../src/engine/file/report";
+import type { ReportEntry, ReportSubject } from "../../../src/engine/file/report";
 import { FULL_PLAN, without } from "./full";
 import { core, refusedWith } from "./helpers";
 
@@ -23,13 +23,6 @@ function reportOf(file: Record<string, unknown>): readonly ReportEntry[] {
   return result.report;
 }
 
-const missing = (path: string, dropped: string, data?: Record<string, readonly string[]>) => ({
-  code: "missingValue",
-  path,
-  dropped,
-  ...(data ? { data } : {}),
-});
-
 // Where things are in FULL_PLAN.
 const RULE = "contract.rules[0]";
 const BASIS = "contract.references.basis";
@@ -40,28 +33,67 @@ const OTHER_PLAN_ENTRY = "sources[2].entries[0]";
 const TEMPLATE = "templates[0]";
 const SOURCES = FULL_PLAN["sources"] as readonly Readonly<Record<string, unknown>>[];
 
+/** What each named part of FULL_PLAN is named by in a report entry (`subject`), from its values. */
+const SUBJECTS: Readonly<Record<string, ReportSubject>> = {
+  [RULE]: { id: "christmas-eve", name: { de: "Heiligabend", en: "Christmas Eve" } },
+  [BASIS]: { id: "basis" },
+  "sources[0]": { id: "company-holidays", name: "Company holidays" },
+  "sources[1]": { id: "closure", name: "Company closure" },
+  [OTHER_PLAN]: { id: "partner", name: "Partner" },
+  "sources[3]": { id: "school", name: "School holidays" },
+  "sources[4]": { id: "kita", name: "Kita" },
+  [HOLIDAY_ENTRY]: { date: "2027-11-11", name: "St. Martin" },
+  [CLOSURE_ENTRY]: { name: "Closure" },
+  [OTHER_PLAN_ENTRY]: { date: "2027-09-10", name: "Wedding" },
+  [TEMPLATE]: { id: "leave-request", name: "Leave request" },
+  "plan.days[0]": { date: "2027-05-07" },
+  "plan.days[1]": { date: "2027-07-05" },
+  "plan.overrides[0]": { date: "2027-03-10" },
+  "plan.notes[0]": { date: "2027-05-07" },
+};
+const FIELDS: Readonly<Record<string, keyof ReportSubject>> = { id: "id", label: "name", name: "name", date: "date" };
+
+/** The `subject` of `part` once its key `removed` is gone: a removed id, label, name or date no longer names it. */
+function subjectWithout(part: string, removed: string): { subject?: ReportSubject } {
+  const subject = SUBJECTS[part];
+  if (subject === undefined) return {};
+  const field = removed.startsWith(`${part}.`) ? FIELDS[removed.slice(part.length + 1)] : undefined;
+  const rest = Object.fromEntries(Object.entries(subject).filter(([key]) => key !== field)) as ReportSubject;
+  return Object.keys(rest).length === 0 ? {} : { subject: rest };
+}
+
+/** `missingValue` at `path` that drops `dropped`, after the key `removed` was removed. */
+const missing = (path: string, dropped: string, removed: string, data?: Record<string, readonly string[]>) => ({
+  code: "missingValue",
+  path,
+  dropped,
+  ...(data ? { data } : {}),
+  ...subjectWithout(dropped, removed),
+});
+
 /** The follow-on of a dropped `basis`: the rule's citation of it is dropped, the rule is kept. */
 const CITATION_DROPPED = {
   code: "unknownReference",
   path: `${RULE}.references[0]`,
   dropped: `${RULE}.references[0]`,
   data: { reference: "basis" },
+  subject: SUBJECTS[RULE],
 };
 
 /** [what is dropped, the key removed, the whole report]. */
 type Drop = readonly [string, string, readonly object[]];
 /** Each of `keys`, removed, gives only `missingValue` at itself and drops `dropped`. */
-const drops = (dropped: string, ...keys: readonly string[]): Drop[] => keys.map((key) => [dropped, key, [missing(key, dropped)]]);
+const drops = (dropped: string, ...keys: readonly string[]): Drop[] => keys.map((key) => [dropped, key, [missing(key, dropped, key)]]);
 
 const DROPS: readonly Drop[] = [
   // A day rule.
   ...drops(RULE, `${RULE}.id`, `${RULE}.match`, `${RULE}.match.type`, `${RULE}.match.month`, `${RULE}.match.day`),
-  [RULE, `${RULE}.requiredAtMost`, [missing(RULE, RULE, { oneOf: ["requiredAtMost", "requiredExactly", "mandatory"] })]],
+  [RULE, `${RULE}.requiredAtMost`, [missing(RULE, RULE, `${RULE}.requiredAtMost`, { oneOf: ["requiredAtMost", "requiredExactly", "mandatory"] })]],
   // The range of the mandatory source's entry.
   ...drops(CLOSURE_ENTRY, `${CLOSURE_ENTRY}.match.from`, `${CLOSURE_ENTRY}.match.from.type`),
-  [CLOSURE_ENTRY, `${CLOSURE_ENTRY}.match.to`, [missing(`${CLOSURE_ENTRY}.match`, CLOSURE_ENTRY, { oneOf: ["to", "days"] })]],
+  [CLOSURE_ENTRY, `${CLOSURE_ENTRY}.match.to`, [missing(`${CLOSURE_ENTRY}.match`, CLOSURE_ENTRY, `${CLOSURE_ENTRY}.match.to`, { oneOf: ["to", "days"] })]],
   // A reference, with the follow-on at the rule that cites it.
-  ...["title", "version", "url", "checked"].map((key): Drop => [BASIS, `${BASIS}.${key}`, [missing(`${BASIS}.${key}`, BASIS), CITATION_DROPPED]]),
+  ...["title", "version", "url", "checked"].map((key): Drop => [BASIS, `${BASIS}.${key}`, [missing(`${BASIS}.${key}`, BASIS, `${BASIS}.${key}`), CITATION_DROPPED]]),
   // The plan reference `ruleSet`.
   ...drops("ruleSet", "ruleSet.id", "ruleSet.name", "ruleSet.revision"),
   // Every source, and the plan reference of the other-plan source.
@@ -70,7 +102,7 @@ const DROPS: readonly Drop[] = [
   ),
   ...drops(OTHER_PLAN, `${OTHER_PLAN}.plan`, `${OTHER_PLAN}.plan.id`, `${OTHER_PLAN}.plan.name`, `${OTHER_PLAN}.plan.revision`),
   // Source entries.
-  [HOLIDAY_ENTRY, `${HOLIDAY_ENTRY}.date`, [missing(HOLIDAY_ENTRY, HOLIDAY_ENTRY, { oneOf: ["date", "match"] })]],
+  [HOLIDAY_ENTRY, `${HOLIDAY_ENTRY}.date`, [missing(HOLIDAY_ENTRY, HOLIDAY_ENTRY, `${HOLIDAY_ENTRY}.date`, { oneOf: ["date", "match"] })]],
   ...drops(OTHER_PLAN_ENTRY, ...["date", "from", "to", "kind"].map((key) => `${OTHER_PLAN_ENTRY}.${key}`)),
   // A template and its image.
   ...drops(TEMPLATE, ...["id", "name", "api", "typst", "typ", "images[0].name", "images[0].type", "images[0].data"].map((key) => `${TEMPLATE}.${key}`)),
@@ -108,7 +140,7 @@ const OPTIONAL: readonly string[] = [
 const NOTICES: Readonly<Record<string, readonly object[]>> = {
   "contract.references": [CITATION_DROPPED],
   // Monday 5 July 2027 after a free Sunday: the neighbouring days suggest the start.
-  "plan.days[1].part": [{ code: "partSuggested", path: "plan.days[1]", data: { part: "start" } }],
+  "plan.days[1].part": [{ code: "partSuggested", path: "plan.days[1]", data: { part: "start" }, subject: SUBJECTS["plan.days[1]"] }],
 };
 
 describe("required and optional keys", () => {

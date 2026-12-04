@@ -1,10 +1,10 @@
 ---
-status: open
+status: done
 priority: 2
 area: engine (counting model, problems), day rules
-branch:
+branch: wp-real-files
 created: 2026-11-09
-closed:
+closed: 2026-11-21
 ---
 <!--
 SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
@@ -49,14 +49,16 @@ Problems: none
 
 ## Acceptance criteria
 
-- [ ] The behaviour chosen from the options in the notes is built, for mandatory leave from day rules and from calendar sources.
-- [ ] A test with exactly this rule pair on 24 December 2027 (`requiredAtMost: "1/2"` and `mandatory: "1/2"`, both without `part`) shows the chosen result: the problem or notice on that day, or a cost of ½ and the whole day free.
-- [ ] `docs/dev/en/reference/problems.md` ("Kinds") or `docs/SPEC.md` ("How a day's required work comes about"), and `docs/dev/en/reference/day-rules-format.md` ("Part", and "Warnings" if the rule check changes) say it.
-- [ ] `npm run plan` gives the same results as before for every file in `examples/`, or the change is stated where it differs; `npm run check` passes.
+- [x] The behaviour chosen from the options in the notes is built, for mandatory leave from day rules and from calendar sources.
+- [x] A test with exactly this rule pair on 24 December 2027 (`requiredAtMost: "1/2"` and `mandatory: "1/2"`, both without `part`) shows the chosen result: the problem or notice on that day, or a cost of ½ and the whole day free.
+- [x] `docs/dev/en/reference/problems.md` ("Kinds") or `docs/SPEC.md` ("How a day's required work comes about"), and `docs/dev/en/reference/day-rules-format.md` ("Part", and "Warnings" if the rule check changes) say it.
+- [x] `npm run plan` gives the same results as before for every file in `examples/`, or the change is stated where it differs; `npm run check` passes.
 
 ## Notes
 
-Options, not decided:
+Chosen: the problem `mandatoryOnFreeTime` (the first option below). The engine reports mandatory leave from a day rule or a calendar source that overlaps none of the work on a day with required work, and names its rules and sources; the sentence says to look at the day rule or calendar source. A `mandatory` rule without `part` keeps its default `"end"`, so files compute the same costs as before. `npm run plan` gives the same results as before for every file in `examples/`: `muster-ag-2027`'s `christmas-eve` lies on a full working day, and 24 December 2028 is a Sunday. The day detail and the allowance panel name the rules by label and the sources by name in the sentence; the day cell's label keeps the sentence without names.
+
+Options as they stood:
 
 - **A problem or notice** for mandatory leave that covers no work on a day with required work: the mirror of `leaveOnFreeTime` for own leave. It names the rule or source (as `conflictingForcedRules` names its rules), with one sentence in both languages. Mandatory leave can be changed only in its rule or source, so the sentence says where to look.
 - **A `mandatory` rule without `part` lands where the day's work lies:** without `part`, mandatory leave below a full day starts at the edge of the day the work reaches, so this pair costs ½ and frees the day, as before issue 0031 (charge leave only where it overlaps the working time). An explicit `part` keeps its meaning. Files read the same; what they compute changes only on days where mandatory leave without `part` meets lowered work.

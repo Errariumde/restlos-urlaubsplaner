@@ -67,6 +67,7 @@ Mandatory leave comes from `mandatory` day rules ([Effects](day-rules-format.md#
 - **Changes:** the calendar's actions and the leave bar change only own leave (`changeFor` in `src/ui/calendar/range.ts`, `src/ui/calendar/leave-switch.ts`). Mandatory leave changes only with its rule or source.
 - **With own leave:** on different parts of the day they add up; on the same part see [Part](day-rules-format.md#part). Own leave that lies wholly under mandatory leave is not reported as a problem, and the leave bar locks such parts.
 - **With leave from another plan:** see [Leave from another plan](file-format.md#leave-from-another-plan).
+- **On time without work:** mandatory leave that lies wholly on time without work, on a day with required work, costs nothing and is reported as `mandatoryOnFreeTime` ([Kinds](problems.md#kinds)).
 
 ## Work week
 

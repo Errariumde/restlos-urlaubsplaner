@@ -54,13 +54,21 @@ describe("formatSummary", () => {
     expect(formatSummary(readFile(minimal({ contract })))).toContain("  a: requiredExactly 0\n  b: mandatory 1/4");
   });
 
+  it("prints the rules and then the sources of mandatory leave on time without work", () => {
+    // Friday 7 May 2027 ends its work at noon; rule "noon" and source "closure" each put mandatory leave ½ on the afternoon.
+    const match = { type: "once", date: "2027-05-07" };
+    const contract = { ...BAVARIA_CONTRACT, rules: [{ id: "short", match, requiredAtMost: "1/2" }, { id: "noon", match, mandatory: "1/2" }] };
+    const sources = [{ id: "closure", name: "C", type: "mandatory", color: { slot: "accent-1" }, visible: true, entries: [{ date: "2027-05-07", take: "1/2" }] }];
+    expect(formatSummary(readFile(planFile({}, { contract, sources })))).toContain("Problems:\n  mandatoryOnFreeTime 2027-05-07 (noon, closure)");
+  });
+
   it("prints a negative remaining allowance and no stretches", () => {
     const summary = formatSummary(readFile(planFile({ allowance: "0", days: [{ date: "2027-05-07", take: "1" }] })));
     expect(summary).toContain("Allowance 0, planned 1, remaining -1");
     expect(formatSummary(readFile(planFile()))).toContain("Stretches: none");
   });
 
-  it("prints a refusal", () => expect(formatSummary(readFile("{"))).toBe("Refused: notJson"));
+  it("prints a refusal", () => expect(formatSummary(readFile("{"))).toBe("Refused: notJson (line=1, column=2)"));
   it("prints a refused file with severities", () =>
     expect(formatSummary(readFile(minimal({ revision: 0 })))).toBe("Refused: invalidCore\nReport: error invalidValue at revision; drops the file"));
 

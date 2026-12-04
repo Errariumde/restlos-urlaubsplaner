@@ -145,6 +145,8 @@ interface Model {
   /** Whether any switch is pressed, also one over free time. */
   readonly anyPressed: boolean;
   readonly own: OwnPiece | undefined;
+  /** The edge of the day where its time without work lies, on a day with both work and time without work. */
+  readonly freeEdge: Part | undefined;
   readonly canSet: boolean;
   readonly removal: LeaveChange | undefined;
   /** Own leave over the parts [first, last); see `model`. */
@@ -169,6 +171,7 @@ function model(day: DayResult, minUnit: Units): Model {
   // On time without work the fixed blocks show mandatory leave, else another plan's leave, else free time.
   const otherOffWork = minus(other, mandatory);
   const canSet = day.inPeriod && day.required.value > 0;
+  const freeEdge = day.required.value > 0 && day.required.value < UNITS_PER_DAY ? day.required.freePart : undefined;
   const removal: LeaveChange | undefined = own === undefined ? undefined : { day: day.day, take: 0 };
   // Own leave that overlaps no work (from a file, or a booking a later change of the required work left on free time).
   const ownOnFree = own !== undefined && measure(within(ownSpan, workFrom, workTo)) === 0;
@@ -266,14 +269,16 @@ function model(day: DayResult, minUnit: Units): Model {
   }
 
   const amount = measure(union([...ownSpan, ...mandatory, ...other]));
-  return { parts, segments, pressed, anyPressed, own, canSet, removal, changeTo, amount };
+  return { parts, segments, pressed, anyPressed, own, freeEdge, canSet, removal, changeTo, amount };
 }
 
 /**
  * What a press on the switch over the work of the part `index` changes. A press on a free part extends own leave up
  * to and including it, one on a booked part shrinks it to just before it; with no own leave it fills from the nearer
- * edge of the day. Own leave can be set only on a day in the plan period with required work; elsewhere it can only be
- * taken away.
+ * edge of the day. On a full day of own leave a press takes away the pressed part and the parts between it and the
+ * edge where the day's time without work lies, so the parts with work on the other side stay booked; on a day
+ * without time without work, the parts between it and the nearer edge. Own leave can be set only on a day in the
+ * plan period with required work; elsewhere it can only be taken away.
  */
 function press(bar: Model, index: number): LeaveChange | undefined {
   const { parts, pressed, own, changeTo } = bar;
@@ -281,7 +286,11 @@ function press(bar: Model, index: number): LeaveChange | undefined {
   const nearStart = 2 * index < parts;
   if (!bar.anyPressed) return nearStart ? changeTo(0, index + 1) : changeTo(index, parts);
   const ownPart = own !== undefined && own.take < UNITS_PER_DAY ? own.part : undefined;
-  if (ownPart === undefined) return nearStart ? changeTo(index + 1, parts) : changeTo(0, index);
+  if (ownPart === undefined) {
+    if (bar.freeEdge === "end") return changeTo(0, index);
+    if (bar.freeEdge === "start") return changeTo(index + 1, parts);
+    return nearStart ? changeTo(index + 1, parts) : changeTo(0, index);
+  }
   const extend = pressed[index] !== "true"; // a free part, or one own leave covers only in part
   if (ownPart === "start") return extend ? changeTo(0, index + 1) : changeTo(0, index);
   return extend ? changeTo(index, parts) : changeTo(index + 1, parts);
@@ -329,11 +338,15 @@ export function reach(day: DayResult, minUnit: Units, edge: Part, index: number)
 
 /**
  * The edge of the day a drag along the bar reaches from when it starts on the part `index`: own leave's `part` when
- * it lies below a full day and the bar shows it, else the edge nearer to the part, as for a press.
+ * it lies below a full day and the bar shows it; on a full day of own leave with time without work, the edge opposite
+ * that time, so the parts with work stay booked, as for a press; else the edge nearer to the part.
  */
 export function dragEdge(day: DayResult, minUnit: Units, index: number): Part {
   const bar = model(day, minUnit);
-  if (bar.anyPressed && bar.own !== undefined && bar.own.take < UNITS_PER_DAY) return bar.own.part;
+  if (bar.anyPressed && bar.own !== undefined) {
+    if (bar.own.take < UNITS_PER_DAY) return bar.own.part;
+    if (bar.freeEdge !== undefined) return bar.freeEdge === "start" ? "end" : "start";
+  }
   return 2 * index < bar.parts ? "start" : "end";
 }
 

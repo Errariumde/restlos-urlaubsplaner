@@ -3,7 +3,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { startEngine, type EngineWorker } from "../../../src/ui/worker/client.ts";
-import type { Hint, PlanState, Request, Response } from "../../../src/ui/worker/protocol.ts";
+import type { Hint, OpenedFile, OpenList, PlanState, Request, Response } from "../../../src/ui/worker/protocol.ts";
 
 /** Node's structured clone, which throws for what `postMessage` can't send (the tests have no DOM types). */
 const clone = (globalThis as unknown as { structuredClone: <T>(value: T) => T }).structuredClone;
@@ -42,6 +42,10 @@ class FakeWorker implements EngineWorker {
     const data = { id, ...(response ?? defaultAnswer(request)) } as Response;
     this.onmessage?.({ data });
   }
+  /** Fails like a worker whose script throws. */
+  fail(): void {
+    this.onerror?.({});
+  }
   /** Sends a raw response, whatever its id. */
   send(data: Response): void {
     this.onmessage?.({ data });
@@ -54,14 +58,18 @@ class FakeWorker implements EngineWorker {
 const state = (planned: number): PlanState => ({ result: { totals: { planned } } }) as unknown as PlanState;
 const hint = (days: number): Hint => ({ days, cost: days * 480, remaining: 0, stretch: undefined });
 
+const emptyList: OpenList = { entries: [], total: 0, counts: { error: 0, warning: 0, info: 0 } };
+const opened = (planned: number): OpenedFile => ({ kind: "plan", state: state(planned), list: emptyList });
+
 function defaultAnswer(request: Request): Answer {
   if (request.type === "preview") return { type: "hint", hint: hint(request.changes.length) };
+  if (request.type === "open") return { type: "opened", opened: opened(request.id) };
   return { type: "state", state: state(request.id) };
 }
 
-function setUp(): { engine: ReturnType<typeof startEngine>; worker: () => FakeWorker } {
+function setUp(onDeath?: (error: Error) => void): { engine: ReturnType<typeof startEngine>; worker: () => FakeWorker } {
   let worker: FakeWorker | undefined;
-  const engine = startEngine("/* worker */", (url) => (worker = new FakeWorker(url)));
+  const engine = startEngine("/* worker */", (url) => (worker = new FakeWorker(url)), onDeath);
   return {
     engine,
     worker: () => {
@@ -145,11 +153,94 @@ describe("startEngine", () => {
     expect(order).toEqual(["open", "preview", "apply", "undo", "redo"]);
   });
 
-  it("rejects a refused file with its code", async () => {
+  it("reports progress without resolving the open", async () => {
     const { engine, worker } = setUp();
-    const opened = engine.open("{", false);
-    worker().answer(worker().ids()[0]!, { type: "refused", code: "notJson" });
-    await expect(opened).rejects.toThrow(new Error("notJson"));
+    const progress = vi.fn();
+    let settled = false;
+    const opening = engine.open("{}", false, progress).finally(() => (settled = true));
+    const [id] = worker().ids();
+    worker().send({ id: id!, type: "progress", done: 1, total: 4 });
+    expect(progress).toHaveBeenCalledWith(1, 4);
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    worker().answer(id!);
+    expect(await opening).toEqual(opened(id!));
+    // Progress after the answer is ignored.
+    worker().send({ id: id!, type: "progress", done: 2, total: 4 });
+    expect(progress).toHaveBeenCalledTimes(1);
+  });
+
+  it("resolves a refused open with its refusal", async () => {
+    const { engine, worker } = setUp();
+    const opening = engine.open("{", false);
+    const refusal = { code: "notJson", data: { line: 1, column: 2 } } as const;
+    worker().answer(worker().ids()[0]!, { type: "refused", refusal });
+    expect(await opening).toEqual({ kind: "refused", refusal });
+  });
+
+  it("sends skip with the open's id while it is pending, and nothing after", async () => {
+    const { engine, worker } = setUp();
+    engine.skip();
+    expect(worker().received).toEqual([]);
+    const opening = engine.open("{}", false);
+    const [id] = worker().ids();
+    engine.skip();
+    expect(worker().received.at(-1)).toEqual({ id, type: "skip" });
+    worker().answer(id!);
+    await opening;
+    engine.skip();
+    expect(worker().ids("skip")).toEqual([id]);
+    // A skip that can't be sent is ignored.
+    const second = setUp();
+    void second.engine.open("{}", false);
+    second.worker().failing = 1;
+    expect(() => second.engine.skip()).not.toThrow();
+    expect(second.worker().ids("skip")).toEqual([]);
+  });
+
+  it("rejects a pending open when stopped, and ignores a later answer", async () => {
+    const { engine, worker } = setUp();
+    const progress = vi.fn();
+    const opening = engine.open("{}", false, progress);
+    const [id] = worker().ids();
+    engine.stop();
+    await expect(opening).rejects.toThrow("The engine was stopped");
+    expect(worker().terminated).toBe(true);
+    worker().send({ id: id!, type: "progress", done: 1, total: 2 });
+    worker().answer(id!);
+    expect(progress).not.toHaveBeenCalled();
+    await expect(engine.open("{}", false)).rejects.toThrow("The engine was stopped");
+    expect(worker().ids("open")).toEqual([id]);
+  });
+
+  it("calls onDeath when the worker fails, not when it is stopped", async () => {
+    const onDeath = vi.fn();
+    const { engine, worker } = setUp(onDeath);
+    const opening = engine.open("{}", false);
+    worker().fail();
+    await expect(opening).rejects.toThrow("The engine worker failed");
+    worker().fail();
+    worker().onmessageerror?.({});
+    engine.stop();
+    expect(onDeath).toHaveBeenCalledTimes(1);
+    expect(onDeath).toHaveBeenCalledWith(new Error("The engine worker failed"));
+    const other = vi.fn();
+    const stopped = setUp(other);
+    stopped.engine.stop();
+    stopped.worker().fail();
+    expect(other).not.toHaveBeenCalled();
+  });
+
+  it("rejects a second open without sending it", async () => {
+    const { engine, worker } = setUp();
+    const first = engine.open("{}", false);
+    await expect(engine.open("[]", false)).rejects.toThrow("This engine has already opened a file");
+    expect(worker().ids("open")).toEqual([1]);
+    worker().answer(1);
+    expect(await first).toEqual(opened(1));
+    // Also after the first open is answered.
+    await expect(engine.open("[]", false)).rejects.toThrow("This engine has already opened a file");
+    expect(worker().ids("open")).toEqual([1]);
   });
 
   it("rejects a failed request with its message", async () => {
@@ -213,7 +304,7 @@ describe("startEngine", () => {
     const [id] = worker().ids();
     worker().answer(id!);
     worker().send({ id: id!, type: "failed", message: "late" });
-    expect(await opened).toMatchObject({ result: { totals: { planned: id } } });
+    expect(await opened).toMatchObject({ kind: "plan", state: { result: { totals: { planned: id } } } });
     const undone = engine.undo();
     worker().answer(worker().ids().at(-1)!);
     expect(await undone).toBeDefined();
@@ -238,6 +329,28 @@ describe("startEngine", () => {
     worker().answer(undoId!);
     expect(await preview).toBeUndefined();
     expect(await undone).toBeDefined();
+  });
+
+  it("save and saved are queued like apply", async () => {
+    const { engine, worker } = setUp();
+    const order: string[] = [];
+    const applied = engine.apply([day(2)]).then((value) => (order.push("apply"), value));
+    const saving = engine.save("same").then((value) => (order.push("save"), value));
+    expect(worker().received.map((r) => r.type)).toEqual(["apply", "save"]);
+    expect(worker().received[1]).toMatchObject({ type: "save", mode: "same" });
+    const [applyId, saveId] = worker().ids();
+    const written = { text: "{}\n", fileId: "test-plan", revision: 5, token: 1 };
+    worker().answer(saveId!, { type: "written", written });
+    await Promise.resolve();
+    expect(order).toEqual([]);
+    worker().answer(applyId!);
+    expect(await saving).toEqual(written);
+    await applied;
+    expect(order).toEqual(["apply", "save"]);
+    const committed = engine.saved(1);
+    expect(worker().received.at(-1)).toMatchObject({ type: "saved", token: 1 });
+    worker().answer(worker().ids().at(-1)!);
+    expect(await committed).toMatchObject({ result: { totals: { planned: worker().ids().at(-1) } } });
   });
 
   it("stops the worker and frees its URL after a worker error", async () => {

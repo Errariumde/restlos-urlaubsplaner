@@ -45,6 +45,15 @@ The allowance and the hint line stay in view while the page scrolls:
 - **Compact bar:** the bar and the hint line under it stick to the top of the window. The calendar's cells and the month columns' day column scroll under them.
 - **Sidebar:** the sidebar sticks to the top of the window. When its content is taller than the window, the sidebar scrolls itself. The hint line sticks to the top of the window above the calendar area.
 - **Selection mode:** the selection bar sticks to the bottom of the window, and the hint line moves into it.
+- **Engine alert:** while the engine's alert shows ([Live regions](accessibility.md#live-regions)), it sticks with the hint line: below the compact bar and its hint line, or below the hint line at the top of the calendar area beside the sidebar. In the selection mode it sits there without the hint line. It starts below a wrapped hint line. It lies over the calendar and takes no room in the layout, so the calendar does not move when it appears or goes. A day reached with the keyboard scrolls to below it.
+
+## Status line
+
+The toolbar's status line ([File operations, Unsaved state](file-operations.md#unsaved-state)) follows the plan's title and period in the toolbar's title block. The title block wraps: on a wide toolbar the line usually fits on the title's row; on the compact toolbar it moves to its own row under the title. A file's name breaks anywhere when it is wider than the toolbar. The toolbar scrolls with the page, so the status line is not always in view.
+
+## Download note
+
+The [download note](file-operations.md#download-note) sits under the toolbar at every width, in the flow, not in the sticky region of [Always in view](#always-in-view). When it appears it pushes the calendar down once; it appears only once in a page session, after the first download. Its text wraps, and its close button stays at the inline end.
 
 ## Hint line
 
@@ -63,9 +72,11 @@ Past the allowance, the result ends with "3½ Tage über dem Kontingent." or "3�
 
 When H changes nothing because the plan's smallest leave unit has no half days ([Units](counting-model.md#units)), the hint line says "In diesem Plan gibt es keine halben Tage." or "This plan has no half days." (`noHalfDays` in `src/ui/calendar/status.ts`, catalog key `hint.noHalfDays`).
 
+After a save, the hint line names the saved file: "Gespeichert als {name}." or "Saved as {name}.", and after a download "Heruntergeladen als {name}." or "Downloaded as {name}." (`saved` in `src/ui/calendar/status.ts`, catalog keys `status.saved` and `status.downloaded`; [File operations, Save](file-operations.md#save)).
+
 - The result stays until the next preview or change replaces it. No timer removes it.
 - A language switch renders the result again in the new language.
-- Outside the bottom sheets, the hint line is the main screen's one [live region](accessibility.md#live-regions). Screen readers announce every result, also the same text twice in a row.
+- Outside the bottom sheets and the engine error's alert line, the hint line is the main screen's one [live region](accessibility.md#live-regions). Screen readers announce every result, also the same text twice in a row.
 - A bottom sheet makes the rest of the page inert ([Dialogs and popovers](controls.md#dialogs-and-popovers)). The bottom sheets of the allowance details and the day detail each have a [live line](accessibility.md#live-regions) of their own. The line is empty when the sheet opens and states the result of each change made while the sheet is open.
 
 ## Tap targets

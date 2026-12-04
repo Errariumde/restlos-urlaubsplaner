@@ -15,8 +15,9 @@ The "Security" [hard rule](../../../../AGENTS.md#hard-rules) forbids network acc
 
 | Input / risk | Example | Countermeasure |
 | --- | --- | --- |
-| Plan file or rule set from a colleague | manipulated JSON, huge file, `__proto__` key | the reader's [limits](file-format.md#limits), its [checks](file-format.md#reading) and the rule for [keys](file-format.md#values) |
+| Plan file or rule set from a colleague | manipulated JSON, huge file, `__proto__` key | the reader's [limits](file-format.md#limits), its [checks](file-format.md#reading) and the rule for [keys](file-format.md#values). The page refuses a file larger than 10 MB plus a byte-order mark before reading it (`tooLargeToRead` in `src/ui/files/opening.ts`), and the reader checks the UTF-8 length again. |
 | Display of foreign text | HTML or script in names and notes | Svelte escapes text. The ESLint rule `svelte/no-at-html-tags`, turned on by `svelte.configs.recommended` in `eslint.config.js`, reports every `{@html}`. |
+| File names when saving | path characters or a device name in a file's name | `safeBase` in `src/ui/files/names.ts` turns every name of a saved file into safe characters, as [Names](file-operations.md#names) says. |
 | Compromised dependency | malicious code in the bundle | the [measures against supply chain attacks](dependencies.md#measures-against-supply-chain-attacks) and the page's [Content Security Policy](#content-security-policy) |
 
 ## Content Security Policy

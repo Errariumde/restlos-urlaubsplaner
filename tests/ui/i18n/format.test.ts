@@ -4,7 +4,7 @@
 import { IntlMessageFormat } from "intl-messageformat";
 import { describe, expect, it } from "vitest";
 import { dayFromYmd } from "../../../src/engine/days";
-import { formatDate, formatDays, formatList, pluralCount } from "../../../src/ui/i18n/format";
+import { formatDate, formatDays, formatList, formatNumber, formatTime, pluralCount } from "../../../src/ui/i18n/format";
 
 describe("formatDays", () => {
   it("formats day amounts with ½", () => {
@@ -100,5 +100,21 @@ describe("formatList", () => {
     expect(formatList(["A", "B", "C"], "en")).toBe("A, B and C");
     expect(formatList(["A", "B", "C"], "de")).toBe("A, B und C");
     expect(formatList(["A"], "en-XA")).toBe("A");
+  });
+});
+
+describe("formatNumber", () => {
+  it("groups the digits the way the language does", () => {
+    expect(formatNumber(2000, "en")).toBe("2,000");
+    expect(formatNumber(12_345, "de")).toBe("12.345");
+    expect(formatNumber(200, "de")).toBe("200");
+  });
+});
+
+describe("formatTime", () => {
+  it("gives the hour and the minute in the machine's time zone", () => {
+    const at = new Date(2027, 5, 1, 14, 32).getTime();
+    expect(formatTime(at, "de")).toBe("14:32");
+    expect(formatTime(at, "en")).toContain("32");
   });
 });

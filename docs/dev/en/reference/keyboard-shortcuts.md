@@ -42,9 +42,23 @@ In the day detail, the leave bar takes the arrow keys, Home, End, Space and Ente
 - With Ctrl, Cmd, Alt or Shift they do nothing.
 - A held key acts once.
 
+## File
+
+| Key | Action | Described in |
+| --- | --- | --- |
+| Ctrl+O | opens the app's Open dialog, whose button opens the file picker | [File operations, Open dialog](file-operations.md#open-dialog) |
+| Ctrl+S | saves; in the example, saves as an own file | [File operations, Save](file-operations.md#save) |
+
+- Ctrl+O works on the start screen and on the main screen, Ctrl+S on the main screen; both also while the focus is in a field.
+- The browser's own Open and "Save page" never come: both keys are taken over (`preventDefault`) on both screens, also when they do nothing. In the Firefox ESR no "Save page" dialog appears (feasibility test K1, Ctrl+S taken over).
+- While a modal dialog is open, both keys do nothing, and Ctrl+S does nothing on the start screen. The key handler is in `src/ui/files/FileLayer.svelte`.
+- Ctrl+S does what the [Save button](controls.md#save-button) does, and nothing while a file opens, a save runs or the prompt over unsaved changes shows.
+- With Shift or Alt they do nothing. A held key acts once.
+- **Without a key:** Save as and Close are only in the [File menu](controls.md#file-menu), or in the [More menu](controls.md#more-menu) on the compact toolbar. Open and Save are also buttons.
+
 ## Matching keys
 
-- **Letters:** H, K, V, W, Y and Z match the typed letter in `event.key`, in upper or lower case. When `event.key` is no Latin letter, as on a Cyrillic layout or after a dead key, the physical key in `event.code` decides (`KeyH`, `KeyV`).
+- **Letters:** H, K, O, S, V, W, Y and Z match the typed letter in `event.key`, in upper or lower case. When `event.key` is no Latin letter, as on a Cyrillic layout or after a dead key, the physical key in `event.code` decides (`KeyH`, `KeyV`).
 - **Typed letter first:** a typed Latin letter wins over the physical key. On a Dvorak layout, the key at `KeyV` types k and acts as K.
 - **Other keys:** the arrows, Home, End, PageUp, PageDown, Space, Delete, Backspace, Enter, Escape and the context-menu key match `event.key` only.
 

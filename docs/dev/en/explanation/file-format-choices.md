@@ -33,6 +33,8 @@ This page explains the choices behind the format of plan files and rule sets, an
 - **A problem in an image drops its template:** a template missing its image would fail at the planned PDF export.
 - **Paths in the text that was read:** they match what someone editing the file by hand sees and what `npm run plan` prints.
 - **`dropped` on every Error:** the UI doesn't have to infer from the path what is not loaded.
+- **A position for a syntax error:** the scanner runs only after `JSON.parse` failed, so valid files cost nothing. The position isn't taken from the error text of `JSON.parse`, because each browser words it differently, also by locale.
+- **A subject from the text:** a dropped part exists only in the text, and its path means little to someone who didn't write the file. Its id, name or date is what someone recognizes. The report gives these values, not a sentence, and the app writes the sentence in the UI language. A value that is itself invalid is left out: it may be of any type or length, and the UI could not show it reliably.
 
 ## Rejected alternatives
 

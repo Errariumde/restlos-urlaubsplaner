@@ -16,6 +16,8 @@ export const ICON_FILES = {
   warning: "triangle-alert",
   check: "check",
   more: "ellipsis",
+  open: "folder-open",
+  save: "save",
 } as const;
 
 export type IconName = keyof typeof ICON_FILES;

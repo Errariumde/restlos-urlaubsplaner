@@ -3,14 +3,17 @@ SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
+  import { flushSync } from "svelte";
   import { dayFromYmd } from "../../engine/days.ts";
   import { textFor } from "../../engine/file/text.ts";
+  import Button from "../controls/Button.svelte";
   import Checkbox from "../controls/Checkbox.svelte";
   import IconButton from "../controls/IconButton.svelte";
   import Popover from "../controls/Popover.svelte";
   import Segmented from "../controls/Segmented.svelte";
   import Sheet from "../controls/Sheet.svelte";
-  import { formatDate } from "../i18n/format.ts";
+  import { fileCommands } from "../files/commands.svelte.ts";
+  import { formatDate, formatTime } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { app } from "../state/app.svelte.ts";
 
@@ -21,13 +24,16 @@ SPDX-License-Identifier: EUPL-1.2
     selectable?: boolean;
     /** Switches the view (the main screen keeps the focused day). Unset: the view switch sets `app.view`. */
     onview?: ((view: "tiles" | "columns") => void) | undefined;
-    /** Open the More menu as a sheet (true) or a popover (false). Unset: a sheet on touch devices. */
+    /** Open the More and File menus as a sheet (true) or a popover (false). Unset: a sheet with a coarse pointer. */
     sheet?: boolean;
     /** The title element, for the screen to focus after it replaces the start screen. */
     heading?: HTMLHeadingElement | undefined;
+    /** The wide bar's Save button and the compact bar's More button: the focus goes there when the download note closes. */
+    saveButton?: HTMLButtonElement | undefined;
+    moreButton?: HTMLButtonElement | undefined;
   }
 
-  let { compact, selectable = false, onview, sheet, heading = $bindable() }: Props = $props();
+  let { compact, selectable = false, onview, sheet, heading = $bindable(), saveButton = $bindable(), moreButton = $bindable() }: Props = $props();
 
   const meta = $derived(app.state?.meta);
   const title = $derived(meta?.name !== undefined ? textFor(meta.name, i18n.lang) : i18n.t("app.name"));
@@ -47,21 +53,76 @@ SPDX-License-Identifier: EUPL-1.2
     });
   });
 
-  let moreButton = $state<HTMLButtonElement>();
+  /**
+   * The status line beside the title (docs/dev/en/reference/file-operations.md, "Unsaved state"): the file's name,
+   * then whether it has unsaved changes or when it was saved in this page session. The example has its note instead,
+   * until it is saved as its own file.
+   */
+  const fileStatus = $derived.by(() => {
+    const file = app.file;
+    if (!meta || meta.example || file === undefined) return undefined;
+    const { saved } = file;
+    const state = app.state?.changed ? "changed" : saved === undefined ? "none" : saved.downloaded ? "downloaded" : "saved";
+    return i18n.t("plan.fileStatus", { state, name: file.name, time: saved === undefined ? "" : formatTime(saved.at, i18n.locale) });
+  });
+
   let moreOpen = $state(false);
   let moreAsSheet = $state(false);
 
-  // The menu only exists in the compact bar.
-  const menuOpen = $derived(compact && moreOpen);
+  let fileButton = $state<HTMLButtonElement>();
+  let fileOpen = $state(false);
+  let fileAsSheet = $state(false);
 
-  // Widening the app closes the menu for good: narrowing again must not bring it back.
+  // The More menu only exists in the compact bar, the File menu only in the wide one.
+  const menuOpen = $derived(compact && moreOpen);
+  const fileMenuOpen = $derived(!compact && fileOpen);
+
+  // A change of the bar closes its menu for good: changing back must not bring it back.
   $effect(() => {
     if (!compact) moreOpen = false;
   });
+  $effect(() => {
+    if (compact) fileOpen = false;
+  });
+
+  /** A menu is a sheet with a coarse pointer and a popover with a fine one, unless `sheet` says which. */
+  function asSheet(): boolean {
+    return sheet ?? matchMedia("(pointer: coarse)").matches;
+  }
 
   function openMore(): void {
-    moreAsSheet = sheet ?? matchMedia("(pointer: coarse)").matches;
+    moreAsSheet = asSheet();
     moreOpen = !menuOpen;
+  }
+
+  function openFile(): void {
+    fileAsSheet = asSheet();
+    fileOpen = !fileMenuOpen;
+  }
+
+  /**
+   * A command in a menu: the menu closes first, before a picker opens inside the same click, and the menu's button
+   * (More or File) takes the focus and is the opener, because the command's own button goes away with the menu.
+   */
+  function fromMenu(command: (opener: HTMLElement) => void): void {
+    const opener = compact ? moreButton : fileButton;
+    moreOpen = false;
+    fileOpen = false;
+    flushSync();
+    if (!opener) return;
+    opener.focus();
+    command(opener);
+  }
+
+  const openFromMenu = (): void => fromMenu((opener) => fileCommands.openButton(opener));
+  const saveAsFromMenu = (): void => fromMenu((opener) => fileCommands.saveAs(opener));
+  const closeFromMenu = (): void => fromMenu((opener) => fileCommands.close(opener));
+
+  /** Save; in the example, Save as own file (docs/dev/en/reference/file-operations.md, "Save"). */
+  const saveLabel = $derived(meta?.example ? i18n.t("toolbar.saveExample") : i18n.t("toolbar.save"));
+
+  function save(event: MouseEvent): void {
+    fileCommands.save(event.currentTarget as HTMLElement);
   }
 
   const MODES = ["light", "dark", "auto"] as const;
@@ -105,6 +166,32 @@ SPDX-License-Identifier: EUPL-1.2
   {/if}
 {/snippet}
 
+{#snippet menuContent()}
+  <div class="menu">
+    <Button icon="open" onclick={openFromMenu}>{i18n.t("toolbar.open")}</Button>
+    <Button onclick={saveAsFromMenu}>{i18n.t("toolbar.saveAs")}</Button>
+    <Button onclick={closeFromMenu}>{i18n.t("toolbar.close")}</Button>
+    {@render weeksAndAlign()}
+    {@render modeAndLanguage()}
+  </div>
+{/snippet}
+
+{#snippet fileContent()}
+  <div class="menu">
+    <Button onclick={saveAsFromMenu}>{i18n.t("toolbar.saveAs")}</Button>
+    <Button onclick={closeFromMenu}>{i18n.t("toolbar.close")}</Button>
+  </div>
+{/snippet}
+
+{#snippet editing()}
+  <!-- Also while the mode is on, so it can always be left. -->
+  {#if selectable || app.selectMode}
+    <IconButton icon="select" label={i18n.t("toolbar.select")} pressed={app.selectMode} onclick={() => (app.selectMode = !app.selectMode)} />
+  {/if}
+  <IconButton icon="undo" label={i18n.t("toolbar.undo")} disabled={!app.state?.canUndo} onclick={() => app.undo()} />
+  <IconButton icon="redo" label={i18n.t("toolbar.redo")} disabled={!app.state?.canRedo} onclick={() => app.redo()} />
+{/snippet}
+
 {#snippet modeAndLanguage()}
   <Segmented label={i18n.t("toolbar.mode")} options={modeOptions} value={app.mode} onchange={setMode} />
   <Segmented label={i18n.t("toolbar.language")} options={languageOptions} value={i18n.locale === "de" ? "de" : "en"} onchange={setLanguage} />
@@ -116,25 +203,36 @@ SPDX-License-Identifier: EUPL-1.2
     {#if meta}
       <p class="period">{period}</p>
     {/if}
+    {#if fileStatus !== undefined}
+      <p class="status" data-testid="file-status">{fileStatus}</p>
+    {/if}
     {#if meta?.example}
       <p class="note">{i18n.t("plan.exampleNote")}</p>
     {/if}
   </div>
   <div class="tools" role="toolbar" aria-label={i18n.t("toolbar.label")}>
-    <Segmented label={i18n.t("toolbar.view")} options={viewOptions} value={app.view} iconOnly={compact} onchange={setView} />
-    {#if !compact}
-      {@render weeksAndAlign()}
-    {/if}
-    <!-- Also while the mode is on, so it can always be left. -->
-    {#if selectable || app.selectMode}
-      <IconButton icon="select" label={i18n.t("toolbar.select")} pressed={app.selectMode} onclick={() => (app.selectMode = !app.selectMode)} />
-    {/if}
-    <IconButton icon="undo" label={i18n.t("toolbar.undo")} disabled={!app.state?.canUndo} onclick={() => app.undo()} />
-    <IconButton icon="redo" label={i18n.t("toolbar.redo")} disabled={!app.state?.canRedo} onclick={() => app.redo()} />
     {#if compact}
+      <IconButton icon="save" label={saveLabel} onclick={save} />
+      <Segmented label={i18n.t("toolbar.view")} options={viewOptions} value={app.view} iconOnly={true} onchange={setView} />
+      {@render editing()}
       <IconButton bind:element={moreButton} icon="more" label={i18n.t("toolbar.more")} pressed={menuOpen} onclick={openMore} />
     {:else}
-      {@render modeAndLanguage()}
+      <!-- The wide bar wraps between these groups (see the styles). -->
+      <div class="group">
+        <Button icon="open" onclick={(event: MouseEvent) => fileCommands.openButton(event.currentTarget as HTMLElement)}>{i18n.t("toolbar.open")}</Button>
+        <Button bind:element={saveButton} icon="save" onclick={save}>{saveLabel}</Button>
+        <Button bind:element={fileButton} pressed={fileMenuOpen} onclick={openFile}>{i18n.t("toolbar.file")}</Button>
+      </div>
+      <div class="group">
+        <Segmented label={i18n.t("toolbar.view")} options={viewOptions} value={app.view} onchange={setView} />
+        {@render weeksAndAlign()}
+      </div>
+      <div class="group">
+        {@render editing()}
+      </div>
+      <div class="group">
+        {@render modeAndLanguage()}
+      </div>
     {/if}
   </div>
 </header>
@@ -142,19 +240,21 @@ SPDX-License-Identifier: EUPL-1.2
 {#if compact}
   {#if moreAsSheet}
     <Sheet id="toolbar-more" anchor={moreButton} open={menuOpen} onclose={() => (moreOpen = false)} label={i18n.t("toolbar.moreLabel")}>
-      <div class="menu">
-        {@render weeksAndAlign()}
-        {@render modeAndLanguage()}
-      </div>
+      {@render menuContent()}
     </Sheet>
   {:else}
     <Popover id="toolbar-more" anchor={moreButton} open={menuOpen} onclose={() => (moreOpen = false)} label={i18n.t("toolbar.moreLabel")}>
-      <div class="menu">
-        {@render weeksAndAlign()}
-        {@render modeAndLanguage()}
-      </div>
+      {@render menuContent()}
     </Popover>
   {/if}
+{:else if fileAsSheet}
+  <Sheet id="toolbar-file" anchor={fileButton} open={fileMenuOpen} onclose={() => (fileOpen = false)} label={i18n.t("toolbar.fileLabel")}>
+    {@render fileContent()}
+  </Sheet>
+{:else}
+  <Popover id="toolbar-file" anchor={fileButton} open={fileMenuOpen} onclose={() => (fileOpen = false)} label={i18n.t("toolbar.fileLabel")}>
+    {@render fileContent()}
+  </Popover>
 {/if}
 
 <style>
@@ -184,7 +284,13 @@ SPDX-License-Identifier: EUPL-1.2
       overflow-wrap: anywhere;
     }
 
+    /* A file's name has no spaces to break at. */
+    .status {
+      overflow-wrap: anywhere;
+    }
+
     .period,
+    .status,
     .note {
       color: var(--r-text-muted);
     }
@@ -194,7 +300,12 @@ SPDX-License-Identifier: EUPL-1.2
       justify-content: space-between;
     }
 
-    .tools {
+    /*
+     * The bar wraps between its groups. A group is one flex item as wide as its controls, so it moves to the next
+     * row whole; only a group wider than the whole bar wraps inside, instead of running out of it.
+     */
+    .tools,
+    .group {
       display: flex;
       flex-wrap: wrap;
       align-items: center;

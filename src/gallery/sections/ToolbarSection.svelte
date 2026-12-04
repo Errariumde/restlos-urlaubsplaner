@@ -19,6 +19,7 @@ SPDX-License-Identifier: EUPL-1.2
     canUndo: true,
     canRedo: false,
     changed: false,
+    revision: 1,
   } as unknown as PlanState;
   app.state = stub;
   app.view = "columns";

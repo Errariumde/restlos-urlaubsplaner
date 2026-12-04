@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { legendOf } from "../../../src/ui/allowance/legend.ts";
 import type { PlanState } from "../../../src/ui/worker/protocol.ts";
 import { Session } from "../../../src/ui/worker/session.ts";
+import { openPlan } from "../../fixtures/open-plan.ts";
 
 const EXAMPLE = "examples/plans/beispiel-gmbh-2027.urlaub.json";
 
@@ -19,7 +20,7 @@ type ExampleFile = Record<string, unknown> & {
 function openExample(edit: (file: ExampleFile) => void = () => {}): PlanState {
   const file = JSON.parse(readFileSync(EXAMPLE, "utf8")) as ExampleFile;
   edit(file);
-  return new Session().open(JSON.stringify(file), true) as PlanState;
+  return openPlan(new Session(), JSON.stringify(file), true);
 }
 
 describe("legendOf", () => {

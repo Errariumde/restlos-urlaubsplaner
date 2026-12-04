@@ -5,6 +5,10 @@
 // the day's label, the list in the allowance panel and the day's detail all use the same sentences.
 import type { Problem } from "../../engine/counting/plan.ts";
 import type { DayNumber } from "../../engine/days.ts";
+import { textFor } from "../../engine/file/text.ts";
+import { formatDate, formatList } from "../i18n/format.ts";
+import { textLanguage, type Locale } from "../i18n/locale.ts";
+import type { PlanMeta } from "../worker/protocol.ts";
 import type { Translate } from "./label.ts";
 
 /** The codes of the problems of each day that has any, in the result's order. */
@@ -18,8 +22,12 @@ export function problemsByDay(problems: readonly Problem[]): Map<DayNumber, Prob
   return byDay;
 }
 
-/** A problem as a full sentence. Each key spelled out, so the catalog check sees it used. */
-export function problemText(code: Problem["code"], t: Translate): string {
+/**
+ * A problem as a full sentence. Each key spelled out, so the catalog check sees it used. `names` (the names of the
+ * rules and sources a mandatoryOnFreeTime problem points to) is used only by that code; without it the sentence
+ * points to the rule or source in general.
+ */
+export function problemText(code: Problem["code"], t: Translate, names?: string): string {
   switch (code) {
     case "leaveOutsidePeriod":
       return t("detail.problem.leaveOutsidePeriod");
@@ -27,6 +35,8 @@ export function problemText(code: Problem["code"], t: Translate): string {
       return t("detail.problem.leaveWithoutRequiredWork");
     case "leaveOnFreeTime":
       return t("detail.problem.leaveOnFreeTime");
+    case "mandatoryOnFreeTime":
+      return t("detail.problem.mandatoryOnFreeTime", names === undefined ? { hasNames: "no" } : { hasNames: "yes", names });
     case "leaveTakenInOtherPlan":
       return t("detail.problem.leaveTakenInOtherPlan");
     case "conflictingForcedRules":
@@ -34,4 +44,41 @@ export function problemText(code: Problem["code"], t: Translate): string {
     case "uncoveredNeed":
       return t("detail.problem.uncoveredNeed");
   }
+}
+
+/**
+ * The names of the rules and sources a problem points to, for its sentence: a mandatoryOnFreeTime problem's rules by
+ * their label in the UI language and its sources by their name, each by its id when the plan doesn't know it or the
+ * rule has no label. Empty for every other code, whose sentences take no names.
+ */
+export function problemNames(problem: Problem, meta: Pick<PlanMeta, "rules" | "sources">, locale: Locale): string[] {
+  if (problem.code !== "mandatoryOnFreeTime") return [];
+  const lang = textLanguage(locale);
+  const rules = problem.ruleIds.map((id) => {
+    const label = meta.rules.find((rule) => rule.id === id)?.label;
+    return label === undefined ? id : textFor(label, lang);
+  });
+  const sources = problem.sourceIds.map((id) => {
+    const source = meta.sources.find((candidate) => candidate.id === id);
+    return source === undefined ? id : textFor(source.name, lang);
+  });
+  return [...rules, ...sources];
+}
+
+/** A problem as a full sentence that names the rules and sources it points to, where its kind names any. */
+export function problemSentence(problem: Problem, meta: Pick<PlanMeta, "rules" | "sources">, i18n: { t: Translate; locale: Locale }): string {
+  const names = problemNames(problem, meta, i18n.locale);
+  const t: Translate = (key, args) => i18n.t(key, args);
+  return problemText(problem.code, t, names.length > 0 ? formatList(names, i18n.locale) : undefined);
+}
+
+/**
+ * A row of the allowance panel's problem list: the day and the sentence, which names the rules and sources when
+ * `meta` is given. `i18n.t` gets each message's arguments, which a select such as the one of mandatoryOnFreeTime needs.
+ */
+export function problemRow(problem: Problem, i18n: { t: Translate; locale: Locale }, meta?: Pick<PlanMeta, "rules" | "sources">): string {
+  return i18n.t("allowance.problem", {
+    date: formatDate(problem.day, i18n.locale, "dayMonth"),
+    problem: meta === undefined ? problemText(problem.code, (key, args) => i18n.t(key, args)) : problemSentence(problem, meta, i18n),
+  });
 }

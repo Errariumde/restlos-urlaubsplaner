@@ -15,10 +15,12 @@ import type { AnyFile } from "../../src/engine/file/types";
 import { writeFile } from "../../src/engine/file/write";
 import {
   calendarRangesOffWeekday,
+  droppedDaysPlan,
   earlyEasterRangesOffWeekday,
   easterRangesJustOutOfReach,
   entriesPlan,
   limitsPlan,
+  mandatoryOnFreeTimePlan,
   takeEntries,
 } from "../engine/file/shapes";
 
@@ -71,6 +73,31 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    name: "read:manyDroppedEntries",
+    base: 125,
+    input: droppedDaysPlan,
+    run: (text) => {
+      const result = readFile(text);
+      if (!result.ok) throw new Error(`perf scenario input is refused (${result.refusal.code})`);
+      // Without dropped entries that are named, the scenario would not measure the subjects.
+      if (result.report.length === 0 || result.report.some((entry) => entry.subject === undefined)) {
+        throw new Error("perf scenario input has no dropped entries with a subject");
+      }
+    },
+  },
+  {
+    name: "read:notJsonAtEnd",
+    base: 1000,
+    // The closing brace is cut, so the syntax error is at the end and the scanner reads the whole text.
+    input: (n) => calendarRanges(n).slice(0, -1),
+    run: (text) => {
+      const result = readFile(text);
+      if (result.ok || result.refusal.code !== "notJson" || result.refusal.data === undefined) {
+        throw new Error("perf scenario input is not refused as notJson with a position");
+      }
+    },
+  },
+  {
     name: "readAndCompute:limitsPlan",
     base: 125,
     input: limitsPlan,
@@ -78,6 +105,19 @@ export const SCENARIOS: readonly Scenario[] = [
       const file = read(text);
       if (file.kind !== "plan") throw new Error("perf scenario input is not a plan file");
       computePlan(planInput(file));
+    },
+  },
+  {
+    name: "readAndCompute:mandatoryOnFreeTime",
+    base: 60,
+    input: mandatoryOnFreeTimePlan,
+    run: (text) => {
+      const file = read(text);
+      if (file.kind !== "plan") throw new Error("perf scenario input is not a plan file");
+      const result = computePlan(planInput(file));
+      if (!result.problems.some((problem) => problem.code === "mandatoryOnFreeTime")) {
+        throw new Error("perf scenario input gives no mandatoryOnFreeTime");
+      }
     },
   },
   {

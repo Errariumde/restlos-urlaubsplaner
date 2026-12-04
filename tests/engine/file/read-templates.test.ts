@@ -40,10 +40,10 @@ describe("templates", () => {
   it("counts an image's name and the Typst versions in characters (code points)", () => {
     expect(codes(read({ templates: [template({ typst: "😀".repeat(200), images: [{ ...png(30), name: "😀".repeat(200) }] })] }))).toEqual([]);
     expect(reportOf(read({ templates: [template({ images: [{ ...png(30), name: "😀".repeat(201) }] })] }))).toEqual([
-      { code: "invalidValue", path: "templates[0].images[0].name", dropped: "templates[0]" },
+      { code: "invalidValue", path: "templates[0].images[0].name", dropped: "templates[0]", subject: { id: "t1", name: { de: "Kalender", en: "Calendar" } } },
     ]);
     expect(reportOf(read({ templates: [template({ typst: "😀".repeat(201) })] }))).toEqual([
-      { code: "invalidValue", path: "templates[0].typst", dropped: "templates[0]" },
+      { code: "invalidValue", path: "templates[0].typst", dropped: "templates[0]", subject: { id: "t1", name: { de: "Kalender", en: "Calendar" } } },
     ]);
   });
   it("accepts an image of 1 MB and rejects 1 MB + 1 byte decoded", () => {
@@ -67,12 +67,12 @@ describe("templates", () => {
     ["an image without a name", { type: "image/png", data: "QQ==" }, "missingValue", "name"],
   ])("drops the template for %s", (_name, image, code, key) => {
     const result = read({ templates: [template({ images: [image] }), template({ id: "t2" })] });
-    expect(reportOf(result)).toEqual([{ code, path: `templates[0].images[0].${key}`, dropped: "templates[0]" }]);
+    expect(reportOf(result)).toEqual([{ code, path: `templates[0].images[0].${key}`, dropped: "templates[0]", subject: { id: "t1", name: { de: "Kalender", en: "Calendar" } } }]);
     expect(fileOf(result).templates.map((t) => t.id)).toEqual(["t2"]);
   });
   it("drops the template of an image without data", () => {
     const result = read({ templates: [template({ images: [{ name: "x.png", type: "image/png" }] })] });
-    expect(reportOf(result)).toEqual([{ code: "missingValue", path: "templates[0].images[0].data", dropped: "templates[0]" }]);
+    expect(reportOf(result)).toEqual([{ code: "missingValue", path: "templates[0].images[0].data", dropped: "templates[0]", subject: { id: "t1", name: { de: "Kalender", en: "Calendar" } } }]);
     expect(fileOf(result).templates).toEqual([]);
   });
   it.each([

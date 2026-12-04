@@ -95,6 +95,27 @@ export function formatDate(day: DayNumber, locale: Locale, style: DateStyle): st
   return format.format(day * MS_PER_DAY); // day 0 is 1970-01-01
 }
 
+const timeFormats = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * A moment (milliseconds since the epoch, as `Date.now()` gives) as its hour and minute in the UI language and the
+ * machine's time zone: "14:32". Page code only, such as the time of a save; the engine has no clock.
+ */
+export function formatTime(ms: number, locale: Locale): string {
+  const tag = intlTag(locale);
+  let format = timeFormats.get(tag);
+  if (!format) {
+    format = new Intl.DateTimeFormat(tag, { hour: "2-digit", minute: "2-digit" });
+    timeFormats.set(tag, format);
+  }
+  return format.format(ms);
+}
+
+/** A whole number as text in the UI language, with the language's grouping: "2,000", "12.345". */
+export function formatNumber(value: number, locale: Locale): string {
+  return numberFormat(locale, 0).format(value);
+}
+
 /** Items joined as a list in the UI language: "A, B and C", "A, B und C". */
 export function formatList(items: readonly string[], locale: Locale): string {
   const tag = intlTag(locale);

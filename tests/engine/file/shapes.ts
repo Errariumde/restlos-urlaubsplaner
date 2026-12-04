@@ -106,3 +106,30 @@ export function limitsPlan(n: number): string {
   const notes = Array.from({ length: n }, (_, i) => ({ date: isoFromDay(first + i), text: "n" }));
   return planFile({ range: { from: "2027-01", to: "2029-12" }, days, notes }, { contract: { ...BAVARIA_CONTRACT, rules }, sources });
 }
+
+/**
+ * A plan file for January to June 2027 whose 181 days each end their work at noon (rule "short", requiredAtMost ½) and carry
+ * n pieces of mandatory leave ½ at the end (n <= 999): from the rules "noon-0" … "noon-<n − 2>" and from the source
+ * "closure". On each working day of the month all of them lie wholly on time without work and give one problem
+ * mandatoryOnFreeTime that names them all. The pieces per day grow with n, the days and the window stay the same,
+ * so the work on mandatory leave outweighs the fixed work of the window.
+ */
+export function mandatoryOnFreeTimePlan(n: number): string {
+  const match = { type: "range", from: { type: "once", date: "2027-01-01" }, to: { type: "once", date: "2027-06-30" } };
+  const noon = Array.from({ length: n - 1 }, (_, i) => ({ id: `noon-${String(i)}`, match, mandatory: "1/2" }));
+  const rules = [{ id: "short", match, requiredAtMost: "1/2" }, ...noon];
+  const first = dayFromIso("2027-01-01");
+  const entries = Array.from({ length: 181 }, (_, i) => ({ date: isoFromDay(first + i), take: "1/2" }));
+  const sources = [{ id: "closure", name: "C", type: "mandatory", color: { slot: "accent-1" }, visible: true, entries }];
+  return planFile({ range: { from: "2027-01", to: "2027-06" } }, { contract: { ...BAVARIA_CONTRACT, rules }, sources });
+}
+
+/**
+ * A plan file for 2027 to 2029 with n leave days from 1 January 2027 (n <= 2000) whose `take` "x" is invalid: each
+ * day is dropped with one Error, and each Error is named by the day's date (`subject`).
+ */
+export function droppedDaysPlan(n: number): string {
+  const first = dayFromIso("2027-01-01");
+  const days = Array.from({ length: n }, (_, i) => ({ date: isoFromDay(first + i), take: "x" }));
+  return planFile({ range: { from: "2027-01", to: "2029-12" }, days });
+}

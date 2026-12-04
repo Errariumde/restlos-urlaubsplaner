@@ -1,0 +1,76 @@
+// SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
+// SPDX-License-Identifier: EUPL-1.2
+
+/** The longest base of a file name, in code points. */
+const MAX_BASE = 100;
+
+/**
+ * The longest base of a file name, in UTF-8 bytes: ext4 takes 255 bytes per name, and `.revN.urlaub.json` adds
+ * about 17.
+ */
+const MAX_BASE_BYTES = 200;
+
+/** The base used when nothing usable is left. */
+const FALLBACK = "restlos";
+
+const DEVICE_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+
+const trimEdges = (s: string): string => s.replace(/^[. -]+|[. -]+$/gu, "");
+
+/** The bytes of a code point in UTF-8. */
+const utf8Bytes = (codePoint: number): number => (codePoint < 0x80 ? 1 : codePoint < 0x800 ? 2 : codePoint < 0x10000 ? 3 : 4);
+
+/** The leading code points of `text`, at most `max` of them and at most `maxBytes` UTF-8 bytes. */
+function leading(text: string, max: number, maxBytes: number): string {
+  let bytes = 0;
+  let end = 0;
+  let points = 0;
+  for (const char of text) {
+    bytes += utf8Bytes(char.codePointAt(0) ?? 0);
+    if (points === max || bytes > maxBytes) break;
+    points += 1;
+    end += char.length;
+  }
+  return text.slice(0, end);
+}
+
+/**
+ * Reduces a text to a base name that every file system takes: NFC, letters, marks, decimal digits,
+ * space, `-`, `_`, `.`, `(` and `)` kept, anything else a `-`; runs of spaces and of `-` collapsed;
+ * edges of dots, spaces and `-` cut; at most 100 code points and 200 UTF-8 bytes, cut at whole code
+ * points, with the edges cut again; `restlos` when nothing is left; and a Windows device name gets
+ * `_` appended.
+ */
+export function safeBase(raw: string): string {
+  const kept = raw.normalize("NFC").replace(/[^\p{L}\p{M}\p{Nd} \-_.()]/gu, "-");
+  let base = trimEdges(kept.replace(/ {2,}/gu, " ").replace(/-{2,}/gu, "-"));
+  base = trimEdges(leading(base, MAX_BASE, MAX_BASE_BYTES));
+  if (base === "") return FALLBACK;
+  const dot = base.indexOf(".");
+  const head = dot < 0 ? base : base.slice(0, dot);
+  if (DEVICE_NAME.test(head)) base = head + "_" + (dot < 0 ? "" : base.slice(dot));
+  return base;
+}
+
+/**
+ * The safe base of an opened or saved file's name, without `.json`, a browser's copy suffix such
+ * as `(1)`, the kind (`.urlaub` or `.regeln`) and a trailing `.revN`.
+ */
+export function baseName(fileName: string): string {
+  const stripped = fileName
+    .replace(/\.json$/iu, "")
+    .replace(/\s*\(\d+\)$/u, "")
+    .replace(/\.(?:urlaub|regeln)$/iu, "")
+    .replace(/\.rev\d+$/iu, "");
+  return safeBase(stripped);
+}
+
+/** The name of a saved plan file: `Base.revN.urlaub.json`. */
+export function saveName(fileName: string, revision: number): string {
+  return `${baseName(fileName)}.rev${revision}.urlaub.json`;
+}
+
+/** The suggested name of a plan file saved as new: `ContractName_Year.urlaub.json`. */
+export function saveAsName(contractName: string | undefined, year: number): string {
+  return `${safeBase(contractName ?? "")}_${year}.urlaub.json`;
+}

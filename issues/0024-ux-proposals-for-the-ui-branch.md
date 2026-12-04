@@ -1,8 +1,8 @@
 ---
-status: open
+status: in-progress
 priority:
 area: UI
-branch:
+branch: wp-real-files
 created: 2026-10-24
 closed:
 ---
@@ -48,3 +48,12 @@ Already in the spec, confirmed by the research: the warning before opening over 
 The UI branch left all nine proposals out, because most of them are about files and are decided in the files branch. So the timing "before or in the UI branch" in "Problem" is outdated: they are decided with the files work.
 
 For proposal 2 (show the unsaved state all the time), the UI branch shows the note "Example – changes are not saved" as a stand-in while the example plan is open. It is not the permanent display the proposal describes.
+
+### What the files work did with them
+
+- **Proposal 2, adopted with the status line as text:** the window title shows "• Name – restlos" with unsaved changes, and a status line beside the plan's title says the file's name, then "unsaved changes", "saved at 14:32" or "downloaded at 14:32". It is text, not a button: Save is next to it, and a second Save control would be a duplicate. The example keeps its note. Stated in [File operations, Unsaved state](../docs/dev/en/reference/file-operations.md#unsaved-state).
+- **Proposal 3, adopted for `beforeunload`:** the listener is there only while there are unsaved changes. Stated in [File operations, Unsaved state](../docs/dev/en/reference/file-operations.md#unsaved-state). The recovery copy on `visibilitychange` waits for the next work package, which builds the recovery copies.
+- **Proposal 5, adopted:** the note on where the download went and on Firefox's "Always ask you where to save files" shows after the first download of a page session, and closes for good; after every download it would stand in the way. Stated in [File operations, Download note](../docs/dev/en/reference/file-operations.md#download-note).
+- **Proposal 6, adopted:** Open asks for write permission right after the picker, inside the click, and Save asks again inside its own click. Stated in [File operations, Open](../docs/dev/en/reference/file-operations.md#open) and [File operations, Save](../docs/dev/en/reference/file-operations.md#save). Whether the first Save then stays silent is check (j) of issue 0067 (manual checks of opening and saving files).
+
+The issue stays open for the other proposals.

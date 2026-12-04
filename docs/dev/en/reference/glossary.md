@@ -28,3 +28,6 @@ The domain terms in German and English. UI texts, help, templates and code ident
 | Am Stück frei | Stretch | consecutive days off; see [Cost of a day](counting-model.md#cost-of-a-day) |
 | Brückentag | Bridge day | working day between a holiday and the weekend |
 | Sonderschalter | Local rule | regional exception, for example Augsburger Friedensfest; see [Local rules](holiday-data-format.md#local-rules) |
+| Kleinste Urlaubseinheit | Smallest leave unit | the share of a day that leave is planned in, `contract.minUnit`; see [Smallest leave unit](file-format.md#smallest-leave-unit) |
+| Grundlage | Reference | a document a day rule cites, such as a law or a collective agreement, in `contract.references`; see [References](file-format.md#references) |
+| Vorlage | Template | own PDF template of a file; see [Templates](file-format.md#templates) |

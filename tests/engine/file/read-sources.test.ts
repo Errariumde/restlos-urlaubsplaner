@@ -184,7 +184,7 @@ describe("colours", () => {
     ["a string", "accent-3", "invalidValue", ""],
   ])("drops the source for %s", (_name, color, code, key, data?: Record<string, unknown>) => {
     const result = withSources([source({ color })]);
-    expect(result.ok && result.report).toEqual([{ code, path: `sources[0].color${key}`, dropped: "sources[0]", ...(data ? { data } : {}) }]);
+    expect(result.ok && result.report).toEqual([{ code, path: `sources[0].color${key}`, dropped: "sources[0]", ...(data ? { data } : {}), subject: { id: "s1", name: "School" } }]);
     expect(sourcesOf(result)).toEqual([]);
   });
 });
@@ -205,8 +205,10 @@ describe("invalid entries", () => {
     ["a non-object", "info", "2027-01-01", "invalidValue", ""],
   ])("drops %s", (_name, type, entry, code, key, data?: Record<string, unknown>) => {
     const result = entries(type, [entry, { date: "2027-02-02" }]);
+    // Only a valid date names the entry: not a bad one, a match or a value that isn't an object.
+    const subject = typeof entry === "object" && "date" in entry && entry.date === "2027-01-01" ? { subject: { date: "2027-01-01" } } : {};
     expect(result.ok && result.report).toEqual([
-      { code, path: `sources[0].entries[0]${key}`, dropped: "sources[0].entries[0]", ...(data ? { data } : {}) },
+      { code, path: `sources[0].entries[0]${key}`, dropped: "sources[0].entries[0]", ...(data ? { data } : {}), ...subject },
     ]);
     expect(sourcesOf(result)[0]?.entries).toHaveLength(1);
   });
@@ -263,7 +265,7 @@ describe("invalid entries", () => {
   it("keeps a source entry whose name is too long, without the name", () => {
     const result = withSources([source({ entries: [{ date: "2027-01-01", name: "x".repeat(201) }] })]);
     expect(result.ok && result.report).toEqual([
-      { code: "textTooLong", path: "sources[0].entries[0].name", dropped: "sources[0].entries[0].name", data: { limit: 200 } },
+      { code: "textTooLong", path: "sources[0].entries[0].name", dropped: "sources[0].entries[0].name", data: { limit: 200 }, subject: { date: "2027-01-01" } },
     ]);
     expect(sourcesOf(result)[0]?.entries).toEqual([{ date: day("2027-01-01") }]);
   });
@@ -282,7 +284,7 @@ describe("invalid entries", () => {
   });
   it("still drops a source whose name is too long", () => {
     const result = withSources([source({ name: "x".repeat(201) })]);
-    expect(result.ok && result.report).toEqual([{ code: "textTooLong", path: "sources[0].name", dropped: "sources[0]", data: { limit: 200 } }]);
+    expect(result.ok && result.report).toEqual([{ code: "textTooLong", path: "sources[0].name", dropped: "sources[0]", data: { limit: 200 }, subject: { id: "s1" } }]);
     expect(sourcesOf(result)).toEqual([]);
   });
   it.each([
@@ -294,7 +296,9 @@ describe("invalid entries", () => {
     ["entries not a list", { entries: {} }, "invalidValue", "entries"],
   ])("drops a source with %s", (_name, extra, code, key) => {
     const result = withSources([source(extra)]);
-    expect(result.ok && result.report).toEqual([{ code, path: `sources[0].${key}`, dropped: "sources[0]" }]);
+    // A missing or invalid id or name is left out of the subject.
+    const subject = key === "id" ? { name: "School" } : key === "name" ? { id: "s1" } : { id: "s1", name: "School" };
+    expect(result.ok && result.report).toEqual([{ code, path: `sources[0].${key}`, dropped: "sources[0]", subject }]);
     expect(sourcesOf(result)).toEqual([]);
   });
   it("reports every problem of an entry in the order of its keys", () => {
@@ -322,14 +326,14 @@ describe("invalid entries", () => {
   });
   it("skips the entries of a source with an unknown type (Review Focus 2)", () => {
     const result = withSources([source({ type: "holidays", entries: [{}, { date: "x" }, 5] })]);
-    expect(result.ok && result.report).toEqual([{ code: "invalidValue", path: "sources[0].type", dropped: "sources[0]" }]);
+    expect(result.ok && result.report).toEqual([{ code: "invalidValue", path: "sources[0].type", dropped: "sources[0]", subject: { id: "s1", name: "School" } }]);
     expect(sourcesOf(result)).toEqual([]);
   });
   it("reports a missing color and an invalid visible together", () => {
     const result = withSources([source({ color: undefined, visible: "yes" })]);
     expect(result.ok && result.report).toEqual([
-      { code: "missingValue", path: "sources[0].color", dropped: "sources[0]" },
-      { code: "invalidValue", path: "sources[0].visible", dropped: "sources[0]" },
+      { code: "missingValue", path: "sources[0].color", dropped: "sources[0]", subject: { id: "s1", name: "School" } },
+      { code: "invalidValue", path: "sources[0].visible", dropped: "sources[0]", subject: { id: "s1", name: "School" } },
     ]);
     expect(sourcesOf(result)).toEqual([]);
   });
@@ -388,7 +392,7 @@ describe("personal sources in a rule set", () => {
   ])("doesn't check the plan of an other-plan source in a rule set: %s", (_name, plan) => {
     const result = withSources([source({ type: "otherPlan", plan, entries: [{ date: "x" }] })]);
     expect(result.ok && result.report).toEqual([
-      { code: "personalSourceInRuleSet", path: "sources[0]", dropped: "sources[0]", data: { type: "otherPlan" } },
+      { code: "personalSourceInRuleSet", path: "sources[0]", dropped: "sources[0]", data: { type: "otherPlan" }, subject: { id: "s1", name: "School" } },
     ]);
     expect(sourcesOf(result)).toEqual([]);
   });

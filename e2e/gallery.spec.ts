@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 // The component gallery (dist-gallery/gallery.html, npm run build:gallery): axe on every section in every
-// locale and mode, screenshots, and the behaviour of the popover and the sheet. Chromium and Firefox only.
+// locale and mode, screenshots, and the behaviour of the popover, the sheet and the dialog. Chromium and Firefox only.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { allCombinations, MODES, SECTIONS, type Combination } from "../src/gallery/params.ts";
 import { axeViolations, expectNoPageProblems, openGallery } from "./helpers.ts";
@@ -18,6 +18,9 @@ async function show(page: Page, combination: Combination): Promise<void> {
   if (combination.section === "day-detail") await expect(page.getByRole("region")).toHaveCount(40);
   if (combination.section === "popover") await expect(page.locator("[popover]")).toBeVisible();
   if (combination.section === "sheet") await expect(page.getByRole("dialog")).toBeVisible();
+  if (combination.section === "dialog" || combination.section === "dialog-scroll") await expect(page.getByRole("dialog")).toBeVisible();
+  // The content box becomes a Tab stop once its ResizeObserver has seen that it scrolls.
+  if (combination.section === "dialog-scroll") await expect(page.getByRole("dialog").getByRole("group")).toHaveAttribute("tabindex", "0");
 }
 
 test.describe("every gallery section passes axe", () => {
@@ -208,6 +211,65 @@ test("the sheet closes by Escape, a backdrop click and its close button", async 
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toBeHidden();
   await expect(opener).toBeFocused();
+  await expectNoPageProblems(page);
+});
+
+test("the dialog takes the focus to its first button, and Escape asks its owner", async ({ page }) => {
+  await show(page, { section: "dialog", locale: "en", mode: "light" });
+  const dialog = page.getByRole("dialog", { name: "Open a file" });
+  const opener = page.getByRole("button", { name: "Show the dialog" });
+  await expect(dialog.getByRole("button", { name: "Choose file" })).toBeFocused();
+
+  // In the middle of the window.
+  const box = await dialog.boundingBox();
+  const viewport = page.viewportSize();
+  expect(box && viewport).toBeTruthy();
+  expect(Math.abs(box!.x + box!.width / 2 - viewport!.width / 2)).toBeLessThanOrEqual(1);
+  expect(Math.abs(box!.y + box!.height / 2 - viewport!.height / 2)).toBeLessThanOrEqual(1);
+
+  // The section's onescape sets open to false.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+
+  // A click on the backdrop, outside the dialog's box, leaves it open.
+  await opener.click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Choose file" })).toBeFocused();
+  await page.mouse.click(10, 10);
+  await expect(dialog).toBeVisible();
+
+  // A close the page didn't ask for (Chromium's on a second Escape) asks the owner too, which then closes it for good.
+  await dialog.evaluate((element) => (element as HTMLDialogElement).close());
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+  await opener.click();
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+  await expectNoPageProblems(page);
+});
+
+test("the dialog's scrolling content is a Tab stop that keys scroll, short content is not", async ({ page }) => {
+  await show(page, { section: "dialog-scroll", locale: "en", mode: "light" });
+  const dialog = page.getByRole("dialog", { name: "Report" });
+  const content = dialog.getByRole("group", { name: "Report" });
+  await expect(dialog.getByRole("button", { name: "OK" })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(content).toBeFocused();
+  expect(await content.evaluate((element) => element.scrollTop)).toBe(0);
+  await page.keyboard.press("PageDown");
+  await expect.poll(() => content.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await page.keyboard.press("End");
+  await expect.poll(() => content.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop)).toBeLessThanOrEqual(1);
+  // OK is the only choice, so Escape is OK.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  await show(page, { section: "dialog", locale: "en", mode: "light" });
+  await expect(page.getByRole("dialog", { name: "Open a file" }).locator("[tabindex]")).toHaveCount(0);
   await expectNoPageProblems(page);
 });
 

@@ -18,6 +18,12 @@ What the app gives assistive technology. How axe, the ARIA snapshots and the Orc
   - In forced colours the default outline is `Highlight`.
   - The grids themselves and the day detail's container have no outline when focused (`.tiles:focus` in `src/ui/calendar/MonthTiles.svelte`, `.columns:focus` in `src/ui/calendar/MonthColumns.svelte`, `.detail:focus` in `src/ui/calendar/DayDetail.svelte`).
 
+## Modal dialogs
+
+The [sheet and the dialog](controls.md#dialogs-and-popovers) are modal `<dialog>` elements opened with `showModal()`: the page behind them is inert, and the focus stays in them until they close. Each has an accessible name; the dialog's is its heading. When they close, the focus goes back to the element that opened them.
+
+The [open dialog](file-operations.md#opening) is such a dialog, named by its heading, the file's name. Its progress bar is named "Fortschritt beim Öffnen" ("Progress of opening"); while reading it has no value, while checking its value is the number of steps done. Escape is Cancel while the file opens and where the list offers Cancel, otherwise OK.
+
 ## Day labels
 
 Each day cell has an accessible label, the catalog key `day.label` (`cellLabel` in `src/ui/calendar/label.ts`). It is also the [day cell's](day-cell.md) tooltip. The English pattern:
@@ -72,7 +78,16 @@ The main screen has these live regions. Each is a `div` with `aria-live="polite"
 - **Hint line:** holds the hint line's text: the preview of a gesture, the result of a change, or why H did nothing ([Hint line](screen-sizes.md#hint-line)). It is rendered in one place only (`src/ui/calendar/HintLine.svelte`). The selection bar's prompt lies beside it, outside the live region.
 - **Live line of a bottom sheet:** `src/ui/calendar/SheetStatus.svelte`, in the bottom sheets of the allowance details and the day detail. The More menu's sheet has none. What it says is under [Hint line](screen-sizes.md#hint-line).
 
+The toolbar's status line and the download note are not live regions; after a save the hint line says the file's name ([File operations, Unsaved state](file-operations.md#unsaved-state)).
+
 Every second status, in either region, ends with a no-break space (`announced` in `src/ui/calendar/status.ts`). The same text twice in a row is therefore a change of the text.
+
+The main screen's engine error is a paragraph with the role `alert` in the sticky region ([Always in view](screen-sizes.md#always-in-view), `src/ui/calendar/EngineAlert.svelte`). It is there only while `engineError` in `src/ui/state/app.svelte.ts` is set:
+
+- **Failed:** a change or a preview failed in the engine: "Das hat wegen eines Fehlers in restlos nicht geklappt." or "That didn't work because of an error in restlos." (catalog key `main.engineFailed`). The next successful change removes it.
+- **Dead:** the engine's worker died: "restlos funktioniert wegen eines Fehlers nicht mehr. Lade die Seite neu; nicht gespeicherte Änderungen gehen dabei verloren." or "restlos stopped working because of an error. Reload the page; unsaved changes are lost." (catalog key `main.engineDead`). It stays until a file or the example is opened, or the plan is closed.
+- **Each failure again:** every failure shown inserts the paragraph again (`engineErrorCount`), so a second failure with the same text is announced too. Failures after the worker died add nothing.
+- **Bottom sheets:** the bottom sheets of the allowance details and the day detail make the rest of the page inert. While one is open, it shows the same paragraph with the role `alert` of its own, below its live line (`src/ui/calendar/SheetStatus.svelte`).
 
 The start screen's error is a paragraph with the role `alert` ([Start screen](start-screen.md#start-screen)).
 

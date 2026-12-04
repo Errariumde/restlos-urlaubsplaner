@@ -5,10 +5,11 @@ SPDX-License-Identifier: EUPL-1.2
 <script lang="ts">
   // A bottom sheet's own live line (docs/dev/en/reference/screen-sizes.md, "Hint line"): the sheet makes the page
   // inert, so the hint line can't announce what an action in the sheet did. The line says the statuses reported
-  // while it is shown.
+  // while it is shown, and the engine's failure in its own alert line, which the page's alert can't give meanwhile.
   import { untrack } from "svelte";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { app } from "../state/app.svelte.ts";
+  import EngineAlert from "./EngineAlert.svelte";
   import { announced, statusText } from "./status.ts";
 
   const shownAt = untrack(() => app.statusCount);
@@ -21,6 +22,7 @@ SPDX-License-Identifier: EUPL-1.2
 
 <!-- A div for Orca, like the hint line's live region (HintLine.svelte). -->
 <div class="status" aria-live="polite" aria-atomic="true">{text}</div>
+<EngineAlert />
 
 <style>
   @layer components {

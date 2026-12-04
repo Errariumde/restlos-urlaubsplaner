@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-import type { AnyFile } from "./types";
+import type { AnyFile, Text } from "./types";
 import type { Positions } from "./positions";
 
 export type RefusalCode =
@@ -24,6 +24,16 @@ export type ErrorCode = (typeof ERROR_CODES)[number];
 export type NoticeCode = "invalidMinUnit" | "notMultipleOfMinUnit" | "partSuggested" | "outsidePeriod";
 export type ReportCode = ErrorCode | NoticeCode;
 export type ReportData = Readonly<Record<string, string | number | readonly string[]>>;
+/**
+ * The part of the file a report entry is about, as values from the text that was read: a rule's `id` and
+ * `label`, a source's or template's `id` and `name`, a source entry's `date` and `name`, the `date` of a leave
+ * day, override or note, a reference's key as `id`. Only values that are valid themselves; `date` as written.
+ */
+export interface ReportSubject {
+  readonly id?: string;
+  readonly name?: Text;
+  readonly date?: string;
+}
 export interface ReportEntry {
   readonly code: ReportCode;
   /** The key itself, in the text that was read; an empty key is written `""`. */
@@ -31,6 +41,8 @@ export interface ReportEntry {
   /** Set on every Error: the path of what is not loaded because of it; "" is the whole file. */
   readonly dropped?: string;
   readonly data?: ReportData;
+  /** Set when the path lies in a list entry or a reference with a valid id, name or date (`withSubjects`). */
+  readonly subject?: ReportSubject;
 }
 /** Why a file is not loaded. `invalidCore` has no `path`: its report says where. */
 export interface Refusal {

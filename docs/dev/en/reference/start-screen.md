@@ -13,13 +13,13 @@ The start screen shows:
 
 - the app name "restlos" as the page's level 1 heading;
 - the subtitle "Vacation planner for bridge days and holidays" (`app.subtitle`);
-- one button, **View example** (`start.viewExample`), which opens the [example plan](#example-plan).
+- two buttons in one row that wraps: **Open file** (`start.openFile`), which opens the file picker ([File operations](file-operations.md#open)), and then **View example** (`start.viewExample`), the primary button, which opens the [example plan](#example-plan).
 
 Its texts are in the language the app starts in ([Language](multilingual-support.md#language)).
 
-When the example opens, the main screen replaces the start screen, and the main screen's title has the focus. The focused day of the calendar is today when today lies in the plan period, otherwise the period's first day. A second press of the button while the example is opening does nothing.
+When the example or a plan file opens, the main screen replaces the start screen, and the main screen's title has the focus. The focused day of the calendar is today when today lies in the plan period, otherwise the period's first day. When [Close](file-operations.md#close) brings the start screen back, its heading "restlos" takes the focus: the heading has `tabindex="-1"`. The first start screen of the page leaves the focus where the browser puts it. A second press of "View example" while the example is opening does nothing.
 
-When the example can't be opened, an alert below the button says "The example couldn't be opened. Reload the page and try again." (`start.exampleFailed`).
+When the example can't be opened, an alert below the buttons says "The example couldn't be opened. Reload the page and try again." (`start.exampleFailed`).
 
 ## Example plan
 
@@ -55,4 +55,6 @@ Own leave, full days in 2027:
 - 28 May, after Corpus Christi, with the note "Brückentag";
 - 2 to 13 August, two weeks.
 
-Changes to the example are lost when the page is closed or reloaded: nothing writes them to a file, and the app stores nothing in the browser ([What is stored where](files.md#what-is-stored-where)). While the example is open, the toolbar shows the note "Example – changes are not saved" (`plan.exampleNote`).
+Changes to the example are lost when the page is closed or reloaded, until it is saved as its own file: the app stores nothing in the browser ([What is stored where](files.md#what-is-stored-where)). While the example is open, the toolbar shows the note "Example – changes are not saved" (`plan.exampleNote`).
+
+In the example, the [Save button](controls.md#save-button) reads "Als eigene Datei speichern" ("Save as own file") and does [Save as](file-operations.md#save-as): a new `id`, revision 1 and the suggestion `ContractName_Year.urlaub.json`. After it, the plan is an own plan file, and the note goes.

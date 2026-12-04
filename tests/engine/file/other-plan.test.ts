@@ -100,7 +100,7 @@ describe("importOtherPlan: the charged spans", () => {
         { date: d("2027-12-31"), from: 0, to: HALF, kind: "leave" },
       ],
       notices: [],
-      report: [{ code: "outsidePeriod", path: "plan.days[5]" }],
+      report: [{ code: "outsidePeriod", path: "plan.days[5]", subject: { date: "2028-01-03" } }],
     }));
   it("names the plan by its id when its contract has no name", () =>
     expect(importOtherPlan(writeFile(planModel({ id: "unnamed", from: month(2027, 1), to: month(2027, 12) })), CURRENT))
@@ -212,7 +212,7 @@ describe("importOtherPlan: refusals", () => {
   it("refuses a rule set", () =>
     expect(importOtherPlan(writeFile(toRuleSet(planA, "rules")), CURRENT)).toEqual({ ok: false, refusal: { code: "notAPlan" } }));
   it("passes on the refusal of an unreadable file", () => {
-    expect(importOtherPlan("{", CURRENT)).toEqual({ ok: false, refusal: { code: "notJson" } });
+    expect(importOtherPlan("{", CURRENT)).toEqual({ ok: false, refusal: { code: "notJson", data: { line: 1, column: 2 } } });
     expect(importOtherPlan(writeFile(planA).replace("restlos/1", "restlos/2"), CURRENT)).toEqual({ ok: false, refusal: { code: "newerSchema", path: "schema" } });
   });
 

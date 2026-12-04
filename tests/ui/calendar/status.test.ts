@@ -9,6 +9,7 @@ import { announced, statusText } from "../../../src/ui/calendar/status.ts";
 import type { Catalog, Locale } from "../../../src/ui/i18n/locale.ts";
 import type { PlanState } from "../../../src/ui/worker/protocol.ts";
 import { Session } from "../../../src/ui/worker/session.ts";
+import { openPlan } from "../../fixtures/open-plan.ts";
 
 const catalogs: Record<"de" | "en", Catalog> = {
   de: JSON.parse(readFileSync("src/ui/i18n/de.json", "utf8")) as Catalog,
@@ -30,7 +31,7 @@ const friday = dayFromYmd(2027, 1, 15);
 
 describe("statusText", () => {
   const session = new Session();
-  const opened = session.open(example, true) as PlanState;
+  const opened = openPlan(session, example, true);
   const planned = session.apply([{ day: friday, take: 480 }]);
 
   it("says what one changed day has now, and what is left", () => {
@@ -49,6 +50,14 @@ describe("statusText", () => {
     const removed = outside.apply([{ day: far, take: 0 }]);
     expect(statusText({ kind: "day", day: far }, removed, i18n("de"))).toBe("3. Jan.: kein Urlaub. 8 Tage übrig.");
     expect(statusText({ kind: "day", day: far }, removed, i18n("en"))).toBe("3 Jan: no leave. 8 days left.");
+  });
+
+  it("names the file the plan was saved or downloaded as", () => {
+    const name = "Plan.rev2.urlaub.json";
+    expect(statusText({ kind: "saved", name, downloaded: false }, planned, i18n("de"))).toBe("Gespeichert als Plan.rev2.urlaub.json.");
+    expect(statusText({ kind: "saved", name, downloaded: false }, planned, i18n("en"))).toBe("Saved as Plan.rev2.urlaub.json.");
+    expect(statusText({ kind: "saved", name, downloaded: true }, planned, i18n("de"))).toBe("Heruntergeladen als Plan.rev2.urlaub.json.");
+    expect(statusText({ kind: "saved", name, downloaded: true }, planned, i18n("en"))).toBe("Downloaded as Plan.rev2.urlaub.json.");
   });
 
   it("counts several changed days", () => {

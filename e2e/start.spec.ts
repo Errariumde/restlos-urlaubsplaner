@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 import { expect, test } from "@playwright/test";
-import { expectNoPageProblems, openApp } from "./helpers.ts";
+import { editedPlan, exampleText, expectNoPageProblems, jsonFile, openApp, useFileInput } from "./helpers.ts";
 
 test.describe("in German", () => {
   test.use({ locale: "de-DE" });
@@ -19,11 +19,10 @@ test.describe("in German", () => {
 
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("restlos");
     await expect(page.getByText("Urlaub rund um Feiertage und Brückentage planen")).toBeVisible();
-    const buttons = page.getByRole("button");
-    await expect(buttons).toHaveCount(1);
-    await expect(buttons).toHaveText("Beispiel ansehen");
+    // "Open file" first; "View example" is the area's one primary button.
+    await expect(page.getByRole("button")).toHaveText(["Datei öffnen", "Beispiel ansehen"]);
 
-    await buttons.click();
+    await page.getByRole("button", { name: "Beispiel ansehen" }).click();
     const toolbar = page.getByRole("banner");
     await expect(toolbar).toContainText("Beispiel GmbH");
     await expect(toolbar).toContainText("Beispiel – Änderungen werden nicht gespeichert");
@@ -41,7 +40,7 @@ test("a double click on the example button starts one worker", async ({ page }) 
   const workers: string[] = [];
   page.on("worker", (worker) => workers.push(worker.url()));
   await openApp(page);
-  await page.getByRole("button").dblclick();
+  await page.getByRole("button", { name: "View example" }).dblclick();
   await expect(page.getByRole("banner")).toBeVisible();
   expect(workers).toHaveLength(1);
   await expectNoPageProblems(page);
@@ -55,6 +54,20 @@ test.describe("in English", () => {
     await expect(page.getByText("Vacation planner for bridge days and holidays")).toBeVisible();
     await page.getByRole("button", { name: "View example" }).click();
     await expect(page.getByRole("banner")).toContainText("Example – changes are not saved");
+    await expectNoPageProblems(page);
+  });
+
+  test("Open file opens the chosen plan and focuses its title", async ({ page }) => {
+    await useFileInput(page);
+    await openApp(page);
+    const text = editedPlan(await exampleText(page), (file) => (file.contract.name = "Test AG"));
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Open file" }).click();
+    await (await chooser).setFiles(jsonFile("test.urlaub.json", text));
+    const title = page.getByRole("heading", { level: 1 });
+    await expect(title).toHaveText("Test AG");
+    await expect(title).toBeFocused();
+    await expect(page.getByRole("button", { name: "Open file" })).toHaveCount(0);
     await expectNoPageProblems(page);
   });
 });

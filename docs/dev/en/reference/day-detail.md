@@ -23,7 +23,7 @@ The detail shows, from top to bottom:
    - An item names the source, then the names of its entries on the day: "Schulferien: Herbstferien" ("School holidays: Autumn break").
    - Below the name, a thin bar marks where the entries lie in the day, in the source's accent colour and line style.
 6. **Reasons:** the list "Gründe" ("Reasons") of what decided the required work, then the mandatory leave and other plans' leave.
-7. **Problems:** the list "Probleme" ("Problems"), one sentence for each problem of the day, in the overdraft colour. The list shows only on a day with a problem.
+7. **Problems:** the list "Probleme" ("Problems"), one sentence for each problem of the day, in the overdraft colour; the sentence of mandatory leave on time without work names its day rules and calendar sources ([Kinds](problems.md#kinds)). The list shows only on a day with a problem.
 
 A value line whose amount is 0 shows "–" instead. Screen readers hear words in place of the label and the dash:
 
@@ -121,7 +121,7 @@ A press on a day in the plan period with required work:
 
 - **No own leave shown:** fills from the edge of the day nearer to the part, up to and including the part. Own leave that mandatory leave hides wholly is not shown.
 - **Own leave below a full day:** a press on a part that is not pressed or mixed extends the own leave up to and including it. A press on a pressed part shrinks the own leave so that it stops short of that part.
-- **A full day of own leave:** a press takes away the pressed part and the parts between it and the nearer edge of the day.
+- **A full day of own leave:** on a day with time without work, a press takes away the pressed part and the parts between it and the edge where the time without work lies. Otherwise it takes away the pressed part and the parts between it and the nearer edge of the day.
 
 The own leave a press gives reaches an edge of the day and never overlaps another plan's leave. A press that would leave own leave only on time without work takes the own leave away instead. On a day without required work or outside the plan period, a press on a pressed or mixed switch takes the own leave away. A switch whose press would change nothing is disabled.
 
@@ -185,7 +185,7 @@ After a press, the focus stays on the pressed switch. When that switch is gone o
 A tap or a click on a switch is a press. A drag along the bar sets how far the own leave reaches, in steps of the parts:
 
 - **Start:** the primary pointer pressed with its main button on an enabled switch. While a change is being applied, no drag starts.
-- **Edge:** the drag reaches from the edge the own leave lies at, when the own leave is below a full day and the bar shows it. Otherwise it reaches from the edge of the day nearer to the pressed part.
+- **Edge:** the drag reaches from the edge the own leave lies at, when the own leave is below a full day and the bar shows it. On a full day of own leave that has time without work, it reaches from the edge opposite that time, so the parts with work stay booked. Otherwise it reaches from the edge of the day nearer to the pressed part.
 - **Reach:** from that edge through the part under the pointer, with the guards of a press.
 - **Pointer:** the pointer picks the switch nearest to it, also over a fixed block. Past either end of the bar it picks the end switch. It is off the bar only when it is more than the bar's own height above or below it.
 - **Drag threshold:** a press becomes a drag only once the pointer is over another part and more than 10 px from where it was pressed (`POINTER_SLOP_PX`). Until then, a release on the bar presses the part the pointer went down on.

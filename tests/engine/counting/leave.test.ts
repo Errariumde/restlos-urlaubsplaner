@@ -3,7 +3,7 @@
 
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { evaluateLeave, overlappingOtherPlanIds } from "../../../src/engine/counting/leave";
+import { evaluateLeave, mandatoryOffWork, overlappingOtherPlanIds } from "../../../src/engine/counting/leave";
 import type { ChargedSpan, DayLeave, LeaveKind, LeavePiece } from "../../../src/engine/counting/leave";
 import type { Part } from "../../../src/engine/counting/types";
 
@@ -274,4 +274,24 @@ describe("other-plan pieces with a position", () => {
 
   it("charges nothing outside the period", () =>
     expect(evaluateLeave(at(480), [own(480, "end")], false).charged).toEqual([]));
+});
+
+describe("mandatoryOffWork", () => {
+  const ruled = (take: number, part: Part, ruleId: string): LeavePiece => ({ kind: "mandatory", take, part, ruleId });
+  const sourced = (take: number, part: Part, sourceId: string): LeavePiece => ({ kind: "mandatory", take, part, sourceId });
+  it("names the mandatory pieces that overlap none of the work, each once", () =>
+    // the work block is the morning, day positions 0–240
+    expect(mandatoryOffWork(at(240), [ruled(240, "end", "a"), sourced(120, "start", "s"), ruled(240, "end", "a")])).toEqual({ ruleIds: ["a"], sourceIds: [] }));
+  it("names sources where the free time lies at the start", () =>
+    // the work block is the afternoon, day positions 240–480
+    expect(mandatoryOffWork(at(240, "start"), [sourced(240, "start", "s")])).toEqual({ ruleIds: [], sourceIds: ["s"] }));
+  it("ignores own leave and leave from another plan", () =>
+    expect(mandatoryOffWork(at(240), [own(240, "end"), { ...other(240, 480), sourceId: "o" }])).toEqual({ ruleIds: [], sourceIds: [] }));
+  it.each([
+    ["an empty other-plan span", at(480), [other(480, 480)]],
+    ["take 481", at(480), [mand(481)]],
+    ["required 481", at(481), []],
+    ["required 1.5", at(1.5), []],
+  ] as [string, ReturnType<typeof at>, LeavePiece[]][])("rejects %s", (_, required, pieces) =>
+    expect(() => mandatoryOffWork(required, pieces)).toThrow(RangeError));
 });

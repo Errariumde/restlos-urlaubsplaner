@@ -1,10 +1,10 @@
 ---
-status: open
+status: done
 priority: 2
 area: UI, engine (file format)
-branch:
+branch: wp-real-files
 created: 2026-10-23
-closed:
+closed: 2026-11-21
 ---
 <!--
 SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
@@ -27,7 +27,11 @@ The open dialog writes a sentence for every report entry, but two things are sti
 
 ## Acceptance criteria
 
-- [ ] It is decided what a report entry carries to name a dropped part, and the engine provides it.
-- [ ] It is decided whether and how the dialog shows where a JSON syntax error is.
+- [x] It is decided what a report entry carries to name a dropped part, and the engine provides it.
+- [x] It is decided whether and how the dialog shows where a JSON syntax error is.
 
 ## Notes
+
+- A report entry carries `subject`: the id, name or date of the rule, reference, source, source entry, template, leave day, override or note its path lies in, taken from the text and only where the value is valid (`docs/dev/en/reference/file-format.md`, "Reading"). The open dialog that shows it is still to come and closes this issue.
+- The engine gives the position of a JSON syntax error: `notJson` carries `data.line` and `data.column` (`docs/dev/en/reference/file-format.md`, "Refused"). Criterion 2 is ticked with the open dialog, which decides how to show it.
+- The open dialog shows both (`docs/dev/en/reference/file-operations.md`): each entry names its subject after its sentence, and the `notJson` sentence says the line and column of the syntax error.

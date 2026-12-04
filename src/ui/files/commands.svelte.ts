@@ -1,0 +1,191 @@
+// SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
+// SPDX-License-Identifier: EUPL-1.2
+
+// The ways a file comes in, on both screens (docs/dev/en/reference/file-operations.md, "Open"): an Open button,
+// Ctrl+O with the Open dialog, and a drop. With unsaved changes each asks first ("Unsaved changes"). And the ways
+// it goes out on the main screen: Save, Save as and Ctrl+S ("Save" and "Save as"). And Close, which also asks first.
+import { flushSync } from "svelte";
+import { i18n } from "../i18n/i18n.svelte.ts";
+import { app } from "../state/app.svelte.ts";
+import type { PickedFile } from "./opening.ts";
+import { hasFilePicker, showPicker, type PickerScope } from "./picker.ts";
+
+/** The id of the Open dialog of Ctrl+O: a drop during it opens the file, a drop during any other modal dialog doesn't. */
+export const CHOOSE_DIALOG_ID = "open-choose";
+
+/**
+ * The prompt over unsaved changes. `next` is what follows, which its text names; `then` is what "Don't save" goes
+ * on with, `afterSave` what its Save goes on with once the save succeeded.
+ */
+export interface Prompt {
+  readonly next: "open" | "close";
+  readonly then: () => void;
+  readonly afterSave: () => void;
+}
+
+class FileCommands {
+  /** The hidden file input, the picker where the browser has no File System Access. */
+  input: HTMLInputElement | undefined;
+  /** The Open dialog of Ctrl+O shows. */
+  choosing = $state(false);
+  /** The prompt over unsaved changes shows. */
+  prompt = $state.raw<Prompt | undefined>(undefined);
+  /** Where the focus goes when the Open dialog or the prompt closes. */
+  opener: HTMLElement | undefined;
+
+  /** An Open button's click. Call it inside the click: the browser opens a picker only for a user action. */
+  openButton(opener: HTMLElement): void {
+    this.opener = opener;
+    // After the prompt's Save the click is long over, and a picker opened without it fails without a word: the
+    // Open dialog follows instead, whose button gets a click of its own.
+    this.#guarded(
+      "open",
+      () => this.#pick(),
+      () => (this.choosing = true),
+    );
+  }
+
+  /** Ctrl+O: the Open dialog, whose button opens the picker inside its own click. */
+  openKey(): void {
+    this.opener = focused();
+    const choose = (): void => void (this.choosing = true);
+    this.#guarded("open", choose, choose);
+  }
+
+  /** A Save button's click. Call it inside the click: the write permission and the save picker need a user action. */
+  save(opener: HTMLElement): void {
+    this.opener = opener;
+    if (!this.#busy()) void app.save("save");
+  }
+
+  /** A Save as button's click, inside the click. */
+  saveAs(opener: HTMLElement): void {
+    this.opener = opener;
+    if (!this.#busy()) void app.save("saveAs");
+  }
+
+  /** Ctrl+S: Save, inside the key press, which counts as a user action as a click does. */
+  saveKey(): void {
+    this.opener = focused();
+    if (!this.#busy()) void app.save("save");
+  }
+
+  /** A Close button's click: the start screen, after the prompt when the plan has unsaved changes. */
+  close(opener: HTMLElement): void {
+    this.opener = opener;
+    const close = (): void => app.close();
+    this.#guarded("close", close, close);
+  }
+
+  /** The Open dialog's "Choose file…", inside its click. */
+  chooseFile(): void {
+    this.choosing = false;
+    closeNow(this.opener);
+    this.#pick();
+  }
+
+  /** The Open dialog's Cancel, also Escape. */
+  cancelChoose(): void {
+    this.choosing = false;
+  }
+
+  /**
+   * A drop on the page. The prompt over unsaved changes comes after the file is in hand; during the Open dialog it
+   * came before that dialog, so the file opens at once.
+   */
+  dropped(picked: PickedFile | "notOne"): void {
+    const wasChoosing = this.choosing;
+    this.choosing = false;
+    if (!wasChoosing) this.opener = focused();
+    if (picked === "notOne") {
+      if (!this.#busy()) app.refuse({ code: "notOneFile" });
+      return;
+    }
+    const open = (): void => void app.openFile(picked);
+    if (wasChoosing) open();
+    else this.#guarded("open", open, open);
+  }
+
+  /** The prompt's "Don't save", inside its click, so a picker that follows still counts as the user's action. */
+  dontSave(): void {
+    const prompt = this.prompt;
+    this.prompt = undefined;
+    closeNow(this.opener);
+    prompt?.then();
+  }
+
+  /**
+   * The prompt's Save, inside its click: Save, in the example Save as own file. Only when that succeeded does the
+   * command go on. A cancel or a failure keeps the plan, with its changes.
+   */
+  promptSave(): void {
+    const prompt = this.prompt;
+    this.prompt = undefined;
+    closeNow(this.opener);
+    if (prompt === undefined) return;
+    void app.save("save").then((saved) => {
+      if (saved) prompt.afterSave();
+    });
+  }
+
+  /** The prompt's Cancel, also Escape: nothing opens. */
+  cancelPrompt(): void {
+    this.prompt = undefined;
+  }
+
+  /** A file opens, a save runs or the prompt shows: the file commands wait. */
+  #busy(): boolean {
+    return app.opening !== undefined || app.saving || this.prompt !== undefined;
+  }
+
+  /**
+   * Runs `then`, after the prompt when the plan has unsaved changes, where the prompt's Save runs `afterSave` in its
+   * place; nothing while a file opens, a save runs or the prompt shows. While the prompt's Save runs, a second prompt
+   * would outlive the save.
+   */
+  #guarded(next: Prompt["next"], then: () => void, afterSave: () => void): void {
+    if (this.#busy()) return;
+    if (app.state?.changed === true) this.prompt = { next, then, afterSave };
+    else then();
+  }
+
+  /**
+   * Opens the browser's picker, synchronously inside the click that asked for it. Where File System Access is
+   * missing (the Firefox ESR), or its picker fails for another reason than the user's cancel, the file input does.
+   * A picked file that can't be read is refused with `unreadable`: the click is over by then, so a second picker
+   * might not open.
+   */
+  #pick(): void {
+    const input = this.input;
+    if (!hasFilePicker(window)) {
+      input?.click();
+      return;
+    }
+    showPicker(window as unknown as PickerScope, i18n.t("open.pickerType")).then(
+      (picked) => {
+        if (picked === undefined) return;
+        if ("unreadable" in picked) app.refuse({ code: "unreadable" }, picked.unreadable);
+        else void app.openFile(picked);
+      },
+      () => input?.click(),
+    );
+  }
+}
+
+/**
+ * Closes the dialog whose state just changed, and gives the focus back, before the next step: while a modal dialog
+ * is open, the rest of the page is inert, and Chromium ignores a click on an inert file input. The dialog's own
+ * focus return on its close event still runs after the click; whether such a late focus move drops a real file
+ * chooser is check (e) of issue 0067 (manual checks of opening and saving files).
+ */
+function closeNow(opener: HTMLElement | undefined): void {
+  flushSync();
+  if (opener?.isConnected) opener.focus();
+}
+
+/** The element that has the focus, to give it back when a dialog closes. */
+function focused(): HTMLElement | undefined {
+  return document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+}
+
+export const fileCommands = new FileCommands();

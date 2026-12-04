@@ -5,7 +5,7 @@ import { dayFromYmd, daysInMonth, MAX_DAY, MIN_DAY, ymdFromDay } from "../days";
 import type { DayNumber } from "../days";
 import { checkUnits, UNITS_PER_DAY } from "../weight";
 import type { Units } from "../weight";
-import { evaluateLeave, overlappingOtherPlanIds } from "./leave";
+import { evaluateLeave, mandatoryOffWork, overlappingOtherPlanIds } from "./leave";
 import type { DayLeave, LeavePiece } from "./leave";
 import { dayFacts, requiredWork } from "./required";
 import type { DayFacts, RequiredWork } from "./required";
@@ -35,6 +35,7 @@ export type Problem =
   | { readonly code: "leaveOutsidePeriod"; readonly day: DayNumber }
   | { readonly code: "leaveWithoutRequiredWork"; readonly day: DayNumber }
   | { readonly code: "leaveOnFreeTime"; readonly day: DayNumber }
+  | { readonly code: "mandatoryOnFreeTime"; readonly day: DayNumber; readonly ruleIds: readonly string[]; readonly sourceIds: readonly string[] }
   | { readonly code: "leaveTakenInOtherPlan"; readonly day: DayNumber; readonly sourceIds: readonly string[] }
   | { readonly code: "conflictingForcedRules"; readonly day: DayNumber; readonly ruleIds: readonly string[] }
   | { readonly code: "uncoveredNeed"; readonly day: DayNumber; readonly sourceIds: readonly string[] };
@@ -73,9 +74,10 @@ const PROBLEM_ORDER: Record<Problem["code"], number> = {
   leaveOutsidePeriod: 0,
   leaveWithoutRequiredWork: 1,
   leaveOnFreeTime: 2,
-  leaveTakenInOtherPlan: 3,
-  conflictingForcedRules: 4,
-  uncoveredNeed: 5,
+  mandatoryOnFreeTime: 3,
+  leaveTakenInOtherPlan: 4,
+  conflictingForcedRules: 5,
+  uncoveredNeed: 6,
 };
 
 /** The pieces of leave on a day: own leave, mandatory leave of rules and sources, and leave from other plans. */
@@ -135,6 +137,11 @@ export function computePlan(input: PlanInput): PlanResult {
     if (inPeriod) {
       if (own && required.value === 0) problems.push({ code: "leaveWithoutRequiredWork", day: facts.day });
       if (own && required.value > 0 && evaluation.ownWorkOverlap === 0) problems.push({ code: "leaveOnFreeTime", day: facts.day });
+      // Mandatory leave that lies wholly on time without work costs nothing; most days have none to look at.
+      if (required.value > 0 && pieces.some((piece) => piece.kind === "mandatory")) {
+        const off = mandatoryOffWork(required, pieces);
+        if (off.ruleIds.length > 0 || off.sourceIds.length > 0) problems.push({ code: "mandatoryOnFreeTime", day: facts.day, ...off });
+      }
       if (evaluation.ownCoveredByOtherPlan) {
         problems.push({ code: "leaveTakenInOtherPlan", day: facts.day, sourceIds: overlappingOtherPlanIds(required, pieces) });
       }

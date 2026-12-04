@@ -12,6 +12,12 @@ declare global {
     __restlosCspViolations?: string[];
     /** axe-core, injected by `axeViolations`. */
     axe: typeof import("axe-core");
+    /** The options of every call of the picker `stubFilePicker` puts in place. */
+    __pickerCalls?: unknown[];
+    /** The options of every call of the save picker `stubSavePicker` puts in place. */
+    __savePickerCalls?: unknown[];
+    /** What the stubbed handles wrote, one entry per closed write, with the handle's name. */
+    __writes?: { name: string; text: string }[];
   }
 }
 
@@ -81,9 +87,9 @@ export async function openApp(page: Page): Promise<void> {
   await open(page, APP_URL);
 }
 
-/** Clicks the start screen's only button, which opens the built-in example, and waits for the main screen. */
+/** Clicks the start screen's "View example", which opens the built-in example, and waits for the main screen. */
 export async function openExampleFromStart(page: Page): Promise<void> {
-  await page.getByRole("button").click();
+  await page.getByRole("button", { name: /^(View example|Beispiel ansehen)$/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).not.toHaveText("restlos");
 }
 
@@ -247,4 +253,189 @@ export async function expectNoPageProblems(page: Page): Promise<void> {
   const violations = await page.evaluate(() => window.__restlosCspViolations ?? ["the CSP recorder is missing"]);
   expect(violations, "CSP violations").toEqual([]);
   expect(pageErrors.get(page) ?? ["the page wasn't opened with openApp"], "page errors").toEqual([]);
+}
+
+// The specs run in Node; the project has no @types/node.
+declare const Buffer: { from(text: string): unknown };
+
+/** A JSON file for `setInputFiles`, with the given name and text. */
+export function jsonFile(name: string, text: string): { name: string; mimeType: string; buffer: unknown } {
+  return { name, mimeType: "application/json", buffer: Buffer.from(text) };
+}
+
+/** The text of the example plan, the page's data block. */
+export async function exampleText(page: Page): Promise<string> {
+  const text = await page.locator("#example-plan").textContent();
+  if (!text) throw new Error("The page has no example data block");
+  return text;
+}
+
+/** The plan file `text` after `edit` changed its parsed form, as JSON text again. */
+export function editedPlan(
+  text: string,
+  edit: (file: Record<string, unknown> & { contract: Record<string, unknown>; plan: Record<string, unknown> }) => void,
+): string {
+  const file = JSON.parse(text) as Record<string, unknown> & { contract: Record<string, unknown>; plan: Record<string, unknown> };
+  edit(file);
+  return JSON.stringify(file);
+}
+
+/** Opens `file` through the page's file input, as the file picker does. */
+export async function openThroughInput(page: Page, file: ReturnType<typeof jsonFile>): Promise<void> {
+  await page.locator("input[type=file]").setInputFiles(file);
+}
+
+/**
+ * Slows the engine workers the page starts from now on, for the tests of the progress and of Cancel. An init
+ * script, so it runs before `openApp`: it puts a prelude before the source of every `text/javascript` blob, which
+ * is how the page starts its workers. With `stepDelay`, every `setTimeout` waits that many milliseconds and
+ * `performance.now` advances by 1,000,000 per call, so the check runs one step per time slice. With
+ * `messageDelay`, the worker handles each message that many milliseconds late, except the open of the built-in
+ * example, so a test can open the example first. The app's code is unchanged.
+ */
+export async function slowWorker(page: Page, options: { messageDelay?: number; stepDelay?: number }): Promise<void> {
+  await page.addInitScript((settings: { messageDelay?: number; stepDelay?: number }) => {
+    const lines = ["(() => {", "const wait = self.setTimeout.bind(self);"];
+    if (settings.stepDelay !== undefined) {
+      lines.push(
+        `self.setTimeout = (run, _delay, ...args) => wait(run, ${String(settings.stepDelay)}, ...args);`,
+        "let now = 0;",
+        'Object.defineProperty(performance, "now", { configurable: true, value: () => (now += 1000000) });',
+      );
+    }
+    if (settings.messageDelay !== undefined) {
+      lines.push(
+        "let handler = null;",
+        'Object.defineProperty(self, "onmessage", { configurable: true, get: () => handler, set: (value) => { handler = value; } });',
+        "const example = (data) => data?.type === \"open\" && data.example === true;",
+        `self.addEventListener("message", (event) => wait(() => handler?.(event), example(event.data) ? 0 : ${String(settings.messageDelay)}));`,
+      );
+    }
+    lines.push("})();\n");
+    const prelude = lines.join("\n");
+    const Original = window.Blob;
+    window.Blob = class extends Original {
+      constructor(parts?: BlobPart[], options?: BlobPropertyBag) {
+        super(options?.type === "text/javascript" ? [prelude, ...(parts ?? [])] : parts, options);
+      }
+    };
+  }, options);
+}
+
+/**
+ * Takes File System Access's picker away before the page loads, so the app opens files through its file input,
+ * as in the Firefox ESR, and a test can wait for the `filechooser` event. Changes nothing where the browser has no
+ * such picker (Firefox, WebKit).
+ */
+export async function useFileInput(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    if ("showOpenFilePicker" in window) Object.defineProperty(window, "showOpenFilePicker", { configurable: true, value: undefined });
+  });
+}
+
+/**
+ * Puts a stand-in for File System Access's picker in place before the page loads: it records its options in
+ * `window.__pickerCalls` and gives one handle with `file`, or rejects as the user's cancel does. The handle
+ * answers `requestPermission` with `permission` and records what it writes in `window.__writes`.
+ */
+export async function stubFilePicker(page: Page, file: { name: string; text: string } | "cancel", permission: "granted" | "denied" = "granted"): Promise<void> {
+  await page.addInitScript(
+    ({ picked, answer }: { picked: { name: string; text: string } | "cancel"; answer: "granted" | "denied" }) => {
+      const calls: unknown[] = [];
+      window.__pickerCalls = calls;
+      const written = (window.__writes ??= []);
+      Object.defineProperty(window, "showOpenFilePicker", {
+        configurable: true,
+        value: (options: unknown) => {
+          calls.push(options);
+          if (picked === "cancel") return Promise.reject(new DOMException("", "AbortError"));
+          const handle = {
+            kind: "file",
+            name: picked.name,
+            getFile: () => Promise.resolve(new File([picked.text], picked.name, { type: "application/json" })),
+            requestPermission: () => Promise.resolve(answer),
+            createWritable: () => {
+              const parts: string[] = [];
+              return Promise.resolve({
+                write: (part: string) => Promise.resolve(void parts.push(part)),
+                close: () => Promise.resolve(void written.push({ name: picked.name, text: parts.join("") })),
+                abort: () => Promise.resolve(),
+              });
+            },
+          };
+          return Promise.resolve([handle]);
+        },
+      });
+    },
+    { picked: file, answer: permission },
+  );
+}
+
+/**
+ * Puts a stand-in for File System Access's save picker in place before the page loads: it records its options in
+ * `window.__savePickerCalls` and gives a handle called `picked.name` that may write and records what it writes in
+ * `window.__writes`, or rejects as the user's cancel does.
+ */
+export async function stubSavePicker(page: Page, picked: { name: string } | "cancel"): Promise<void> {
+  await page.addInitScript((target: { name: string } | "cancel") => {
+    const calls: unknown[] = [];
+    window.__savePickerCalls = calls;
+    const written = (window.__writes ??= []);
+    Object.defineProperty(window, "showSaveFilePicker", {
+      configurable: true,
+      value: (options: unknown) => {
+        calls.push(options);
+        if (target === "cancel") return Promise.reject(new DOMException("", "AbortError"));
+        const handle = {
+          kind: "file",
+          name: target.name,
+          requestPermission: () => Promise.resolve("granted"),
+          createWritable: () => {
+            const parts: string[] = [];
+            return Promise.resolve({
+              write: (part: string) => Promise.resolve(void parts.push(part)),
+              close: () => Promise.resolve(void written.push({ name: target.name, text: parts.join("") })),
+              abort: () => Promise.resolve(),
+            });
+          },
+        };
+        return Promise.resolve(handle);
+      },
+    });
+  }, picked);
+}
+
+/** What the stubbed handles of `stubFilePicker` and `stubSavePicker` wrote so far. */
+export async function writes(page: Page): Promise<{ name: string; text: string }[]> {
+  return page.evaluate(() => window.__writes ?? []);
+}
+
+/**
+ * Takes File System Access's save picker away before the page loads, so a file without a handle is saved as a
+ * download in every browser, as in the Firefox ESR. Changes nothing where the browser has no such picker.
+ */
+export async function useDownload(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    if ("showSaveFilePicker" in window) Object.defineProperty(window, "showSaveFilePicker", { configurable: true, value: undefined });
+  });
+}
+
+/**
+ * Drags `files` and `text` onto the page and drops them, as synthetic `dragenter`, `dragover` and `drop` events on
+ * `document.body` with one `DataTransfer`. Returns whether the page prevented the drop, which keeps the browser
+ * from opening what was dropped in place of the app.
+ */
+export async function dropFiles(page: Page, files: { name: string; text: string }[], text?: string): Promise<boolean> {
+  return page.evaluate(
+    ({ dropped, plain }) => {
+      const transfer = new DataTransfer();
+      for (const file of dropped) transfer.items.add(new File([file.text], file.name, { type: "application/json" }));
+      if (plain !== undefined) transfer.items.add(plain, "text/plain");
+      const fire = (type: string): boolean => document.body.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: transfer }));
+      fire("dragenter");
+      fire("dragover");
+      return !fire("drop");
+    },
+    { dropped: files, plain: text },
+  );
 }

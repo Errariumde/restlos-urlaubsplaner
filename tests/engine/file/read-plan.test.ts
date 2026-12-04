@@ -109,7 +109,9 @@ describe("plan section: days", () => {
   ])("drops a day entry with %s", (_name, change, key) => {
     const entry = typeof change === "object" ? { date: "2027-05-07", take: "1", ...change } : change;
     const result = read({ days: [entry] });
-    expect(result.ok && result.report).toEqual([{ code: "invalidValue", path: `plan.days[0]${key}`, dropped: "plan.days[0]" }]);
+    // An impossible date, and an entry that isn't an object, name the day by nothing.
+    const subject = key === ".date" || key === "" ? {} : { subject: { date: "2027-05-07" } };
+    expect(result.ok && result.report).toEqual([{ code: "invalidValue", path: `plan.days[0]${key}`, dropped: "plan.days[0]", ...subject }]);
     expect(load(result).plan.days).toEqual([]);
   });
   it("reports every problem of a leave day in the order of its keys", () => {
@@ -125,7 +127,7 @@ describe("plan section: days", () => {
     const result = readFile(
       planFile({ days: [{ date: "2026-05-01", take: "1/4", part: "middle" }] }, { contract: { ...BAVARIA_CONTRACT, minUnit: "1/2" } }),
     );
-    expect(result.ok && result.report).toEqual([{ code: "invalidValue", path: "plan.days[0].part", dropped: "plan.days[0]" }]);
+    expect(result.ok && result.report).toEqual([{ code: "invalidValue", path: "plan.days[0].part", dropped: "plan.days[0]", subject: { date: "2026-05-01" } }]);
     expect(load(result).plan.days).toEqual([]);
   });
   it("keeps the first of two entries for one date", () => {
@@ -145,7 +147,7 @@ describe("plan section: days", () => {
   });
   it("keeps a later entry of a date when the first is invalid", () => {
     const result = read({ days: [{ date: "2027-05-07", take: "0" }, { date: "2027-05-07", take: "1" }] });
-    expect(result.ok && result.report).toEqual([{ code: "invalidValue", path: "plan.days[0].take", dropped: "plan.days[0]" }]);
+    expect(result.ok && result.report).toEqual([{ code: "invalidValue", path: "plan.days[0].take", dropped: "plan.days[0]", subject: { date: "2027-05-07" } }]);
     expect(load(result).plan.days).toEqual([{ day: d("2027-05-07"), take: 480 }]);
   });
   it("refuses 2001 entries", () => {
@@ -173,7 +175,8 @@ describe("plan section: overrides", () => {
     [{ part: "morning" }, "part"],
   ])("drops an override with %j", (change, key) => {
     const result = read({ overrides: [{ date: "2027-05-07", required: "1", ...change }] });
-    expect(result.ok && result.report).toEqual([{ code: "invalidValue", path: `plan.overrides[0].${key}`, dropped: "plan.overrides[0]" }]);
+    const subject = key === "date" ? {} : { subject: { date: "2027-05-07" } };
+    expect(result.ok && result.report).toEqual([{ code: "invalidValue", path: `plan.overrides[0].${key}`, dropped: "plan.overrides[0]", ...subject }]);
   });
   it("keeps the first for a date", () =>
     expect(codes(read({ overrides: [{ date: "2027-05-07", required: "1" }, { date: "2027-05-07", required: "0" }] }))).toEqual([
@@ -190,7 +193,7 @@ describe("plan section: notes", () => {
   it("loads a note", () => expect(load(read({ notes: [{ date: "2027-05-07", text: "Flights" }] })).plan.notes).toEqual([{ day: d("2027-05-07"), text: "Flights" }]));
   it("drops a note with an empty text", () => {
     const result = read({ notes: [{ date: "2027-05-07", text: "" }] });
-    expect(result.ok && result.report).toEqual([{ code: "invalidValue", path: "plan.notes[0].text", dropped: "plan.notes[0]" }]);
+    expect(result.ok && result.report).toEqual([{ code: "invalidValue", path: "plan.notes[0].text", dropped: "plan.notes[0]", subject: { date: "2027-05-07" } }]);
   });
   it("drops a note with 2001 characters", () =>
     expect(codes(read({ notes: [{ date: "2027-05-07", text: "x".repeat(2001) }] }))).toEqual(["textTooLong@plan.notes[0].text"]));
@@ -232,17 +235,17 @@ describe("plan section: period and minUnit", () => {
 describe("plan section: suggested parts", () => {
   it("suggests the start on a Monday after a free Sunday", () => {
     const result = read({ days: [{ date: "2027-05-10", take: "1/2" }] });
-    expect(result.ok && result.report[0]).toEqual({ code: "partSuggested", path: "plan.days[0]", data: { part: "start" } });
+    expect(result.ok && result.report[0]).toEqual({ code: "partSuggested", path: "plan.days[0]", data: { part: "start" }, subject: { date: "2027-05-10" } });
     expect(load(result).plan.days).toEqual([{ day: d("2027-05-10"), take: 240, part: "start" }]);
   });
   it("falls back to the end when there is no suggestion (Friday after Ascension Day)", () => {
     const result = read({ days: [{ date: "2027-05-07", take: "1/2" }] });
-    expect(result.ok && result.report[0]).toEqual({ code: "partSuggested", path: "plan.days[0]", data: { part: "end" } });
+    expect(result.ok && result.report[0]).toEqual({ code: "partSuggested", path: "plan.days[0]", data: { part: "end" }, subject: { date: "2027-05-07" } });
     expect(load(result).plan.days).toEqual([{ day: d("2027-05-07"), take: 240, part: "end" }]);
   });
   it("suggests the end between working days", () => {
     const result = read({ days: [{ date: "2027-05-12", take: "1/2" }] });
-    expect(result.ok && result.report[0]).toEqual({ code: "partSuggested", path: "plan.days[0]", data: { part: "end" } });
+    expect(result.ok && result.report[0]).toEqual({ code: "partSuggested", path: "plan.days[0]", data: { part: "end" }, subject: { date: "2027-05-12" } });
     expect(load(result).plan.days).toEqual([{ day: d("2027-05-12"), take: 240, part: "end" }]);
   });
   it("gives no suggestion for a full day", () => expect(codes(read({ days: [{ date: "2027-05-12", take: "1" }] }))).toEqual([]));

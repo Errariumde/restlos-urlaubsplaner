@@ -180,7 +180,9 @@ describe("rules", () => {
     ["no id", rule({ id: "" }), "invalidValue", ".id"],
   ])("drops an invalid rule: %s", (_name, bad, code, key, data?: Record<string, unknown>) => {
     const result = withContract({ rules: [rule({ id: "first" }), bad, rule({ id: "last" })] });
-    expect(reportOf(result)).toEqual([{ code, path: `contract.rules[1]${key}`, dropped: "contract.rules[1]", ...(data ? { data } : {}) }]);
+    // An invalid id names the rule by nothing.
+    const subject = key === ".id" ? {} : { subject: { id: "r1" } };
+    expect(reportOf(result)).toEqual([{ code, path: `contract.rules[1]${key}`, dropped: "contract.rules[1]", ...(data ? { data } : {}), ...subject }]);
     expect(contractOf(result).rules.map((r) => r.id)).toEqual(["first", "last"]);
   });
   it("accepts every date rule and a range with weekdays", () => {
@@ -205,7 +207,7 @@ describe("rules", () => {
   });
   it("reads a rule with a duplicate id no further", () => {
     const result = withContract({ rules: [rule(), rule({ validFrom: 1500, colour: "red" })] });
-    expect(reportOf(result)).toEqual([{ code: "duplicateId", path: "contract.rules[1].id", dropped: "contract.rules[1]" }]);
+    expect(reportOf(result)).toEqual([{ code: "duplicateId", path: "contract.rules[1].id", dropped: "contract.rules[1]", subject: { id: "r1" } }]);
   });
   it("drops a citation of an unknown reference", () => {
     const result = withContract({ rules: [rule({ references: ["nope"] })] });
@@ -232,13 +234,19 @@ describe("rules", () => {
   });
   it("skips the fields of a match whose type is unknown (Review Focus 2)", () => {
     const result = withContract({ rules: [rule({ match: { type: "fixd", month: 13, day: 99 } })] });
-    expect(reportOf(result)).toEqual([{ code: "invalidValue", path: "contract.rules[0].match.type", dropped: "contract.rules[0]" }]);
+    expect(reportOf(result)).toEqual([{ code: "invalidValue", path: "contract.rules[0].match.type", dropped: "contract.rules[0]", subject: { id: "r1" } }]);
   });
   it("keeps the Error of an unknown citation when the rule is dropped", () => {
     const result = withContract({ rules: [rule({ requiredAtMost: undefined, references: ["nope"] })] });
     expect(reportOf(result)).toEqual([
-      { code: "missingValue", path: "contract.rules[0]", dropped: "contract.rules[0]", data: { oneOf: ["requiredAtMost", "requiredExactly", "mandatory"] } },
-      { code: "unknownReference", path: "contract.rules[0].references[0]", dropped: "contract.rules[0].references[0]", data: { reference: "nope" } },
+      {
+        code: "missingValue",
+        path: "contract.rules[0]",
+        dropped: "contract.rules[0]",
+        data: { oneOf: ["requiredAtMost", "requiredExactly", "mandatory"] },
+        subject: { id: "r1" },
+      },
+      { code: "unknownReference", path: "contract.rules[0].references[0]", dropped: "contract.rules[0].references[0]", data: { reference: "nope" }, subject: { id: "r1" } },
     ]);
     expect(contractOf(result).rules).toEqual([]);
   });
@@ -257,8 +265,8 @@ describe("references", () => {
   it("drops invalid entries", () => {
     const result = withContract({ references: { ok: good, http: { ...good, url: "http://example.org" }, noDate: { title: "T", version: "1", url: "https://example.org" } } });
     expect(reportOf(result)).toEqual([
-      { code: "invalidValue", path: "contract.references.http.url", dropped: "contract.references.http" },
-      { code: "missingValue", path: "contract.references.noDate.checked", dropped: "contract.references.noDate" },
+      { code: "invalidValue", path: "contract.references.http.url", dropped: "contract.references.http", subject: { id: "http" } },
+      { code: "missingValue", path: "contract.references.noDate.checked", dropped: "contract.references.noDate", subject: { id: "noDate" } },
     ]);
     expect(Object.keys(contractOf(result).references)).toEqual(["ok"]);
   });
@@ -269,7 +277,13 @@ describe("references", () => {
       { code: "invalidValue", path: "contract.references.__proto__", dropped: "contract.references.__proto__" },
       { code: "invalidValue", path: "contract.references.constructor", dropped: "contract.references.constructor" },
       { code: "invalidValue", path: "contract.references.prototype", dropped: "contract.references.prototype" },
-      { code: "unknownReference", path: "contract.rules[0].references[0]", dropped: "contract.rules[0].references[0]", data: { reference: "constructor" } },
+      {
+        code: "unknownReference",
+        path: "contract.rules[0].references[0]",
+        dropped: "contract.rules[0].references[0]",
+        data: { reference: "constructor" },
+        subject: { id: "r1" },
+      },
     ]);
     expect(Object.keys(contractOf(result).references)).toEqual(["ok"]);
     expect(contractOf(result).rules[0]?.references).toEqual(["ok"]);
@@ -281,14 +295,14 @@ describe("rule values that are only shown", () => {
   it("keeps a rule whose label is too long, without the label", () => {
     const result = withContract({ rules: [rule({ label: "x".repeat(201) })] });
     expect(reportOf(result)).toEqual([
-      { code: "textTooLong", path: "contract.rules[0].label", dropped: "contract.rules[0].label", data: { limit: 200 } },
+      { code: "textTooLong", path: "contract.rules[0].label", dropped: "contract.rules[0].label", data: { limit: 200 }, subject: { id: "r1" } },
     ]);
     expect(contractOf(result).rules).toEqual([{ id: "r1", match, requiredAtMost: 240 }]);
   });
   it("keeps a rule whose note is too long, without the note", () => {
     const result = withContract({ rules: [rule({ note: { de: "x", en: "y".repeat(2001) } }), rule({ id: "r2", note: "n" })] });
     expect(reportOf(result)).toEqual([
-      { code: "textTooLong", path: "contract.rules[0].note.en", dropped: "contract.rules[0].note", data: { limit: 2000 } },
+      { code: "textTooLong", path: "contract.rules[0].note.en", dropped: "contract.rules[0].note", data: { limit: 2000 }, subject: { id: "r1" } },
     ]);
     expect(contractOf(result).rules).toEqual([
       { id: "r1", match, requiredAtMost: 240 },
@@ -302,14 +316,14 @@ describe("rule values that are only shown", () => {
     ["citation", { references: [5] }, "contract.rules[0].references[0]", "contract.rules[0].references[0]", { references: [] }],
   ])("keeps a rule without the invalid %s", (_name, extra, path, dropped, kept) => {
     const result = withContract({ rules: [rule(extra)] });
-    expect(reportOf(result)).toEqual([{ code: "invalidValue", path, dropped }]);
+    expect(reportOf(result)).toEqual([{ code: "invalidValue", path, dropped, subject: { id: "r1" } }]);
     expect(contractOf(result).rules).toEqual([{ id: "r1", match, requiredAtMost: 240, ...kept }]);
   });
   it("still drops a rule whose other values are invalid, and reports its dropped label too", () => {
     const result = withContract({ rules: [rule({ label: 5, validFrom: 1500 })] });
     expect(reportOf(result)).toEqual([
-      { code: "invalidValue", path: "contract.rules[0].label", dropped: "contract.rules[0].label" },
-      { code: "invalidValue", path: "contract.rules[0].validFrom", dropped: "contract.rules[0]" },
+      { code: "invalidValue", path: "contract.rules[0].label", dropped: "contract.rules[0].label", subject: { id: "r1" } },
+      { code: "invalidValue", path: "contract.rules[0].validFrom", dropped: "contract.rules[0]", subject: { id: "r1" } },
     ]);
     expect(contractOf(result).rules).toEqual([]);
   });

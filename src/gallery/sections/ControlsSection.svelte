@@ -49,6 +49,8 @@ SPDX-License-Identifier: EUPL-1.2
     warning: i18n.t("gallery.icon.warning"),
     check: i18n.t("gallery.icon.check"),
     more: i18n.t("gallery.icon.more"),
+    open: i18n.t("gallery.icon.open"),
+    save: i18n.t("gallery.icon.save"),
   });
 
   const viewOptions = $derived([

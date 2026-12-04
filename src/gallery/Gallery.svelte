@@ -9,6 +9,9 @@ SPDX-License-Identifier: EUPL-1.2
   import ControlsSection from "./sections/ControlsSection.svelte";
   import DayCellSection from "./sections/DayCellSection.svelte";
   import DayDetailSection from "./sections/DayDetailSection.svelte";
+  import DialogScrollSection from "./sections/DialogScrollSection.svelte";
+  import DialogSection from "./sections/DialogSection.svelte";
+  import FileStatusSection from "./sections/FileStatusSection.svelte";
   import MainColumnsSection from "./sections/MainColumnsSection.svelte";
   import MainTilesSection from "./sections/MainTilesSection.svelte";
   import SelectionBarSection from "./sections/SelectionBarSection.svelte";
@@ -36,8 +39,14 @@ SPDX-License-Identifier: EUPL-1.2
         return i18n.t("gallery.section.popover");
       case "sheet":
         return i18n.t("gallery.section.sheet");
+      case "dialog":
+        return i18n.t("gallery.section.dialog");
+      case "dialog-scroll":
+        return i18n.t("gallery.section.dialogScroll");
       case "toolbar":
         return i18n.t("gallery.section.toolbar");
+      case "file-status":
+        return i18n.t("gallery.section.fileStatus");
       case "day-cell":
         return i18n.t("gallery.section.dayCell");
       case "day-detail":
@@ -70,8 +79,14 @@ SPDX-License-Identifier: EUPL-1.2
       <PopoverSection />
     {:else if combination.section === "sheet"}
       <SheetSection />
+    {:else if combination.section === "dialog"}
+      <DialogSection />
+    {:else if combination.section === "dialog-scroll"}
+      <DialogScrollSection />
     {:else if combination.section === "toolbar"}
       <ToolbarSection />
+    {:else if combination.section === "file-status"}
+      <FileStatusSection />
     {:else if combination.section === "day-cell"}
       <DayCellSection />
     {:else if combination.section === "day-detail"}

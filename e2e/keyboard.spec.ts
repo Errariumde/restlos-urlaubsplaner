@@ -23,8 +23,8 @@ test.use({ locale: "en-GB", viewport: { width: 1280, height: 800 } });
 
 test.beforeEach(async ({ page }) => {
   await openApp(page);
-  // The start screen's only button, by keyboard.
-  await page.getByRole("button").focus();
+  // The start screen's "View example", by keyboard.
+  await page.getByRole("button", { name: /^(View example|Beispiel ansehen)$/ }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("grid", { name: "Calendar" })).toBeVisible();
 });

@@ -246,3 +246,62 @@ describe("time off needed", () => {
   it("is not reported outside the period", () =>
     expect(plan({ sources: [need("2026-12-15", FULL)] }).problems).toEqual([]));
 });
+
+describe("computePlan: mandatory leave on time without work", () => {
+  const pair: DayRule[] = [
+    { id: "christmas-eve", match: fixed(12, 24), requiredAtMost: HALF },
+    { id: "christmas-eve-noon", match: fixed(12, 24), mandatory: HALF },
+  ];
+  const [shortDay, noon] = pair as [DayRule, DayRule];
+  const day = d("2027-12-24");
+  const expected = [{ code: "mandatoryOnFreeTime", day, ruleIds: ["christmas-eve-noon"], sourceIds: [] }];
+  it("reports the rule pair of 24 December without part", () => {
+    // 24 December 2026 lies in the computation window but not in the period: it isn't reported.
+    const result = plan({ contract: withRules(...pair) });
+    expect(result.problems).toEqual(expected);
+    expect(dayOf(result, "2027-12-24").evaluation.mandatoryCost).toBe(0);
+    expect(dayOf(result, "2027-12-24").evaluation.remaining).toBe(240);
+  });
+  it("reports it with an explicit part end, and not with part start", () => {
+    expect(plan({ contract: withRules(shortDay, { ...noon, part: "end" }) }).problems).toEqual(expected);
+    const start = plan({ contract: withRules(shortDay, { ...noon, part: "start" }) });
+    expect(start.problems).toEqual([]);
+    expect(dayOf(start, "2027-12-24").evaluation.mandatoryCost).toBe(240);
+  });
+  it("reports mandatory leave from a calendar source", () => {
+    const sources: SourceDay[] = [{ type: "mandatory", day, sourceId: "closure-days", take: HALF }];
+    expect(plan({ contract: withRules(shortDay), sources }).problems).toEqual([
+      { code: "mandatoryOnFreeTime", day, ruleIds: [], sourceIds: ["closure-days"] },
+    ]);
+  });
+  it("doesn't report a closure across a holiday", () => {
+    const bridge: DayRule = { id: "bridge", match: { type: "range", from: once("2027-05-06"), to: once("2027-05-07") }, mandatory: FULL };
+    const result = plan({ contract: withRules(bridge) });
+    expect(result.problems.filter((p) => p.code === "mandatoryOnFreeTime")).toEqual([]);
+    expect(dayOf(result, "2027-05-06").required.value).toBe(0);
+  });
+  it("doesn't report mandatory leave on work another plan's leave covers", () => {
+    const sources: SourceDay[] = [{ type: "otherPlan", day: d("2027-03-10"), sourceId: "p", from: 240, to: 480, kind: "leave" }];
+    const result = plan({ contract: withRules({ id: "noon", match: once("2027-03-10"), mandatory: HALF }), sources });
+    expect(result.problems).toEqual([]);
+    expect(dayOf(result, "2027-03-10").evaluation.mandatoryCost).toBe(0);
+  });
+  it("reports it on a day that a requiredExactly rule forces to ½", () => {
+    const contract = withRules({ id: "forced-half", match: fixed(12, 24), requiredExactly: HALF }, { ...noon, part: "end" });
+    const result = plan({ contract });
+    expect(result.problems).toEqual(expected);
+    expect(dayOf(result, "2027-12-24").evaluation.mandatoryCost).toBe(0);
+  });
+  it("reports it on a day whose required work a manual change sets to ½", () => {
+    const result = plan({ contract: withRules(noon), overrides: [{ day, required: HALF }] });
+    expect(result.problems).toEqual(expected);
+    expect(dayOf(result, "2027-12-24").evaluation.remaining).toBe(240);
+  });
+  it("names only the mandatory leave that misses the work", () => {
+    const contract = withRules(shortDay, { id: "late", match: fixed(12, 24), mandatory: 120 }, { id: "early", match: fixed(12, 24), mandatory: 120, part: "start" });
+    expect(plan({ contract, leave: [leave("2027-12-24", HALF, "end")] }).problems).toEqual([
+      { code: "leaveOnFreeTime", day },
+      { code: "mandatoryOnFreeTime", day, ruleIds: ["late"], sourceIds: [] },
+    ]);
+  });
+});

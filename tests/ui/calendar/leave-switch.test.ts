@@ -444,6 +444,33 @@ describe("leaveSwitch where no leave can be set", () => {
   });
 });
 
+describe("leaveSwitch: a press on a full day with time without work (issue 0048, a calendar key for finer leave steps)", () => {
+  /** The change of the switch named `name`. */
+  function changeOf(view: ReturnType<typeof leaveSwitch>, name: PartName): unknown {
+    const found = view.segments.find((segment) => segment.kind === "switch" && JSON.stringify(segment.name) === JSON.stringify(name));
+    return found?.kind === "switch" ? found.change : undefined;
+  }
+
+  it("keeps the 1st quarter of 24 December when the 2nd is pressed", () => {
+    expect(changeOf(leaveSwitch(christmasEve([own(480)]), 120), part(2, 4))).toEqual({ day: DAY, take: 120, part: "start" });
+  });
+
+  it("keeps the 4th quarter of a day free in the morning when the 3rd is pressed", () => {
+    const view = leaveSwitch(stub({ required: 240, freePart: "start", leave: [own(480)] }), 120);
+    expect(changeOf(view, part(3, 4))).toEqual({ day: DAY, take: 120, part: "end" });
+  });
+
+  it("keeps the 1st third of 24 December when the 2nd is pressed", () => {
+    expect(changeOf(leaveSwitch(christmasEve([own(480)]), 160), part(2, 3))).toEqual({ day: DAY, take: 160, part: "start" });
+  });
+
+  it("still shrinks from the nearer edge on a day without time without work", () => {
+    const view = leaveSwitch(stub({ leave: [own(480)] }), 120);
+    expect(changeOf(view, part(2, 4))).toEqual({ day: DAY, take: 240, part: "end" });
+    expect(changeOf(view, part(3, 4))).toEqual({ day: DAY, take: 240, part: "start" });
+  });
+});
+
 describe("reach", () => {
   it("gives own leave from an edge through a part", () => {
     expect(reach(stub({}), 30, "end", 12)).toEqual({ day: DAY, take: 120, part: "end" });
@@ -470,6 +497,34 @@ describe("reach", () => {
     expect(reach(christmasEve([own(240, "start")]), 30, "end", 12)).toEqual(remove);
     // Across the free afternoon into the work of the morning.
     expect(reach(christmasEve(), 30, "end", 6)).toEqual({ day: DAY, take: 300, part: "end" });
+  });
+
+  it("reaches from the drag edge on the three cases of issue 0048 (a calendar key for finer leave steps)", () => {
+    const cases: [DayResult, number, number, Part, unknown][] = [
+      [christmasEve([own(480)]), 120, 1, "start", { day: DAY, take: 240, part: "start" }],
+      [stub({ required: 240, freePart: "start", leave: [own(480)] }), 120, 2, "end", { day: DAY, take: 240, part: "end" }],
+      [christmasEve([own(480)]), 160, 1, "start", { day: DAY, take: 320, part: "start" }],
+    ];
+    for (const [day, unit, index, wantedEdge, wanted] of cases) {
+      const edge = dragEdge(day, unit, index);
+      expect(edge).toBe(wantedEdge);
+      expect(reach(day, unit, edge, index)).toEqual(wanted);
+    }
+  });
+
+  it("reaches from the work side on a full day free in the morning", () => {
+    // Thirds, work in the afternoon: a drag from the 2nd third keeps the 3rd, and on through the 1st the full day.
+    const day = stub({ required: 240, freePart: "start", leave: [own(480)] });
+    expect(dragEdge(day, 160, 1)).toBe("end");
+    expect(reach(day, 160, dragEdge(day, 160, 1), 1)).toEqual({ day: DAY, take: 320, part: "end" });
+    expect(reach(day, 160, dragEdge(day, 160, 1), 0)).toBeUndefined();
+  });
+
+  it("still reaches from the nearer edge on a full day without time without work", () => {
+    const day = stub({ leave: [own(480)] });
+    expect(dragEdge(day, 160, 1)).toBe("start");
+    expect(reach(day, 160, dragEdge(day, 160, 1), 1)).toEqual({ day: DAY, take: 320, part: "start" });
+    expect(reach(day, 160, dragEdge(day, 160, 1), 0)).toEqual({ day: DAY, take: 160, part: "start" });
   });
 });
 

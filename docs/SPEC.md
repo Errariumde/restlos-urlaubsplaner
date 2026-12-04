@@ -13,7 +13,7 @@ Status: moved to `docs/dev/en/explanation/goals-and-scope.md`.
 
 ## Delivery format
 
-Status: partly implemented; the downloadable HTML file is built, the GitHub Pages version (the landing page, the app with manifest and service worker, the documentation website and their layout), saving, browser storage (IndexedDB), the message for a missing browser feature, the help's pointers for Safari and iPhone users, the embedded font and opening the user's own files (issue 0030 (open real files in the UI: rule sets and the read report) is open) are not, planned for version 1; WASM with the Pro HTML, planned for version 2.
+Status: partly implemented; the downloadable HTML file is built, the GitHub Pages version (the landing page, the app with manifest and service worker, the documentation website and their layout), the help's note on the Firefox download setting, saving through the phone's share menu, browser storage (IndexedDB), the message for a missing browser feature, the help's pointers for Safari and iPhone users and the embedded font are not, planned for version 1; WASM with the Pro HTML, planned for version 2.
 
 | Variant | Size | Role |
 | --- | --- | --- |
@@ -27,8 +27,8 @@ Status: partly implemented; the downloadable HTML file is built, the GitHub Page
 
 **Consequences of `file://` for the design**
 
-- No `fetch()` on local files: fonts and WASM are embedded inline. The user's files only come in via the file picker or drag and drop.
-- Saving: in Chrome/Edge the app writes directly back into the opened file via the File System Access API (on `file://` Chromium offers `showOpenFilePicker`, `showSaveFilePicker` and `getAsFileSystemHandle`; using them needs real dialogs and wasn't tested); Firefox and Safari don't have this interface ([web.dev](https://web.dev/articles/files/save-a-file)), there the file is downloaded, with the name of the opened file and the new revision as suggestion (see File operations). For Firefox, the help explains the setting "Always ask you where to save files": a save dialog then appears in which the original file can be overwritten, instead of collecting copies like "(1)" in the download folder. On the phone via download or the share menu.
+- No `fetch()` on local files: fonts and WASM are embedded inline.
+- Saving: for Firefox, the help explains the setting "Always ask you where to save files": a save dialog then appears in which the original file can be overwritten, instead of collecting copies like "(1)" in the download folder. On the phone via download or the share menu.
 - **Browser storage is a cache; the plan file is the only real record.** The app works fully when storage is empty, missing or throws, and checks everything it reads back like an imported file (size limits, schema, values).
 - **Where storage is kept:** Firefox keeps one storage area per file path. A reload keeps it, and so do `?query` and `#hash`; a copy under a new name or the same name in another folder starts empty, and so does, according to the research, a renamed or moved file, while replacing the file under the same name keeps it (from the research, not tested). Chromium (Chrome, Edge) has one storage area for every HTML file opened from disk. It survives renaming, and every local HTML file can read and overwrite it. The GitHub Pages version has its own, stable storage (its own origin), separate from the downloaded file.
 - **Empty storage is normal, not an error:** a fresh copy of restlos under a new name, another browser, Safari, a private window (not tested). The start screen then offers "Open plan file" and "Import device settings (`.einstellungen.json`)", which also brings the settings into a renamed copy.
@@ -150,20 +150,17 @@ Status: planned for version 1.
 
 ### File operations (editor behavior)
 
-Status: partly implemented; only the bundled example opens, New, Open, Save, Save as, the rule set commands, Close, restore, the revision warning and the list of notes and manual changes are not built (issue 0030 (open real files in the UI: rule sets and the read report) is open), planned for version 1.
+Status: partly implemented; New, the rule set commands (also opening a rule set for editing and Save as for a rule set), the double-click of the installed web app, restore, the revision warning and the list of notes and manual changes are not built (issue 0030 (open real files in the UI: rule sets and the read report) is open), planned for version 1.
 
 | Command | Behavior |
 | --- | --- |
 | **New** | Dialog: "Empty" (initial setup); "From rule set…": choose a `.regeln.json`, the initial setup takes its contract, calendar sources, templates and color scheme and asks only for the personal parts (see First start); if a plan file is open, "Based on the current file": takes over everything except the plan; plan empty, allowance empty, period shifted by one year. Every new file gets a new `id`. The last option offers to include the previous file as a source "Leave from another plan", so that e.g. January days from the previous year are visible. |
-| **Open** | file picker, drag and drop or (installed web app in Chrome/Edge) double-click. Ctrl+O opens a small Open dialog of the app whose focused button "Choose file…" opens the file picker, because a key press can't open it in the Firefox ESR (that Enter on the button opens it there is to be checked in the UI branch). A plan file opens for planning; a rule set opens for editing: calendar with required work and calendar sources, without plan and allowance. |
-| **Save** | raises `revision` by 1. Chrome/Edge: back into the same file, the name stays; Firefox/Safari: download with the suggestion `Name.revN.urlaub.json` (`N` the new revision, replacing an existing `.revN` in the name; for the Firefox note see Delivery format). The revision inside the file decides; the name is only a hint |
-| **Save as** | new file name and a new `id` (revision 1), suggestion `ContractName_Year.urlaub.json` for a plan file, `ContractName.regeln.json` for a rule set |
+| **Open** | (installed web app in Chrome/Edge) double-click. That Enter on the Open dialog's button "Choose file…" opens the file picker in the Firefox ESR is check (b) of issue 0067 (manual checks of opening and saving files). A rule set opens for editing: calendar with required work and calendar sources, without plan and allowance. |
+| **Save as** | for a rule set: new file name and a new `id` (revision 1), suggestion `ContractName.regeln.json` |
 | **Save as rule set** | in a plan file: writes contract, calendar sources (without "Leave from another plan" and "Time off needed"), templates and color scheme as a new `.regeln.json` with a new `id`; the plan is never included |
 | **Update rules from rule set** | in a plan file: choose a `.regeln.json`; a preview lists every difference with a checkbox (like the iCal import). Parts copied from this rule set are updated, added or removed; parts added in the plan file itself are kept. The work week is not preselected, because it is often personal (part-time). The plan is never changed. |
-| **Close** | back to the start screen |
 
-- Exactly one file is open per browser tab; a second file is opened in a second tab.
-- Unsaved changes: the title shows `• filename`. New, Open and Close ask "Save / Don't save / Cancel". When the tab is closed, a web page can only trigger the browser's generic warning dialog, without its own text and only after a user interaction ([beforeunload](https://docs.w3cub.com/dom/window/beforeunload_event)); the recovery copy catches the rest.
+- Unsaved changes: New asks "Save / Don't save / Cancel". When the tab is closed, the recovery copy catches what the browser's warning doesn't.
 - **Restore (crash recovery, like LibreOffice):** while a plan has unsaved changes, a recovery copy is written to IndexedDB after each change, and again when the page is hidden (only an extra: in Chromium the IndexedDB write on `pagehide` didn't arrive in the test). It holds the plan file's content, the revision it is based on, the time and the app version. Saving and the app's own "Don't save" delete it; that is a clean end. Closing the tab with unsaved changes counts as an unclean end, because the page can't tell the browser's "Leave page" apart from a crash. There is no info bar while working.
   - Each open tab holds a Web Lock on its plan's `id`, so a plan open in another tab isn't offered for restore. Web Locks reach exactly the tabs that share storage: within one file in Firefox, across all local files in Chromium.
   - At start, if there are recovery copies of plans that no tab holds, a restore page lists them. For each it shows the plan's name (the name of the file it was opened from or last saved as, without `.revN` and the extension; for a plan never saved, the "Save as" suggestion), the time of the last change, the revision it is based on, and a warning when a newer revision was saved since (from the revision record). The page offers Restore or Discard, and a checkbox "Don't keep recovery copies anymore (you can change this in the settings)". On `file://` in Chromium, one more line says: "In Chrome and Edge, other HTML files you open from your computer can read these copies."
@@ -197,13 +194,11 @@ Status: planned for version 1.
 
 ### Sharing and validation
 
-Status: planned for version 1.
+Status: partly implemented; the HTML self-copy, the contract data rules for .ics and PDF, and the restore offer and the revision warning on loading are not built, planned for version 1.
 
 - **HTML self-copy** (version 3, after feasibility test): a copy of the app with an embedded rule set and without personal settings; opens directly in "New → From rule set".
 - **No contract data in .ics.** In the PDF only on explicit request, and only the contract part without plan and notes.
-- **Loading:** if the recovery copy of the same `id` is newer, the app offers to restore it (see File operations); then the revision warning applies. Opening runs in two steps in a Web Worker, with a progress bar from the start. **Reading:** its bar has no measure, and Cancel stops opening. **Checking:** its bar shows "rule n of N", Skip opens the file without the hints, and Cancel stops opening. The opened file shows the lists of reading and checking together, sorted by severity; with at least one Error the choice is "Open without these parts" or "Cancel", otherwise "OK".
-- **Refused at once:** one message says why.
-- **Refused with a list:** one dialog lists every Error reading found, each with its own message, so all of them can be fixed in one go.
+- **Loading:** if the recovery copy of the same `id` is newer, the app offers to restore it (see File operations); then the revision warning applies.
 
 ## Operation (UI/UX)
 
@@ -307,19 +302,15 @@ Offline, bilingual, context-sensitive ("?" on every dialog). Chapters: Getting s
 
 | Key | Action |
 | --- | --- |
-| Ctrl+S | save (taken over: the browser's "Save page" doesn't appear; tested in the Firefox ESR) |
-| Ctrl+O | opens the app's Open dialog (see File operations, Open; taken over: the Firefox ESR doesn't open the file picker from a key press) |
 | ? | help |
 
-New, Save as and Close are only available in the menu: Ctrl+N, Ctrl+T and Ctrl+W are reserved by the browser and don't reach the page ([Mozilla bug 1203059](https://bugzilla.mozilla.org/show_bug.cgi?id=1203059)), and Ctrl+Shift+S opens screenshots in Firefox ([Mozilla help](https://support.mozilla.org/en-US/kb/take-screenshots-firefox)). Save and Open stay visible as buttons, because Firefox users can stop pages from taking over shortcuts ("Override Keyboard Shortcuts" in Page Info). A file dropped anywhere on the page is caught, so the browser never navigates away from unsaved changes.
-
-**View example:** "Save as own file" turns it into an own plan file.
+New is only available in the menu, like Save as and Close.
 
 ### Controls, icons and fonts
 
 Status: planned for version 1.
 
-- **File commands:** Open and Save are visible buttons, everything else is in a "File" menu button. No menubar (a `role="menubar"` would collide with the browser's Alt menu). On the phone the File menu merges into the menu button; Save stays visible.
+- **File commands:** the "File" menu also holds New, like Save as and Close.
 
 | Need | Solution |
 | --- | --- |
@@ -433,7 +424,7 @@ Status: moved to `docs/dev/en/explanation/security-choices.md`.
 
 ### Threats and countermeasures
 
-Status: planned for version 1.
+Status: partly implemented; the rows for iCal files, own Typst templates, data in Typst, the .ics export and an HTML file from a foreign source are not built, planned for version 1.
 
 | Input / risk | Example | Countermeasure |
 | --- | --- | --- |
@@ -441,7 +432,6 @@ Status: planned for version 1.
 | Own Typst template | endless loop, file or network access | Typst runs as WASM in a Web Worker with a time limit; it only sees the passed data and the bundled fonts, no files, no network |
 | Data in Typst | injecting Typst code via holiday or note names | data is never inserted into Typst source code, but passed as JSON input and read there |
 | .ics export | broken lines due to commas, semicolons, line breaks | RFC 5545 escaping of all TEXT values, tested |
-| File names when saving | path characters in the contract name | file names reduced to safe characters |
 | HTML file from a foreign source | HTML self-copy or "release" by third parties with malicious code | the help warns: HTML only from the official repository or from people you trust; immutable releases with `SHA256SUMS`, GitHub build provenance (`actions/attest-build-provenance`) and GitHub's release attestation; verification instructions in the README |
 
 ### Content Security Policy

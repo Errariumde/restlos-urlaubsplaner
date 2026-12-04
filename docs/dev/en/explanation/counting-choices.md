@@ -14,6 +14,7 @@ Every day has a required work value: how much work is owed. The user takes a sha
 - **Cost as the overlap with the working time:** leave on time that is free anyway costs nothing, such as half a day on the afternoon of 24 December when work ends at noon. A day never costs more than the work it frees.
 - **A work week with start dates:** a contract with a switch to part-time stays one file.
 - **Own leave under mandatory leave is no problem:** own leave that lies wholly under mandatory leave costs nothing extra.
+- **Mandatory leave on time without work is reported:** a rule author can't otherwise tell that a rule does nothing on a day. The sentence points to the rule or source, because the day itself can't change it.
 - **The lower of two `requiredExactly` values:** when two `requiredExactly` rules give one day different values, the lower one wins. That matches the lowering layers, where a rule can never make a day more expensive.
 - **A time-off need measured on the whole day:** free time from lowered required work covers a need as well as leave does. So the whole day counts, not only its working time.
 - **`leapYearLength` as a warning, not an error:** a survey on 2026-10-18 of python-holidays 0.97 and date-holidays 3.37.0 covered all countries, subdivisions and categories from 2000 to 2040. It found no fixed-date multi-day holiday that crosses the end of February. Everything on 29 February is Easter-based, lunar or a substitute day, so a warning is enough.

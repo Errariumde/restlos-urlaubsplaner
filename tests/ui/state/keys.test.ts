@@ -38,6 +38,24 @@ describe("shortcut", () => {
     expect(press({ key: "k", code: "KeyV" })).toBe("weeks");
   });
 
+  it("opens with Ctrl+O and Cmd+O, also on a Cyrillic layout", () => {
+    expect(press({ key: "o", code: "KeyO", ctrlKey: true })).toBe("open");
+    expect(press({ key: "O", code: "KeyO", metaKey: true })).toBe("open");
+    expect(press({ key: "щ", code: "KeyO", ctrlKey: true })).toBe("open");
+    expect(press({ key: "O", code: "KeyO", ctrlKey: true, shiftKey: true })).toBeUndefined();
+    expect(press({ key: "o", code: "KeyO", ctrlKey: true, altKey: true })).toBeUndefined();
+    expect(press({ key: "o", code: "KeyO" })).toBeUndefined();
+  });
+
+  it("saves with Ctrl+S and Cmd+S, also on a Cyrillic layout", () => {
+    expect(press({ key: "s", code: "KeyS", ctrlKey: true })).toBe("save");
+    expect(press({ key: "s", code: "KeyS", metaKey: true })).toBe("save");
+    expect(press({ key: "ы", code: "KeyS", ctrlKey: true })).toBe("save");
+    expect(press({ key: "S", code: "KeyS", ctrlKey: true, shiftKey: true })).toBeUndefined();
+    expect(press({ key: "s", code: "KeyS", ctrlKey: true, altKey: true })).toBeUndefined();
+    expect(press({ key: "s", code: "KeyS" })).toBeUndefined();
+  });
+
   it("ignores the letters with other modifiers", () => {
     expect(press({ key: "v", code: "KeyV", ctrlKey: true })).toBeUndefined();
     expect(press({ key: "v", code: "KeyV", metaKey: true })).toBeUndefined();

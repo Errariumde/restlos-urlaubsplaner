@@ -1,0 +1,204 @@
+<!--
+SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
+SPDX-License-Identifier: EUPL-1.2
+-->
+<script lang="ts">
+  import type { Snippet } from "svelte";
+
+  interface Props {
+    open: boolean;
+    /** The `<dialog>` element's id, for code that tells one modal dialog from the others. */
+    id?: string | undefined;
+    /** Shown as the dialog's heading, and its accessible name. */
+    title: string;
+    /**
+     * Called on Escape. The dialog stays open until the owner sets `open` to false: Escape is Cancel, or OK
+     * where OK is the only choice.
+     */
+    onescape: () => void;
+    /** Where the focus goes on close. Unset: the element that had the focus when the dialog opened, if it is still there. */
+    opener?: HTMLElement | undefined;
+    /** The content, between the heading and the actions; it scrolls when the window is too low. */
+    children: Snippet;
+    /** The buttons, at the end. The first enabled one takes the focus on opening. */
+    actions: Snippet;
+  }
+
+  let { open, id, title, onescape, opener, children, actions }: Props = $props();
+
+  const uid = $props.id();
+
+  let dialog = $state<HTMLDialogElement>();
+  let actionsElement = $state<HTMLDivElement>();
+  let content = $state<HTMLDivElement>();
+  let contentInner = $state<HTMLDivElement>();
+
+  /** The element that had the focus when the dialog opened. */
+  let previous: HTMLElement | undefined;
+  /** Whether a key was the last input in the dialog: then the focus that goes back shows its ring. */
+  let byKey = false;
+  /** Whether this component closed the dialog, because `open` turned false: then the close is not the owner's to answer. */
+  let closing = false;
+
+  $effect(() => {
+    if (!dialog) return;
+    if (open && !dialog.open) {
+      previous = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+      byKey = false;
+      dialog.showModal();
+      // showModal() focuses the first focusable element in the content; the choice belongs on the first action.
+      actionsElement?.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
+    } else if (!open && dialog.open) {
+      closing = true;
+      dialog.close();
+    }
+  });
+
+  /**
+   * While the content is taller than its box and scrolls, the box is a Tab stop, a group named by the title, so keys
+   * can scroll it: WebKit doesn't make a scrolling box focusable by itself. Set here rather than in the markup, where
+   * a static check can't see that the role and the tab stop come and go together. The box keeps its size once the
+   * dialog reaches its greatest height while the content grows, so both are watched.
+   */
+  $effect(() => {
+    if (!content || !contentInner) return;
+    const box = content;
+    const titleId = `${uid}-title`;
+    const observer = new ResizeObserver(() => {
+      if (box.scrollHeight > box.clientHeight) {
+        box.tabIndex = 0;
+        box.setAttribute("role", "group");
+        box.setAttribute("aria-labelledby", titleId);
+      } else {
+        box.removeAttribute("tabindex");
+        box.removeAttribute("role");
+        box.removeAttribute("aria-labelledby");
+      }
+    });
+    observer.observe(box);
+    observer.observe(contentInner);
+    return () => observer.disconnect();
+  });
+
+  // A dialog removed from the page while open fires no close event; the focus still goes back.
+  $effect(() => {
+    const element = dialog;
+    if (!element) return;
+    return () => {
+      if (element.open) restoreFocus();
+    };
+  });
+
+  /**
+   * Firefox doesn't show the ring on the focus a dialog gives back, even after Escape, and focusing an element
+   * that has the focus changes nothing. So the target lets go of the focus and takes it again, with the ring
+   * when a key closed the dialog.
+   */
+  function restoreFocus(): void {
+    // An opener the owner named but that left the page gives way to the element that had the focus.
+    const target = [opener, previous].find((element) => element?.isConnected);
+    previous = undefined;
+    if (!target) return;
+    if (document.activeElement === target) target.blur();
+    target.focus({ focusVisible: byKey });
+  }
+
+  /** Escape: the owner decides, and closes the dialog by setting `open` to false. */
+  function handleCancel(event: Event): void {
+    event.preventDefault();
+    onescape();
+  }
+
+  /**
+   * A close this component didn't make while `open` is still true came from the browser: Chromium closes the
+   * dialog on a second Escape without a click or key in between, and doesn't let the page prevent it.
+   */
+  function handleClose(): void {
+    const ours = closing;
+    closing = false;
+    // Opened again before the close event came: the focus stays in the dialog.
+    if (dialog?.open) return;
+    if (!ours && open) onescape();
+    restoreFocus();
+  }
+</script>
+
+<dialog
+  bind:this={dialog}
+  {id}
+  class="dialog"
+  aria-labelledby="{uid}-title"
+  oncancel={handleCancel}
+  onclose={handleClose}
+  onkeydown={() => (byKey = true)}
+  onpointerdown={() => (byKey = false)}
+>
+  <h2 id="{uid}-title">{title}</h2>
+  <div bind:this={content} class="content">
+    <div class="inner" bind:this={contentInner}>
+      {@render children()}
+    </div>
+  </div>
+  <div class="actions" bind:this={actionsElement}>
+    {@render actions()}
+  </div>
+</dialog>
+
+<style>
+  @layer components {
+    /* In the middle of the window (the browser's place for a modal dialog), the content scrolling between the title and the actions. */
+    .dialog {
+      inline-size: 100%;
+      max-inline-size: min(40rem, 100% - 2rem);
+      max-block-size: 85dvh;
+      /* The base styles take every margin away; the browser centres a modal dialog with auto margins. */
+      margin: auto;
+      padding: 0;
+      border: 1px solid var(--r-border-strong);
+      border-radius: var(--radius-sheet);
+      background: var(--r-surface-raised);
+      color: var(--r-text);
+    }
+
+    .dialog[open] {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .dialog::backdrop {
+      background: var(--r-backdrop);
+    }
+
+    h2 {
+      margin: 0;
+      padding: var(--space-4) var(--space-4) var(--space-3);
+      font-size: var(--font-size-3);
+    }
+
+    .content {
+      flex: 1 1 auto;
+      min-block-size: 0;
+      overflow: auto;
+      padding-inline: var(--space-4);
+    }
+
+    /* The focus ring of the scrolling box lies inside it: outside, the dialog's edges and the title would cut it. */
+    .content:focus-visible {
+      outline-offset: -2px;
+    }
+
+    .inner {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: end;
+      gap: var(--space-2);
+      padding: var(--space-4);
+    }
+  }
+</style>

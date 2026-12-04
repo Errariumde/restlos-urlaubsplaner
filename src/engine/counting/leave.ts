@@ -181,6 +181,28 @@ export function overlappingOtherPlanIds(required: Pick<RequiredWork, "value" | "
 }
 
 /**
+ * The rules (`ruleIds`) and calendar sources (`sourceIds`) of the mandatory pieces that overlap none of the work
+ * block, each once, in input order. Where such a piece lies doesn't depend on other plans' leave. Throws RangeError
+ * for units or spans out of range.
+ */
+export function mandatoryOffWork(
+  required: Pick<RequiredWork, "value" | "freePart">,
+  pieces: readonly LeavePiece[],
+): { ruleIds: string[]; sourceIds: string[] } {
+  const r = required.value;
+  checkInputs(r, pieces);
+  const a = blockStart(required);
+  const ruleIds = new Set<string>();
+  const sourceIds = new Set<string>();
+  for (const piece of pieces) {
+    if (piece.kind !== "mandatory" || measureWithin([pieceSpan(piece)], a, a + r) > 0) continue;
+    if (piece.ruleId !== undefined) ruleIds.add(piece.ruleId);
+    if (piece.sourceId !== undefined) sourceIds.add(piece.sourceId);
+  }
+  return { ruleIds: [...ruleIds], sourceIds: [...sourceIds] };
+}
+
+/**
  * Cost of one day and where its free time lies, all in day positions. The work block of length `required.value`
  * starts at 0 or ends at 480 as `required.freePart` says (see `DayLeave`). Leave lies where it lies in the day,
  * also on time without work, but is charged only where it overlaps the work: mandatory leave where no other plan's

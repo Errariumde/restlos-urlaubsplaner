@@ -1,8 +1,8 @@
 ---
-status: open
+status: in-progress
 priority:
 area: UI
-branch:
+branch: wp-real-files
 created: 2026-11-04
 closed:
 ---
@@ -28,13 +28,15 @@ The UI's engine worker opens only the bundled example so far. Two gaps show once
 
 ## Acceptance criteria
 
-- [ ] Opening a rule set follows the spec's flow instead of the refusal `notAPlan`.
-- [ ] The worker passes the read report to the UI with the opened state, and the open dialog shows it.
-- [ ] Tests cover a rule set, a plan with read warnings and a refused file.
+- [x] A rule set is checked and named; planning with it and editing it come with New → From rule set and the rule set editor.
+- [x] The worker passes the read report to the UI with the opened state, and the open dialog shows it.
+- [x] Tests cover a rule set, a plan with read warnings and a refused file.
 
 ## Notes
 
 Found while closing the `ui` branch.
+
+The open dialog shows the report and the hints, and a rule set ends with a notice that restlos can't plan with it or edit it yet (`docs/dev/en/reference/file-operations.md`). Tests: `tests/ui/worker/session.test.ts` and `e2e/open.spec.ts`.
 
 Opening real files is what lets users reach plans and rule sets the example doesn't show: another smallest leave unit (below ½, or whole days) and other working time (a part-time day, a day rule with the free time at the start, a `mandatory` rule beside lowered work). With them, these follow-ups of the leave bar become visible, so decide whether they come before this issue or with it:
 

@@ -69,6 +69,11 @@ describe("the icon files", () => {
     expect(files.sort()).toEqual(Object.values(ICON_FILES).map((name) => `${name}.svg`).sort());
   });
 
+  it("are 15, with save", () => {
+    expect(Object.keys(ICON_FILES)).toHaveLength(15);
+    expect(ICON_FILES.save).toBe("save");
+  });
+
   it.each(Object.values(ICON_FILES))("%s.svg holds only svg, path, circle, rect, line and polyline", (name) => {
     const text = readFileSync(`${ICON_DIRECTORY}${name}.svg`, "utf8");
     const icon = parseIcon(text);

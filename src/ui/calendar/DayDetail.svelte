@@ -19,7 +19,7 @@ SPDX-License-Identifier: EUPL-1.2
   import { lineStyle, sourceAccent } from "./cell-lanes.ts";
   import { amountText, dayDetail, percent, reasonText } from "./detail.ts";
   import LeaveBar from "./LeaveBar.svelte";
-  import { problemText } from "./problems.ts";
+  import { problemSentence } from "./problems.ts";
   import SheetStatus from "./SheetStatus.svelte";
 
   interface Props {
@@ -128,8 +128,8 @@ SPDX-License-Identifier: EUPL-1.2
     </ul>
     {#if detail.problems.length > 0}
       <ul class="part problems" aria-label={i18n.t("detail.problems")}>
-        {#each detail.problems as code, index (index)}
-          <li>{problemText(code, words.t)}</li>
+        {#each detail.problems as problem, index (index)}
+          <li>{problemSentence(problem, meta, words)}</li>
         {/each}
       </ul>
     {/if}

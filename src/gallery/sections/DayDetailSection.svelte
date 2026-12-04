@@ -22,8 +22,8 @@ SPDX-License-Identifier: EUPL-1.2
     if (!example) return {};
     const opened: Partial<Record<PlanName, PlanState>> = {};
     for (const name of ["situations", "quarters", "sixteenths"] as const) {
-      const state = sessions[name].open(planText(name, example, t), true);
-      if (!("refused" in state)) opened[name] = state;
+      const outcome = sessions[name].open(planText(name, example, t), true);
+      if (outcome.kind === "plan") opened[name] = outcome.state;
     }
     return opened;
   });
