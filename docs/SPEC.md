@@ -129,12 +129,12 @@ Status: partly implemented; the double-click of the installed web app is not bui
 
 ### What is stored where
 
-Status: partly implemented; the stored language, mode, view, alignment, calendar weeks, single-key shortcuts, recovery copies switch with its control and half-day times with their export and import, the revision record and the recovery copy are built, the rest of this section is not, planned for version 1.
+Status: partly implemented; the stored language, mode, colour scheme, view, alignment, calendar weeks, single-key shortcuts, recovery copies switch with its control and half-day times with their export and import, the revision record and the recovery copy are built, the rest of this section is not, planned for version 1.
 
 | Content | Location |
 | --- | --- |
-| Active color scheme, own color schemes | device settings (IndexedDB) |
-| Color schemes in the exported and imported settings | `.einstellungen.json` |
+| Own color schemes | device settings (IndexedDB) |
+| Own color schemes in the exported and imported settings | `.einstellungen.json` |
 
 If a plan file or rule set contains a color scheme, the app asks on first opening "Use colors from file?"; on "Yes" the scheme is added to the own color schemes in the device settings and activated. The answer is remembered via the file's `id`.
 
@@ -196,12 +196,11 @@ Status: moved to `docs/dev/en/reference/problems.md`.
 
 ### Colors, light and dark mode
 
-Status: partly implemented; the schemes besides "Standard", user schemes, their editor and a print palette for each scheme are not built, planned for version 1.
+Status: partly implemented; the built-in schemes with their print palette are built and moved to `docs/dev/en/reference/colors.md` and `docs/dev/en/reference/print.md`, duplicating a built-in scheme, user schemes and their editor are not (issue 0144, own colour schemes and their editor), planned for version 1.
 
-- **Color scheme:** built in besides "Standard" (`docs/dev/en/reference/colors.md`, "Colour schemes"): "High contrast", "Color vision deficiency" (Okabe-Ito); not changeable, only duplicable.
+- **Color scheme:** the built-in schemes are not changeable, only duplicable.
 - **User schemes** are written with `style.setProperty()`, one value per role for both modes (`docs/dev/en/reference/colors.md`, "Mode").
 - **Editor in version 1:** choose a color per role and mode, preview on a sample month. Contrast check with warning only in version 3.
-- **Print/PDF** uses its own light print palette per scheme. The browser print of "Standard" takes its light values and the paper tokens (`docs/dev/en/reference/print.md`, "Paper").
 
 ### Multilingual support (from the start)
 
@@ -209,15 +208,13 @@ Status: moved to `docs/dev/en/reference/multilingual-support.md`.
 
 ### Accessibility
 
-Status: planned for version 1.
-
-Forced colours for the day types and the allowance bar are not built yet: issue 0040 (forced colours: day types and the allowance bar).
+Status: moved to `docs/dev/en/reference/accessibility.md`.
 
 ### Built-in help
 
-Status: partly implemented; the help with its topics and the chapter "About/Licenses", as the help dialog's About page, are built and moved to `docs/dev/en/reference/help.md` and `docs/dev/en/reference/about.md`, the chapters "Colors" and installing the web app with file association are not, planned for version 1.
+Status: partly implemented; the help with its topics, the chapter "Colors" and the chapter "About/Licenses", as the help dialog's About page, are built and moved to `docs/dev/en/reference/help.md` and `docs/dev/en/reference/about.md`, the chapter on installing the web app with file association is not, planned for version 1.
 
-Chapters still to write: Colors; in "Plan file, rule set and saving", installing the web app with file association.
+Chapters still to write: in "Plan file, rule set and saving", installing the web app with file association.
 
 ### Controls, icons and fonts
 
@@ -282,9 +279,7 @@ All outputs (.ics, PDF, JSON) read the same computed state; no output recalculat
 | Date arithmetic | daylight saving time changes | Vitest |
 | iCal | real example files (Google, Outlook, Thunderbird) | Vitest + ical.js |
 | Files | migration | Vitest + fast-check |
-| Colors | contrast of the schemes | small check scripts |
 | End-to-end | Pro HTML via `file://` in Firefox (Playwright build), Chromium, WebKit | Playwright |
-| Components, accessibility, keyboard | the component gallery shows every component in the three schemes | Playwright |
 
 ## Dependencies and supply chain
 

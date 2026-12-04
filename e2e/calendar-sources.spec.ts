@@ -194,8 +194,9 @@ test.describe("on a wide screen", () => {
     await expect(dialog(page)).toBeHidden();
     // No result to show: the colour names itself.
     await expect(hintLine(page)).not.toContainText("Projektphase");
-    const line = legend(page).getByRole("listitem").filter({ hasText: "Projektphase" }).locator(".line");
-    await expect(line).toHaveAttribute("style", /--r-accent-5/);
+    // The accent sits on the legend's item, so forced colours can set the line's own.
+    const item = legend(page).getByRole("listitem").filter({ hasText: "Projektphase" });
+    await expect(item).toHaveAttribute("style", /--r-accent-5/);
     // A new opening has only the eight slots.
     await openSources(page);
     await edit(page, "Projektphase").click();

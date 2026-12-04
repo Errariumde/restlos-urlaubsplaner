@@ -93,7 +93,13 @@ What `beforeprint` mounts (`viewSheet` in `src/ui/print/sheet.ts`):
 ### Paper
 
 - **Scheme:** the print root has `color-scheme: light`, `forced-color-adjust: none` and `print-color-adjust: exact`. Every colour role takes its light value ([Mode](colors.md#mode)), whatever the mode and forced colours. While a sheet is mounted, print media gives `<html>` and `body` the light scheme, `forced-color-adjust: none` and the paper colour too.
-- **Print tokens:** `src/ui/styles/tokens.css` has four colours that are the same in both modes:
+- **Colour schemes:** the print root inherits `data-scheme` from `<html>`, so it takes the light values of the chosen [colour scheme](colors.md#colour-schemes). Three kinds of roles reach the paper, and they are all a scheme changes there:
+  - the fill of a share of own leave, `--r-leave-half` at 45 % opacity;
+  - the fill of a share of mandatory leave, `--r-mandatory` at 35 % opacity;
+  - the lines of the calendar sources, in the cells and in the legend, in the accent slot that draws the source on screen (`--r-accent-1` to `--r-accent-8`, [Layers](day-cell.md#layers)).
+- **Nothing else of a scheme:** the day types print as letters, and digits and letters print in `--r-print-ink` or `--r-print-muted` on the paper ([Marks without colour](#marks-without-colour)). So no day-type fill, no pattern and no text halo of the screen's day cells, and none of a scheme's non-colour properties, reaches the paper: "High contrast"'s opaque pattern and its halos, and "Colorblind-friendly"'s white digits on leave with their halo, are the screen's only.
+- **The `.typ` export:** independent of the scheme. Its data names no colours, and the library's blocks draw the same colours in every scheme ([Typst export](typst-export.md#the-days-of-a-wall-sheet)).
+- **Print tokens:** `src/ui/styles/tokens.css` has four colours that are the same in both modes and in every scheme:
 
 | Token | Value | Use |
 | --- | --- | --- |

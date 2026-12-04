@@ -1,10 +1,10 @@
 ---
-status: waiting
+status: done
 priority: 2
 area: dependencies
 branch: wp-tooling
 created: 2026-12-01
-closed:
+closed: 2026-12-04
 ---
 <!--
 SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
@@ -27,7 +27,7 @@ Question: is `@isaacs/nonrecursive-glob-match` 1.1.0 accepted as a transitive de
 
 ## Acceptance criteria
 
-- [ ] The maintainer has picked an option, and the tree matches it.
+- [x] The maintainer has picked an option, and the tree matches it.
 
 ## Notes
 
@@ -38,3 +38,5 @@ Options:
 - **(c) An `overrides` entry:** ruled out, because it cannot remove a dependency of minimatch 11.
 
 Recommendation: (a). The package is small, from the author of minimatch, which the tree already trusts, and it removes the minimatch finding.
+
+Decision: on 2026-12-04 the maintainer accepted option (a). eslint 10.15.0 and typescript-eslint 8.73.0 stay, with `@isaacs/nonrecursive-glob-match` 1.1.0 in the lockfile as a transitive dev dependency. The tree already matches.

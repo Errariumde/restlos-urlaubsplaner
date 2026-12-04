@@ -474,7 +474,9 @@ describe("apply", () => {
   it("sets every valid field at once, also those without a row", async () => {
     const { dialog, sent, nextFrame } = setup();
     dialog.setTime("morningTo", "13:00");
-    await dialog.pick(picked(settingsFile({ language: "de", mode: "dark", view: "tiles", weeks: "no", later: 1, halves: HALVES })));
+    // "x-1" stands for a colour scheme of a later version: invalid here, so the device keeps its own.
+    await dialog.pick(picked(settingsFile({ language: "de", mode: "dark", scheme: "x-1", view: "tiles", weeks: "no", later: 1, halves: HALVES })));
+    expect(dialog.imported?.content.invalid).toEqual(["scheme", "weeks"]);
     void dialog.apply();
     const halves = { morning: { from: 420, to: 660 }, afternoon: { from: 690, to: 930 } };
     expect(sent).toEqual([["all", { language: "de", mode: "dark", view: "tiles", halves }]]);

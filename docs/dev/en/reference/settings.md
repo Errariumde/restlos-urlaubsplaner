@@ -35,6 +35,7 @@ Four fieldsets and the fieldset of the [export and import](#export-and-import), 
 | --- | --- | --- |
 | "Anzeige" ("Display", `settings.display`) | the labelled [language switch](multilingual-support.md#language) | `language` |
 | | "Darstellung" ("Color mode", `toolbar.mode`): "Hell", "Dunkel", "Automatisch" ("Light", "Dark", "Auto") | `mode` |
+| | "Farbschema" ("Color scheme", `settings.scheme`): the [colour schemes](colors.md#colour-schemes) "Standard", "Hoher Kontrast", "Farbenblind-freundlich" ("Standard", "High contrast", "Colorblind-friendly") | `scheme` |
 | | "Ansicht" ("View", `toolbar.view`): "Kacheln", "Spalten" ("Tiles", "Columns") | `view` |
 | | the checkbox "Kalenderwochen" ("Calendar weeks", `toolbar.weeks`) | `weeks` |
 | | the checkbox "Nach Wochentag ausrichten" ("Align by weekday", `toolbar.align`) | `align` |
@@ -43,6 +44,7 @@ Four fieldsets and the fieldset of the [export and import](#export-and-import), 
 | "Wiederherstellung" ("Recovery", `settings.recovery`) | the checkbox "Wiederherstellungskopien behalten" ("Keep recovery copies", `settings.recoveryCopies`) and what the browser keeps of plans ([Recovery](#recovery)) | `recovery` |
 
 - **Switches:** the mode and view switches have no icons. Each switch has its visible label above it, which names its group (`aria-labelledby`). The segments of a switch wrap in this dialog only.
+- **Colour scheme:** a radio group (`src/ui/controls/RadioGroup.svelte`), each option with its description below it, always shown, which describes its radio: "Ruhige Farben mit hellen Flächen für die Tagesarten." (`settings.scheme.standard.description`), "Wenn du schlecht siehst: kräftige Ränder, dunkle Muster auf den Tagesarten und Schrift mit stärkstem Kontrast." (`settings.scheme.contrast.description`), "Wenn du Rot und Grün oder Blau und Gelb schwer unterscheidest: Farben, die dabei unterscheidbar bleiben." (`settings.scheme.cvd.description`); the English texts are in `src/ui/i18n/en.json`. The hint "Gilt hell und dunkel." ("Applies in light and dark mode.", `settings.schemeHint`) describes the group. While `(forced-colors: active)` matches, a second hint follows it and describes the group too (`settings.schemeForced`): it says that the system's contrast theme replaces the scheme's colours. It comes and goes with the media query. The arrow keys choose a scheme, which applies at once, and the focus stays on its radio. Below the group, a [More about this button](controls.md#more-about-this-button) with the subject "Farbschema" (`settings.scheme`) opens the help topic `colors` at its section `schemes`.
 - **Alignment:** its checkbox shows in both views. The hint "Wirkt nur in der Ansicht „Spalten“." ("Only has an effect in the “Columns” view.", `settings.alignHint`) describes it.
 - **Shortcuts:** a text below the checkbox describes it. It names the keys V, W, K and `?`, when to turn them off, and the keys that stay (`settings.shortcutsHint`; [Views](keyboard-shortcuts.md#views), [Help](keyboard-shortcuts.md#help)).
 
@@ -50,7 +52,7 @@ Four fieldsets and the fieldset of the [export and import](#export-and-import), 
 
 - **At once:** a change applies to the app behind the dialog and is stored at once. The focus stays where it is. Only the [recovery copies' switch](#recovery) is stored first, and turning it off asks first when there are copies.
 - **Language:** the dialog's texts follow a change of the language, and the title isn't focused again.
-- **Other tabs:** the controls show the settings as they are. A change that [another tab](files.md#what-is-stored-where) makes to the language, the mode, the single-key shortcuts, the recovery copies' switch or the half-day times therefore shows in the open dialog, unannounced; the other settings reach it at the next start (`isFollowed` in `src/ui/state/settings.svelte.ts`).
+- **Other tabs:** the controls show the settings as they are. A change that [another tab](files.md#what-is-stored-where) makes to the language, the mode, the colour scheme, the single-key shortcuts, the recovery copies' switch or the half-day times therefore shows in the open dialog, unannounced; the other settings reach it at the next start (`isFollowed` in `src/ui/state/settings.svelte.ts`).
 
 ## Half-day times
 
@@ -74,7 +76,7 @@ The last fieldset is "Einstellungen sichern" ("Back up settings", `settings.back
 | any other | "Sichere sie, bevor du restlos aktualisierst oder die HTML-Datei von restlos verschiebst." |
 | `"none"` | "Exportiere sie, um sie nach dem Neuladen wieder zu importieren." |
 
-- **"Exportieren"** ("Export", `settings.export`) downloads `restlos.einstellungen.json` with the values that apply ([Device settings](file-format.md#device-settings)), and the [live line](#live-line) says so. It has all eight fields, or all but `recovery` while no recovery copies are [possible](#recovery). With an invalid half-day time, the message names the times in the file. The export isn't one of the plan's downloads, so no [download note](file-operations.md#download-note) follows.
+- **"Exportieren"** ("Export", `settings.export`) downloads `restlos.einstellungen.json` with the values that apply ([Device settings](file-format.md#device-settings)), and the [live line](#live-line) says so. It has all nine fields, or all but `recovery` while no recovery copies are [possible](#recovery). With an invalid half-day time, the message names the times in the file. The export isn't one of the plan's downloads, so no [download note](file-operations.md#download-note) follows.
 - **"Importieren…"** ("Import…", `settings.import`) opens the browser's file picker, from a file input inside the dialog. A cancelled picker changes nothing.
 - **While the file is read,** "Importieren…" is unavailable and keeps the focus (`ariaDisabled`). An answer that comes after a close, a new opening or another pick changes nothing.
 - **Then** the [import page](#import-page) shows, or a [refusal](#refusals).
@@ -138,7 +140,7 @@ The page takes the place of the controls. The dialog keeps its title, and nothin
 - **Heading:** "Einstellungen importieren" ("Import settings", `settings.import.title`), a level-3 heading with `tabindex="-1"`. It takes the focus, with the content at its top.
 - **Intro** (`settings.import.intro`, the English texts in `src/ui/i18n/en.json`): "Aus „{file}“. Deine bisherigen Werte werden ersetzt; exportiere sie vorher, wenn du sie behalten willst.", or without a change "Aus „{file}“. Diese Datei ändert nichts.". `shownNames` prepares the file's name ([Device settings](file-format.md#device-settings)).
 - **Changes:** a list with one row per field that differs, in the fields' order: "{name}: jetzt {from}, danach {to}." (`settings.import.change`). The name is the label of the field's control. The language is "Sprache" ("Language").
-- **Values:** the language is "Deutsch" or "Englisch" ("German", "English"), a checkbox "an" or "aus" ("on", "off"). The mode and the view have their segments' labels, and the half-day times are one text (`settings.halvesValue`).
+- **Values:** the language is "Deutsch" or "Englisch" ("German", "English"), a checkbox "an" or "aus" ("on", "off"). The mode and the view have their segments' labels, the colour scheme its option's label, and the half-day times are one text (`settings.halvesValue`).
 - **Not taken over:** unknown fields and invalid values are named in the notice style with the icon `warning` (`settings.import.unknown`, `settings.import.invalid`). Unknown fields are quoted, the first five and the number of the others, or all six of six. The notice shows only when there are any.
 - **Recovery copies:** a file that turns them off, while they are possible and there are any, has a warning after that notice, in the same style with the text of the [confirmation page](#confirmation-page). It describes the button, which is then "Übernehmen und Kopien löschen" ("Apply and delete copies", `settings.import.applyDelete`). The copies are counted before the page shows. The warning goes when another tab turns the copies off. While no copies are possible, the file's `recovery` is left out: it has no row and isn't set. A page that warned keeps its row, and its button fails then.
 - **Another tab's change:** the rows and their values follow the settings while the page shows. A row goes once its value is the file's.

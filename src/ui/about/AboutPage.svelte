@@ -44,11 +44,13 @@ SPDX-License-Identifier: EUPL-1.2
   let logo = $state<string>();
 
   /**
-   * Reads the page's text colour into the logo, and again when the app's mode, the system's colour scheme or forced
-   * colours change. The colour is computed by the browser, so it can't be derived; the attachment reruns on a mode change.
+   * Reads the page's text colour into the logo, and again when the app's mode or colour scheme, the system's colour
+   * scheme or forced colours change. The colour is computed by the browser, so it can't be derived; the attachment reruns
+   * on a change of the mode or the colour scheme, also one from another tab.
    */
   function readColour(element: HTMLDivElement): () => void {
     void settings.values.mode;
+    void settings.values.scheme;
     const update = (): void => {
       logo = logoUrl(data.logo, getComputedStyle(element).color);
     };

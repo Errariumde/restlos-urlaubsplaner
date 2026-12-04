@@ -11,6 +11,7 @@ const NONE: SettingsFile = { values: {}, unknown: [], invalid: [] };
 const CHOSEN: Settings = {
   language: "de",
   mode: "dark",
+  scheme: "cvd",
   view: "columns",
   weeks: false,
   align: true,
@@ -32,6 +33,7 @@ describe("writeSettings", () => {
   "settings": {
     "language": "en",
     "mode": "auto",
+    "scheme": "standard",
     "view": "tiles",
     "weeks": true,
     "align": false,
@@ -68,7 +70,7 @@ describe("writeSettings", () => {
 
   it("names the file and the fields", () => {
     expect(SETTINGS_FILE_NAME).toBe("restlos.einstellungen.json");
-    expect(FIELDS).toEqual(["language", "mode", "view", "weeks", "align", "shortcuts", "recovery", "halves"]);
+    expect(FIELDS).toEqual(["language", "mode", "scheme", "view", "weeks", "align", "shortcuts", "recovery", "halves"]);
   });
 });
 
@@ -146,6 +148,8 @@ describe("readSettings reads", () => {
   it.each([
     ["language", [1, null, "auto", "fr", "DE", ["de"]]],
     ["mode", [1, null, "dim", ["dark"]]],
+    // "x-1" stands for a scheme of a later version.
+    ["scheme", [1, null, "x-1", "Standard", ["contrast"]]],
     ["view", [true, null, "rows"]],
     ["weeks", ["true", 1, null]],
     ["align", ["false", 0, null]],
@@ -159,7 +163,7 @@ describe("readSettings reads", () => {
   });
 
   it("names the invalid fields in the fields' order, not the file's", () => {
-    expect(read({ halves: 1, recovery: 1, shortcuts: 1, align: 1, weeks: 1, view: 1, mode: 1, language: 1 })).toEqual({ ...NONE, invalid: FIELDS });
+    expect(read({ halves: 1, recovery: 1, shortcuts: 1, align: 1, weeks: 1, view: 1, scheme: 1, mode: 1, language: 1 })).toEqual({ ...NONE, invalid: FIELDS });
   });
 
   it.each(["24:00", "08:60", "8:00", "08:00:30", "08:00:00", "08:00\n", "", "ab:cd", 480, null])("%j as no time", (from) => {
@@ -217,6 +221,12 @@ describe("changedFields", () => {
   it("gives every field that differs, in the fields' order", () => {
     const reversed = Object.fromEntries(Object.entries(CHOSEN).reverse()) as Partial<Settings>;
     expect(changedFields({ ...NONE, values: reversed }, DEFAULTS, "en")).toEqual(FIELDS);
+  });
+
+  it("leaves the colour scheme out for a file of an older version, which has none", () => {
+    const older = read({ mode: "dark", view: "columns" }) as SettingsFile;
+    expect(older).toEqual({ ...NONE, values: { mode: "dark", view: "columns" } });
+    expect(changedFields(older, { ...DEFAULTS, scheme: "contrast" }, "en")).toEqual(["mode", "view"]);
   });
 
   it("compares the language with the one that shows", () => {

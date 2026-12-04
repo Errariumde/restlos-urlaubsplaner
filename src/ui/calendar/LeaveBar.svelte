@@ -541,7 +541,7 @@ SPDX-License-Identifier: EUPL-1.2
     .segment {
       margin: 0;
       border: 0;
-      background: var(--r-border);
+      background: var(--r-leave-switch);
       color: var(--r-text);
       font: inherit;
       font-weight: 400;
@@ -567,7 +567,20 @@ SPDX-License-Identifier: EUPL-1.2
     }
 
     .segment.pressed .text {
-      text-shadow: 0 0 2px var(--r-leave-aura), 0 0 1px var(--r-leave-aura);
+      text-shadow: var(--on-leave-halo);
+    }
+
+    /*
+     * The other labels on the bar's fills take the scheme's halos too (none in Standard): text-coloured ones over a
+     * switch's stretches and the patterns of time without work, the surface-coloured one over mandatory leave's stripes.
+     */
+    .segment:not(.pressed) .text,
+    .locked .text {
+      text-shadow: var(--text-halo);
+    }
+
+    .locked.mandatory .text {
+      text-shadow: var(--on-mandatory-halo);
     }
 
     .text {

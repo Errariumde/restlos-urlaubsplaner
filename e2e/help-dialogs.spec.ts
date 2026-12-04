@@ -879,6 +879,27 @@ test.describe("Settings and recovery", () => {
     await expectNoPageProblems(page);
   });
 
+  test("settings: Mehr dazu after Farbschema opens the topic colors at its schemes", async ({ page }) => {
+    await openWithCopies(page);
+    await button(page, "Einstellungen…").click();
+    await expect(settingsTitle(page)).toBeFocused();
+    const more = button(settingsDialog(page), "Mehr dazu: Farbschema");
+    await expect(more).toHaveText("Mehr dazu");
+    // After the group's last radio and before the next control.
+    await settingsDialog(page).getByRole("radio", { name: "Standard", exact: true }).focus();
+    await page.keyboard.press("Tab");
+    await expect(more).toBeFocused();
+    await page.keyboard.press("Enter");
+    // The section on the schemes, a level-3 heading under the title "Farben".
+    await expect(helpDialog(page).getByRole("heading", { level: 3, name: "Farbschemas", exact: true })).toBeFocused();
+    await expect(helpDialog(page).getByRole("heading", { level: 2, name: "Farben", exact: true })).toBeAttached();
+    await page.keyboard.press("Escape");
+    await expect(helpDialog(page)).toBeHidden();
+    await expect(settingsDialog(page)).toBeVisible();
+    await expect(more).toBeFocused();
+    await expectNoPageProblems(page);
+  });
+
   test("recovery: ? opens its topic in the dialogs Discard and Off", async ({ page }) => {
     await openWithCopies(page);
     // Discard.

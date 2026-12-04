@@ -260,7 +260,7 @@ export async function recorded(page: Page): Promise<string[]> {
 }
 
 /** Opens the built gallery on one section, locale and mode (`?section=…&locale=…&mode=…`), or on the overview. */
-export async function openGallery(page: Page, params: { section: string; locale: string; mode: string } | undefined): Promise<void> {
+export async function openGallery(page: Page, params: { section: string; locale: string; mode: string; scheme?: string } | undefined): Promise<void> {
   const search = params ? `?${new URLSearchParams(params).toString()}` : "";
   await open(page, GALLERY_URL + search);
 }

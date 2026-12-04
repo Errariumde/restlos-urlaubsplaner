@@ -34,8 +34,9 @@ SPDX-License-Identifier: EUPL-1.2
       </li>
     {/each}
     {#each legend.calendars as calendar (calendar.source.id)}
-      <li>
-        <span class="line {calendar.style}" aria-hidden="true" style:--lane-color="var(--r-accent-{calendar.accent})"></span>
+      <!-- The accent sits on the item, so forced colours can set the line's own. -->
+      <li style:--lane-color="var(--r-accent-{calendar.accent})">
+        <span class="line {calendar.style}" aria-hidden="true"></span>
         {textFor(calendar.source.name, i18n.lang)}
       </li>
     {/each}
@@ -163,13 +164,49 @@ SPDX-License-Identifier: EUPL-1.2
 
     /*
      * Forced colours as in the cells: leave in Highlight, mandatory leave striped, the problem box and the lanes in
-     * the text colour. The day types lose their fills there as in the cells, issue 0040 (forced colours: day types
-     * and the allowance bar).
+     * the text colour, the day types' patterns in GrayText on Canvas on a layer behind the inner mark.
      */
     @media (forced-colors: active) {
       .inner,
       .line {
         forced-color-adjust: none;
+      }
+
+      .swatch {
+        --hatch: repeating-linear-gradient(in srgb 135deg, transparent 0 4px, GrayText 4px 5px);
+        --dots: radial-gradient(circle, GrayText 0 1px, transparent 1.5px) 0 0 / 6px 6px;
+      }
+
+      .weekend::before,
+      .holiday::before,
+      .halfRequired::before,
+      .free::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        forced-color-adjust: none;
+        pointer-events: none;
+      }
+
+      .weekend::before {
+        background: var(--hatch), Canvas;
+      }
+
+      .holiday::before {
+        background: var(--dots), Canvas;
+      }
+
+      /* The work block in the morning, as the cell draws it. */
+      .halfRequired::before {
+        background:
+          linear-gradient(var(--diagonal), transparent 0%, Canvas 0% 50%, transparent 50%),
+          var(--hatch),
+          Canvas;
+      }
+
+      .free::before {
+        background: repeating-linear-gradient(in srgb 45deg, transparent 0 4px, GrayText 4px 5px), var(--hatch), Canvas;
       }
 
       .leave .inner {
@@ -193,8 +230,9 @@ SPDX-License-Identifier: EUPL-1.2
         background: CanvasText;
       }
 
+      /* Every line in the text colour, in its own line style. */
       .line {
-        background: CanvasText;
+        --lane-color: CanvasText;
       }
     }
   }

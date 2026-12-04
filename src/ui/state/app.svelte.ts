@@ -279,6 +279,15 @@ class App {
     settings.set("mode", mode);
   }
 
+  /** Sets `data-scheme` on `<html>` (App.svelte); "standard" is none. */
+  get scheme(): Settings["scheme"] {
+    return settings.values.scheme;
+  }
+
+  set scheme(scheme: Settings["scheme"]) {
+    settings.set("scheme", scheme);
+  }
+
   /** Calendar weeks. */
   get weeks(): boolean {
     return settings.values.weeks;

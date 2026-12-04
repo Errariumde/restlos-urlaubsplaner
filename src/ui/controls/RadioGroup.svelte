@@ -25,6 +25,8 @@ SPDX-License-Identifier: EUPL-1.2
     onchange: (value: string) => void;
     /** A line below the group that describes it as a whole. */
     hint?: string | undefined;
+    /** A second line below the hint that describes the group too, such as one that shows only in a passing state. */
+    note?: string | undefined;
     /** An error below the hint, which describes the group and each radio too. */
     error?: string | undefined;
     /**
@@ -47,10 +49,10 @@ SPDX-License-Identifier: EUPL-1.2
     swatch?: Snippet<[string]> | undefined;
   }
 
-  let { legend, options, value, onchange, hint, error, layout = "column", legendSize = "8rem", columns, element = $bindable(), swatch }: Props = $props();
+  let { legend, options, value, onchange, hint, note, error, layout = "column", legendSize = "8rem", columns, element = $bindable(), swatch }: Props = $props();
 
   const uid = $props.id();
-  const describedBy = $derived([hint ? `${uid}-hint` : undefined, error ? `${uid}-error` : undefined].filter(Boolean).join(" ") || undefined);
+  const describedBy = $derived([hint ? `${uid}-hint` : undefined, note ? `${uid}-note` : undefined, error ? `${uid}-error` : undefined].filter(Boolean).join(" ") || undefined);
   let inputs = $state<HTMLInputElement[]>([]);
 
   $effect(() => {
@@ -111,6 +113,9 @@ SPDX-License-Identifier: EUPL-1.2
   </div>
   {#if hint}
     <p id="{uid}-hint" class="field-hint">{hint}</p>
+  {/if}
+  {#if note}
+    <p id="{uid}-note" class="field-hint">{note}</p>
   {/if}
   {#if error}
     <p id="{uid}-error" class="field-error"><Icon name="warning" /><span>{error}</span></p>

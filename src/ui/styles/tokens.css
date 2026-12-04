@@ -1,7 +1,10 @@
 /* SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors */
 /* SPDX-License-Identifier: EUPL-1.2 */
 
-/* The design tokens. This file is the scheme "Standard"; a user scheme, planned, will overwrite the --r-* properties with style.setProperty().
+/* The design tokens. The block :root is the scheme "Standard"; each other built-in scheme is a block :root[data-scheme="<id>"]
+   below it that overrides colour roles and the non-colour properties that differ per scheme (App.svelte sets
+   data-scheme on <html>; docs/dev/en/reference/colors.md, "Colour schemes"). A user scheme, planned, will overwrite the
+   --r-* properties with style.setProperty(). Only colour roles start with --r-: the contrast test reads each of them as a colour.
    Each role is light-dark(<light>, <dark>), so a scheme sets one value per role for both modes, and the mode is only
    color-scheme on <html>: light, dark or "light dark", which follows prefers-color-scheme. App.svelte sets it from the mode
    (docs/dev/en/reference/colors.md, "Mode"). Colours exist only in this file.
@@ -27,9 +30,9 @@
     --r-text-muted: light-dark(oklch(45% calc(var(--nk) * 0.014) var(--nh)), oklch(73% calc(var(--nk) * 0.01) var(--nh)));
 
     /* Actions */
-    --r-primary: light-dark(oklch(37% 0.11 258), oklch(50% 0.1 258));
+    --r-primary: light-dark(oklch(37% 0.11 258), oklch(51% 0.1 258));
     --r-on-primary: white;
-    --r-primary-hover: light-dark(oklch(31% 0.1 258), oklch(54% 0.1 258));
+    --r-primary-hover: light-dark(oklch(31% 0.1 258), oklch(55% 0.1 258));
     --r-focus: light-dark(oklch(45% 0.19 262), oklch(78% 0.13 262));
 
     /* Controls (docs/dev/en/reference/controls.md, "Buttons"): the fill is --r-surface-raised, one step lighter than the surface; the bottom edge is
@@ -52,16 +55,22 @@
     --r-mandatory: light-dark(oklch(48% 0.15 295), oklch(72% 0.12 295));
     /* The second stripe of mandatory leave. */
     --r-mandatory-stripe: color-mix(in oklab, var(--r-mandatory) 72%, var(--r-text));
-    /* The day number on leave, full or half: the text colour of the mode, about 5:1 on the leave blue in both. */
+    /* The day number on a whole day of own leave (a share's number takes --r-on-share): the text colour of the mode,
+       about 5:1 on the leave blue in both. */
     --r-on-leave: light-dark(oklch(22% calc(var(--nk) * 0.012) var(--nh)), oklch(97% calc(var(--nk) * 0.006) var(--nh)));
+    /* The day number on a share of leave, own or mandatory, which stands mostly on the surface: in Standard the digits of leave. */
+    --r-on-share: var(--r-on-leave);
     /* The day number on a mandatory leave fill; its dark-mode purple is light, so the digits stay dark. */
     --r-on-mandatory: light-dark(oklch(100% 0 var(--nh)), oklch(17% calc(var(--nk) * 0.006) var(--nh)));
     /* A halo in the surface colour around the digits on leave, in both modes: it keeps them clear of the blue's
        edges and readable where a half day's digits cross from the blue to the surface. */
     --r-leave-aura: var(--r-surface);
+    /* The fill of a leave switch in the day detail where no leave is taken; its label is in the text colour. */
+    --r-leave-switch: var(--r-border);
     /* The patterns that tell the day types apart besides their colour (weekend hatch, holiday dots). */
     --r-day-pattern: light-dark(oklch(22% calc(var(--nk) * 0.012) var(--nh) / 0.14), oklch(93% calc(var(--nk) * 0.006) var(--nh) / 0.13));
-    --r-other-plan: light-dark(oklch(50% 0.17 320), oklch(75% 0.13 320));
+    /* Another plan: told apart from mandatory leave and the accents by lightness (docs/dev/en/reference/colors.md, "Other plan colour"). */
+    --r-other-plan: light-dark(oklch(40% 0.17 320), oklch(85% 0.12 320));
     /*
      * The fills of the day types and of mandatory leave, pattern and colour: the cells, the detail's bars and the
      * legend draw them alike (docs/dev/en/reference/day-cell.md, "Layers").
@@ -94,13 +103,30 @@
     --r-accent-7: light-dark(oklch(50% 0.1 30), oklch(72% 0.1 30));
     --r-accent-8: light-dark(oklch(50% 0.02 250), oklch(75% 0.02 250));
 
-    /* Paper (docs/dev/en/reference/print.md, "Paper"): the print root takes the light value of every role above, and
-       these for the paper, the ink, the grid's lines and the thinner text of days without work, the same in both modes. */
+    /* Paper (docs/dev/en/reference/print.md, "Paper"): the print root takes the light value of every role of the chosen
+       scheme, and these for the paper, the ink, the grid's lines and the thinner text of days without work, the same in
+       both modes and in every scheme. */
     --r-print-paper: white;
     --r-print-ink: black;
     /* Grey of 40 % and 60 % black. */
     --r-print-line: oklch(68.3% 0 0);
     --r-print-muted: oklch(51% 0 0);
+
+    /* Not colours, per scheme (docs/dev/en/reference/colors.md, "Colour schemes"). */
+    /* The halos of text on the day's fills, in the cells and in the day detail: of text in the text colour (day numbers,
+       the detail's labels), of digits and labels on leave and of those on mandatory leave. Standard halos only leave,
+       with a blur. */
+    --text-halo: none;
+    --on-leave-halo: 0 0 2px var(--r-leave-aura), 0 0 1px var(--r-leave-aura);
+    /* The halo of a day number on a share of leave: in Standard the leave halo. */
+    --on-share-halo: var(--on-leave-halo);
+    --on-mandatory-halo: none;
+    /* The halo of the digits a drag that removes leave previews: they turn to the text colour on the hatch over the
+       surface, so their halo is the surface colour. */
+    --removing-halo: 0 0 2px var(--r-surface), 0 0 1px var(--r-surface);
+    /* The selection ring inside a day cell, and the gap in the surface colour inside it. */
+    --selection-width: 2px;
+    --selection-gap: 1px;
 
     /* Scales */
     --space-1: 0.25rem;
@@ -116,5 +142,138 @@
     --font-size-2: 1rem;
     --font-size-3: 1.25rem;
     --font-size-4: 1.625rem;
+  }
+
+  /*
+   * "High contrast": text at 7:1 or more, one border colour, leave a solid fill, mandatory leave striped with the
+   * surface so it reads lighter than leave, day-type fills near the surface with an opaque pattern, focus and selection in the text
+   * colour (docs/dev/en/reference/colors.md, "High contrast"). Its neutrals are pure greys.
+   */
+  :root[data-scheme="contrast"] {
+    /* Surfaces */
+    --r-surface: light-dark(oklch(100% 0 0), oklch(0% 0 0));
+    --r-surface-raised: var(--r-surface);
+    --r-surface-sunken: light-dark(oklch(95% 0 0), oklch(17% 0 0));
+    /* 42 %, not 45 %: 7:1 on the sunken surface too. */
+    --r-border: light-dark(oklch(42% 0 0), oklch(72% 0 0));
+    --r-border-strong: var(--r-border);
+
+    /* Text */
+    --r-text: light-dark(oklch(0% 0 0), oklch(100% 0 0));
+    /* 38 %, not 40 %: 7:1 on the weekend fill and the leave switch too. */
+    --r-text-muted: light-dark(oklch(38% 0 0), oklch(80% 0 0));
+
+    /* Actions: the primary is the text colour with the surface colour on it, since blue belongs to leave. */
+    --r-primary: var(--r-text);
+    --r-on-primary: var(--r-surface);
+    --r-primary-hover: light-dark(oklch(30% 0 0), oklch(85% 0 0));
+    --r-focus: var(--r-text);
+
+    /* Controls */
+    --r-control-hover: light-dark(oklch(92% 0 0), oklch(25% 0 0));
+    --r-control-edge: light-dark(oklch(25% 0 0), oklch(72% 0 0));
+
+    /* Day types: light fills; the opaque pattern carries the type. */
+    --r-workday: var(--r-surface);
+    --r-weekend: light-dark(oklch(90% 0 0), oklch(28% 0 0));
+    --r-holiday: light-dark(oklch(93% 0.07 95), oklch(30% 0.06 95));
+    --r-half-required: light-dark(oklch(96% 0 0), oklch(20% 0 0));
+    --r-leave-full: light-dark(oklch(43% 0.135 257), oklch(81% 0.095 245));
+    --r-leave-half: light-dark(oklch(43% 0.135 257), oklch(81% 0.095 245));
+    --r-mandatory: light-dark(oklch(40% 0.16 300), oklch(80% 0.11 300));
+    --r-mandatory-stripe: var(--r-surface);
+    /* The digits on leave are the surface colour; their halo is the text colour, so they stay readable where they
+       cross from the fill to the surface or to a stripe of mandatory leave. */
+    --r-on-leave: var(--r-surface);
+    /* A share's number stands mostly on the surface, so it keeps the text colour and the surface halo of all such text. */
+    --r-on-share: var(--r-text);
+    --r-on-mandatory: var(--r-surface);
+    --r-leave-aura: var(--r-text);
+    --r-leave-switch: light-dark(oklch(90% 0 0), oklch(30% 0 0));
+    --r-day-pattern: light-dark(oklch(35% 0 0), oklch(80% 0 0));
+    /* Dark hue 340, not 330: 0.08 ΔE OK from mandatory leave with a margin (0.099; accent 4 0.097). */
+    --r-other-plan: light-dark(oklch(48% 0.21 330), oklch(78% 0.15 340));
+
+    /* States */
+    --r-overdraft: light-dark(oklch(42% 0.16 27), oklch(80% 0.11 25));
+    --r-today: light-dark(oklch(52% 0.13 52), oklch(80% 0.13 60));
+    --r-selection: var(--r-text);
+    --r-info-band: light-dark(oklch(94% 0 0), oklch(17% 0 0));
+
+    /* Source colours */
+    --r-accent-1: light-dark(oklch(56% 0.117 236), oklch(73.5% 0.117 236));
+    --r-accent-2: light-dark(oklch(58.1% 0.158 48), oklch(68.6% 0.17 48));
+    --r-accent-3: light-dark(oklch(45% 0.095 105), oklch(90.2% 0.172 105));
+    --r-accent-4: light-dark(oklch(50% 0.118 346), oklch(68.9% 0.118 346));
+    --r-accent-5: light-dark(oklch(55% 0.114 165), oklch(65.5% 0.13 165));
+    --r-accent-6: light-dark(oklch(55% 0 0), oklch(80% 0 0));
+    --r-accent-7: var(--r-text);
+    /* Chroma 0.094, the most the sRGB gamut holds at this lightness and hue. */
+    --r-accent-8: light-dark(oklch(40% 0.094 60), oklch(80% 0.12 77));
+
+    /* Not colours: a crisp 1 px halo on all four sides around all text on the day's fills, in the surface colour around
+       text in the text colour and in the text colour around the surface-coloured digits and labels on leave and on
+       mandatory leave; a 3 px selection ring. */
+    --text-halo: 1px 0 var(--r-surface), -1px 0 var(--r-surface), 0 1px var(--r-surface), 0 -1px var(--r-surface);
+    --on-leave-halo: 1px 0 var(--r-leave-aura), -1px 0 var(--r-leave-aura), 0 1px var(--r-leave-aura), 0 -1px var(--r-leave-aura);
+    --on-share-halo: var(--text-halo);
+    --on-mandatory-halo: var(--on-leave-halo);
+    --removing-halo: var(--text-halo);
+    --selection-width: 3px;
+  }
+
+  /*
+   * "Colorblind-friendly": the Okabe-Ito colours (leave blue with white digits, mandatory leave orange, overdraft and
+   * today vermilion), darkened or lightened where a mark must reach 3:1, focus and selection in the text colour
+   * (docs/dev/en/reference/colors.md, "Colorblind-friendly"). Accents that come close under a simulation are told apart
+   * by their names, and with the default colours by their line style. Surfaces, borders, text and the primary action
+   * stay Standard's.
+   */
+  :root[data-scheme="cvd"] {
+    /* Actions */
+    --r-focus: var(--r-text);
+
+    /* Day types: the holiday fill is yellow, since orange belongs to mandatory leave. */
+    /* Dark 35 %, not 40 %: the muted text reaches 4.5:1 on it. */
+    --r-holiday: light-dark(oklch(94% 0.07 105), oklch(35% 0.07 105));
+    --r-leave-full: oklch(53.2% 0.131 244);
+    --r-leave-half: oklch(53.2% 0.131 244);
+    --r-mandatory: light-dark(oklch(66.7% 0.138 77), oklch(75.3% 0.157 77));
+    /* The digits on mandatory leave are dark in both modes, so its second stripe is lighter, not darker. */
+    --r-mandatory-stripe: color-mix(in oklab, var(--r-mandatory) 72%, white);
+    --r-on-leave: white;
+    /* A share's number stands mostly on the surface, where white digits would vanish in light mode: the text colour. */
+    --r-on-share: var(--r-text);
+    /* Dark digits in both modes: the text colour in light mode, Standard's dark-mode digit colour in dark mode. */
+    --r-on-mandatory: light-dark(oklch(22% calc(var(--nk) * 0.012) var(--nh)), oklch(17% calc(var(--nk) * 0.006) var(--nh)));
+    /* The halo of the white digits on leave: the text colour in light mode, where a white halo would vanish on the
+       surface, and the surface colour in dark mode. */
+    --r-leave-aura: light-dark(oklch(22% calc(var(--nk) * 0.012) var(--nh)), oklch(21.5% calc(var(--nk) * 0.007) var(--nh)));
+    /* A purple no accent uses: darker than the accents in light mode, a vivid violet in dark mode. */
+    --r-other-plan: light-dark(oklch(37% 0.17 325), oklch(56.5% 0.29 303));
+
+    /* States */
+    --r-overdraft: light-dark(oklch(55% 0.145 48), oklch(70.1% 0.15 48));
+    --r-today: oklch(62.1% 0.169 48);
+    --r-selection: var(--r-text);
+
+    /* Source colours: sky blue, vermilion, reddish purple, brown or tan, bluish green, yellow, grey and the ink. */
+    --r-accent-1: light-dark(oklch(65.9% 0.117 236), oklch(73.5% 0.117 236));
+    --r-accent-2: oklch(62.1% 0.169 48);
+    /* 55 % in light mode, not Okabe-Ito's 67.9 %: at 67.9 % it reaches only 3.02:1 on the surface. */
+    --r-accent-3: light-dark(oklch(55% 0.118 346), oklch(67.9% 0.118 346));
+    /* Okabe-Ito's orange darkened to a brown in light mode and paled to a tan in dark mode: the orange itself is
+       mandatory leave's. */
+    --r-accent-4: light-dark(oklch(59.2% 0.088 77), oklch(82.5% 0.07 77));
+    --r-accent-5: oklch(62% 0.13 165);
+    --r-accent-6: light-dark(oklch(50% 0.106 105), oklch(90.2% 0.172 105));
+    --r-accent-7: light-dark(oklch(50% 0 0), oklch(65% 0 0));
+    --r-accent-8: light-dark(oklch(22% 0 0), oklch(93% 0 0));
+
+    /* Not colours: the white digits on a whole day of leave get a crisp 1 px halo on all four sides in --r-leave-aura,
+       since Standard's blurred halo leaves them faint against the blue's edge. */
+    --on-leave-halo: 1px 0 var(--r-leave-aura), -1px 0 var(--r-leave-aura), 0 1px var(--r-leave-aura), 0 -1px var(--r-leave-aura);
+    /* A share's number in the text colour keeps Standard's blurred halo in the surface colour. */
+    --on-share-halo: 0 0 2px var(--r-surface), 0 0 1px var(--r-surface);
   }
 }

@@ -58,4 +58,6 @@ At 1280 px all is fine.
 
 Options: let long words break (`overflow-wrap: anywhere`, or `hyphens: auto` with the page's language), let the actions' buttons shrink, and cap the headings' size at narrow widths.
 
+- **Settings dialog, "Farbschema"**, German at 375x800 with the 32px root, Chromium and Firefox, light and dark, 2026-12-04: no sideways scroll, but the description of "Farbenblind-freundlich" breaks "unterscheidbar" inside the word without a hyphen, as "unterscheidba" / "r bleiben.". The description column is about 190 px wide, and the settings dialog's `overflow-wrap: anywhere` breaks a long German word at any letter. `hyphens: auto` with `lang` set would break it at a syllable where the browser has a German dictionary.
+
 In the settings dialog's footer, a message without the focus that is higher than 25dvh can be scrolled by keys only in browsers that make a scrolling box focusable: Chromium and Firefox do, WebKit doesn't.

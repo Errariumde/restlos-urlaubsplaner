@@ -45,6 +45,7 @@ The bar's full width stands for the allowance, or for what is planned when that 
 - The part over the allowance has diagonal stripes in the overdraft colour: a pattern, not colour alone.
 - While more is planned than the allowance, a warning line below the bar says by how much: "{days} Tage über dem Kontingent" ("{days} days over the allowance"). It is semi-bold (weight 600) and in the overdraft colour.
 - Nothing is blocked. Leave can be planned past the allowance, and the figures and the bar follow it.
+- In forced colours the bar draws in system colours: the fill in `Highlight`, the stripes in the text colour, as [Forced colours](accessibility.md#forced-colours) lists.
 
 ## Stretches
 

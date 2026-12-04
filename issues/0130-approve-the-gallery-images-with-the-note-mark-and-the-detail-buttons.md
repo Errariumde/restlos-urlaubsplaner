@@ -1,10 +1,10 @@
 ---
-status: waiting
+status: done
 priority: 2
 area: ui, gallery
-branch: wp-notes
+branch: wp-colour-schemes
 created: 2026-11-30
-closed:
+closed: 2026-12-05
 ---
 <!--
 SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
@@ -46,8 +46,8 @@ The e2e tests "the mark in the calendar" in `e2e/notes-detail.spec.ts` check in 
 
 ## Acceptance criteria
 
-- [ ] The maintainer has looked at the changed images and decided whether to replace the baselines.
-- [ ] If yes, the baselines are replaced and `e2e/gallery.spec.ts` passes in Chromium and Firefox.
+- [x] The maintainer has looked at the changed images and decided whether to replace the baselines.
+- [x] If yes, the baselines are replaced and `e2e/gallery.spec.ts` passes in Chromium and Firefox.
 
 ## Notes
 
@@ -62,3 +62,5 @@ Options:
 - ask for a change to the legend's entry for the mark first, such as its name or its swatch.
 
 Recommendation: replace them with `--update-snapshots=changed` on `e2e/gallery.spec.ts` in Chromium and Firefox, after a run that fails on exactly these images. The mark, its legend entry and the buttons are what the notes work package adds on purpose; nothing else in the images moves.
+
+Decision: on 2026-12-05 the maintainer approved the images. The baselines were replaced with `--update-snapshots=changed` in Chromium and Firefox, together with those of issues 0151 (approve the gallery images the browsers of Playwright 1.64 draw differently), 0149 (approve the gallery images of the built-in colour schemes), 0147 (approve the forced-colours images of the day types) and 0145 (approve the gallery images of the Standard scheme fixes).

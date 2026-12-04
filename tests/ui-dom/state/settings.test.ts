@@ -9,7 +9,7 @@ import { FakeStore } from "../../ui/storage/fake-store.ts";
 
 const halves = { morning: { from: 420, to: 660 }, afternoon: { from: 660, to: 900 } };
 /** A value other than the default for each field. */
-const CHOSEN: Settings = { language: "de", mode: "dark", view: "columns", weeks: false, align: true, shortcuts: false, recovery: false, halves };
+const CHOSEN: Settings = { language: "de", mode: "dark", scheme: "contrast", view: "columns", weeks: false, align: true, shortcuts: false, recovery: false, halves };
 const NAMES = Object.keys(CHOSEN) as (keyof Settings)[];
 
 /** Lets everything that waits on nothing but promises and zero timers run. */
@@ -73,6 +73,7 @@ describe("validField", () => {
   it("takes the values each field can have", () => {
     for (const language of ["de", "en", undefined]) expect(validField("language", language)).toBe(true);
     for (const mode of ["light", "dark", "auto"]) expect(validField("mode", mode)).toBe(true);
+    for (const scheme of ["standard", "contrast", "cvd"]) expect(validField("scheme", scheme)).toBe(true);
     for (const view of ["tiles", "columns"]) expect(validField("view", view)).toBe(true);
     for (const on of [true, false]) {
       expect(validField("weeks", on)).toBe(true);
@@ -90,6 +91,11 @@ describe("validField", () => {
     ["language", null],
     ["mode", "toString"],
     ["mode", undefined],
+    // A scheme this version doesn't know, such as a later version's own scheme.
+    ["scheme", "x-1"],
+    ["scheme", null],
+    ["scheme", 1],
+    ["scheme", undefined],
     ["view", "list"],
     ["view", undefined],
     ["weeks", "true"],
@@ -123,6 +129,7 @@ describe("load", () => {
     expect(state.values).toEqual({
       language: undefined,
       mode: "auto",
+      scheme: "standard",
       view: "tiles",
       weeks: true,
       align: false,
@@ -464,7 +471,7 @@ describe("onrecovery", () => {
 });
 
 describe("the channel", () => {
-  it.each(NAMES)("posts %s and applies only the language, the mode, the shortcuts, the recovery copies' switch and the half-day times", async (name) => {
+  it.each(NAMES)("posts %s and applies only the language, the mode, the colour scheme, the shortcuts, the recovery copies' switch and the half-day times", async (name) => {
     const a = await loaded(storeOf());
     const storeB = storeOf();
     const b = await loaded(storeB);
@@ -472,7 +479,7 @@ describe("the channel", () => {
     if (name === "recovery") a.adopt(name, false);
     else a.set(name, CHOSEN[name]);
     expect(ends.a.posted).toEqual([{ name, value: CHOSEN[name] }]);
-    expect(b.values).toEqual(["language", "mode", "shortcuts", "recovery", "halves"].includes(name) ? { ...DEFAULTS, [name]: CHOSEN[name] } : DEFAULTS);
+    expect(b.values).toEqual(["language", "mode", "scheme", "shortcuts", "recovery", "halves"].includes(name) ? { ...DEFAULTS, [name]: CHOSEN[name] } : DEFAULTS);
     await settle();
     expect(ends.b.posted).toEqual([]);
     expect(storeB.updates).toEqual([]);
@@ -501,7 +508,7 @@ describe("the channel", () => {
     expect(b.values.language).toBeUndefined();
   });
 
-  it.each([null, 5, "mode", {}, { name: "mode" }, { name: "mode", value: "blue" }, { name: "language", value: "en-XA" }, { name: "language" }, { name: "shortcuts", value: 1 }, { name: "recovery", value: 0 }, { name: "constructor", value: 1 }, { name: "halves", value: { morning: { from: 720, to: 480 }, afternoon: { from: 750, to: 990 } } }, { name: "halves", value: "08:00" }])(
+  it.each([null, 5, "mode", {}, { name: "mode" }, { name: "mode", value: "blue" }, { name: "scheme", value: "x-1" }, { name: "scheme", value: null }, { name: "language", value: "en-XA" }, { name: "language" }, { name: "shortcuts", value: 1 }, { name: "recovery", value: 0 }, { name: "constructor", value: 1 }, { name: "halves", value: { morning: { from: 720, to: 480 }, afternoon: { from: 750, to: 990 } } }, { name: "halves", value: "08:00" }])(
     "ignores the message %j",
     async (message) => {
       const state = await loaded(storeOf({ language: "de", mode: "dark" }));

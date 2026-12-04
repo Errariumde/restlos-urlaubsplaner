@@ -61,14 +61,14 @@ describe("HelpContents", () => {
     /** The list after the last heading, which ends the page. */
     const last = (out: string): string | undefined => out.slice(out.lastIndexOf("</h3>")).match(/^<\/h3>\s*<ul>([^]*)<\/ul>\s*<\/div>$/)?.[1];
     expect(last(html(undefined, "de"))).toBe('<li><a href="#about" data-help-link="4">Version, Feiertagsdaten und Lizenzen</a></li>');
-    expect(last(html("colors" as HelpTopicId))).toBe('<li><a href="#about" data-help-link="5">Version, holiday data and licenses</a></li>');
+    expect(last(html("colors"))).toBe('<li><a href="#about" data-help-link="5">Version, holiday data and licenses</a></li>');
   });
 
   it("shows Weiterlesen only after a topic", () => {
     expect(html(undefined)).not.toContain("Continue");
-    const out = html("colors" as HelpTopicId);
+    const out = html("colors");
     expect(out).toContain('<p><a href="#colors" data-help-link="0">Continue: Colors</a></p>');
     expect(out).toContain('<a href="#first-plan" data-help-link="1">Your first plan</a>');
-    expect(html("colors" as HelpTopicId, "de")).toContain('<p><a href="#colors" data-help-link="0">Weiterlesen: Colors</a></p>');
+    expect(html("colors", "de")).toContain('<p><a href="#colors" data-help-link="0">Weiterlesen: Colors</a></p>');
   });
 });

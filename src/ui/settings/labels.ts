@@ -15,6 +15,8 @@ export function settingName(field: keyof Settings, t: Translate): string {
       return t("toolbar.language");
     case "mode":
       return t("toolbar.mode");
+    case "scheme":
+      return t("settings.scheme");
     case "view":
       return t("toolbar.view");
     case "weeks":
@@ -37,6 +39,8 @@ export function settingValue(field: keyof Settings, values: Settings, language: 
       return t("settings.import.language", { language });
     case "mode":
       return { light: t("toolbar.mode.light"), dark: t("toolbar.mode.dark"), auto: t("toolbar.mode.auto") }[values.mode];
+    case "scheme":
+      return { standard: t("settings.scheme.standard"), contrast: t("settings.scheme.contrast"), cvd: t("settings.scheme.cvd") }[values.scheme];
     case "view":
       return { tiles: t("toolbar.view.tiles"), columns: t("toolbar.view.columns") }[values.view];
     case "weeks":

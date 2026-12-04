@@ -169,10 +169,11 @@ SPDX-License-Identifier: EUPL-1.2
      */
     .halfRequired,
     .halfRequiredHoliday {
+      --work-colour: var(--r-workday);
       --work: linear-gradient(
         var(--diagonal),
         transparent var(--work-from, 0%),
-        var(--r-workday) var(--work-from, 0%) var(--work-to, 50%),
+        var(--work-colour) var(--work-from, 0%) var(--work-to, 50%),
         transparent var(--work-to, 50%)
       );
     }
@@ -222,15 +223,31 @@ SPDX-License-Identifier: EUPL-1.2
       mask-image: linear-gradient(var(--diagonal), var(--mask));
     }
 
-    /* Digits on leave that isn't wholly mandatory follow one rule in both modes: the mode's text colour with a surface halo. */
-    .leave-full,
-    .leave-part {
+    /*
+     * Digits on a whole day of own leave follow one rule in both modes: --r-on-leave with the scheme's halo of
+     * --r-leave-aura (in Standard the mode's text colour with a blurred surface halo). A share's number stands mostly
+     * on the surface, so it takes the scheme's colour and halo for a share: Standard's leave digits, the text colour
+     * with a halo in the surface colour in the other schemes.
+     */
+    .leave-full {
       color: var(--r-on-leave);
     }
 
-    .leave-full .number,
+    .leave-full .number {
+      text-shadow: var(--on-leave-halo);
+    }
+
+    .leave-part {
+      color: var(--r-on-share);
+    }
+
     .leave-part .number {
-      text-shadow: 0 0 2px var(--r-leave-aura), 0 0 1px var(--r-leave-aura);
+      text-shadow: var(--on-share-halo);
+    }
+
+    /* The halo on mandatory leave comes from the scheme: none in Standard, the text colour in High contrast. */
+    .leave-mandatory .number {
+      text-shadow: var(--on-mandatory-halo);
     }
 
     .leave-full,
@@ -255,6 +272,8 @@ SPDX-License-Identifier: EUPL-1.2
       position: relative;
       display: flex;
       gap: var(--space-1);
+      /* The halo of a day number without leave comes from the scheme: none in Standard, the surface colour in High contrast. */
+      text-shadow: var(--text-halo);
     }
 
     .weekday {
@@ -407,9 +426,10 @@ SPDX-License-Identifier: EUPL-1.2
       inset-inline-end: 3px;
       inline-size: 8px;
       block-size: 8px;
+      --bar: var(--r-text);
       background:
-        linear-gradient(var(--r-text), var(--r-text)) center / 100% 2px no-repeat,
-        linear-gradient(var(--r-text), var(--r-text)) center / 2px 100% no-repeat;
+        linear-gradient(var(--bar), var(--bar)) center / 100% 2px no-repeat,
+        linear-gradient(var(--bar), var(--bar)) center / 2px 100% no-repeat;
       pointer-events: none;
     }
 
@@ -468,7 +488,9 @@ SPDX-License-Identifier: EUPL-1.2
 
     .selected .ring,
     .previewed .ring {
-      box-shadow: inset 0 0 0 2px var(--r-selection), inset 0 0 0 3px var(--r-surface);
+      box-shadow:
+        inset 0 0 0 var(--selection-width) var(--r-selection),
+        inset 0 0 0 calc(var(--selection-width) + var(--selection-gap)) var(--r-surface);
     }
 
     /* The preview tints the whole cell, also one with a share of leave. */
@@ -487,12 +509,71 @@ SPDX-License-Identifier: EUPL-1.2
       color: var(--r-text);
     }
 
+    /* The digits turn to the text colour there, so their halo comes from the scheme: in the surface colour, crisp in High
+       contrast, blurred in the other schemes. */
+    :global(.removing) .previewed:where(.leave-full, .leave-part) .number {
+      text-shadow: var(--removing-halo);
+    }
+
     @media (forced-colors: active) {
       .fill,
       .mandatory-fill,
       .ring,
       .lane::before {
         forced-color-adjust: none;
+      }
+
+      /*
+       * The day types keep their patterns, as in the normal modes but 1 px of GrayText on Canvas: thin and light
+       * enough not to read as leave, which stays the strongest mark in Highlight. The browser drops the cell's own
+       * background images, so a layer behind the fill draws them.
+       */
+      .cell {
+        --hatch: repeating-linear-gradient(in srgb 135deg, transparent 0 4px, GrayText 4px 5px);
+        --dots: radial-gradient(circle, GrayText 0 1px, transparent 1.5px) 0 0 / 6px 6px;
+      }
+
+      .halfRequired,
+      .halfRequiredHoliday {
+        --work-colour: Canvas;
+      }
+
+      .weekend::before,
+      .holiday::before,
+      .halfRequired::before,
+      .halfRequiredHoliday::before,
+      .free::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        forced-color-adjust: none;
+        pointer-events: none;
+      }
+
+      .weekend::before {
+        background: var(--hatch), Canvas;
+      }
+
+      .holiday::before {
+        background: var(--dots), Canvas;
+      }
+
+      .halfRequired::before {
+        background: var(--work), var(--hatch), Canvas;
+      }
+
+      .halfRequiredHoliday::before {
+        background: var(--work), var(--dots), Canvas;
+      }
+
+      .free::before {
+        background: repeating-linear-gradient(in srgb 45deg, transparent 0 4px, GrayText 4px 5px), var(--hatch), Canvas;
+      }
+
+      /* The digits stay CanvasText on a Canvas backplate where they cross a pattern; leave's rules below win. */
+      :is(.weekend, .holiday, .halfRequired, .halfRequiredHoliday, .free) .number {
+        background: Canvas;
       }
 
       /* The preview's selector matches the token rule above, so it wins by coming later. */
@@ -532,10 +613,12 @@ SPDX-License-Identifier: EUPL-1.2
       :global(.removing) .previewed .number {
         background: Canvas;
         color: CanvasText;
+        text-shadow: none;
       }
 
+      /* Every lane in the text colour, in its own line style: the line rules above draw --lane-color. */
       .lane::before {
-        background: CanvasText;
+        --lane-color: CanvasText;
       }
 
       /* The problem box in the text colour, also on a Highlight fill. */
@@ -549,6 +632,17 @@ SPDX-License-Identifier: EUPL-1.2
       .by-hand {
         forced-color-adjust: none;
         background: Canvas;
+      }
+
+      /*
+       * The "+" of a fourth lane draws its bars itself, as the mark of a note does, on a Canvas square with a 1 px
+       * Canvas edge: in the month columns it lies over the lanes, which are CanvasText too.
+       */
+      .more {
+        forced-color-adjust: none;
+        --bar: CanvasText;
+        background-color: Canvas;
+        box-shadow: 0 0 0 1px Canvas;
       }
 
       .by-hand::before {

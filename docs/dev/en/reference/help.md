@@ -211,7 +211,7 @@ These open the help at a topic, with the pressed control as the opener unless a 
 - **The "?" of a dialog:** a [Dialog](controls.md#dialogs-and-popovers) with `help` has an icon button with the icon `help` at the end of its title row, named `help.about` ("Hilfe zu „{title}“", "Help on “{title}”"). It opens the help at the dialog's topic, at the anchor of the page that shows. When the help closes, the focus is on the "?" again, and the dialog stays open below it. The help dialog itself has no "?".
 - **The "?" of the day detail:** at the end of the detail's heading row, named `help.about` with the detail's name. It opens the topic `day-detail`. From the popover, the day's cell is the opener; from the sheet and inline, the "?" ([Day detail, Help](day-detail.md#help)).
 - **"Neu hier? Erste Schritte":** the start screen's link-styled button ("New here? Getting started", `start.firstSteps`) under its three ways. It opens the tutorial `first-plan` ([Start screen](start-screen.md#start-screen)).
-- **"Mehr dazu":** `src/ui/help/MoreButton.svelte` in a note or a refusal, a text button `help.more` ("Mehr dazu", "More about this"). Its accessible name is `help.moreAbout` ("Mehr dazu: {subject}", "More about this: {subject}"), which contains the visible text. It opens the help at its topic and anchor ([More about this button](controls.md#more-about-this-button)).
+- **"Mehr dazu":** `src/ui/help/MoreButton.svelte` in a note or a refusal, or below the settings dialog's colour scheme group ([Settings, Controls](settings.md#controls)), a text button `help.more` ("Mehr dazu", "More about this"). Its accessible name is `help.moreAbout` ("Mehr dazu: {subject}", "More about this: {subject}"), which contains the visible text. It opens the help at its topic and anchor ([More about this button](controls.md#more-about-this-button)).
 
 ## The key `?`
 
@@ -240,11 +240,11 @@ The help's topics by subject, in the order of `help.json` within each row:
 | Rule sets: passing an employer's rules on, editing a rule set for a new version, and updating a plan from a later rule set | `share-rules`, `rule-sets` |
 | The calendar file and calendar apps | `calendar-apps`, `calendar-file` |
 | Printing and own PDF templates | `typst-templates`, `typst-data`, `print` |
-| Device settings | `settings` |
+| Device settings, with the mode and the colour schemes | `settings`, `colors` |
 | Keyboard shortcuts | `keyboard-shortcuts` |
 | Privacy, with what the browser keeps and what other local HTML files can read in Chromium browsers | `privacy` |
 
 ## Planned
 
-- **Topics still to write:** colours and colour schemes, and installing the web app with its file association, each with the feature it describes.
+- **Topics still to write:** installing the web app with its file association, with the feature it describes.
 - **The website:** it marks an outdated page of a further language and falls back to English for a missing one. The aliases feed its redirects.

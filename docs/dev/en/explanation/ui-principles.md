@@ -16,7 +16,7 @@ On time without work, the leave bar of the day detail draws mandatory leave and 
 
 The month columns can align their rows by weekday.
 
-Blue fills are reserved for leave. The primary action colour is a navy, darker and greyer than the leave blue. The focus and selection rings are blue lines, not fills.
+Blue fills are reserved for leave. The primary action colour is a navy, darker and greyer than the leave blue. In "Standard" the focus and selection rings are blue lines, not fills; "High contrast" and "Colorblind-friendly" draw them in the text colour ([Colour choices](colour-choices.md)).
 
 The live regions are plain `div` elements.
 

@@ -20,11 +20,12 @@ export const FIELDS = Object.keys(DEFAULTS) as readonly (keyof Settings)[];
  * are possible, it leaves their switch out.
  */
 export function writeSettings(values: Settings, language: "de" | "en", copies: boolean): string {
-  const { mode, view, weeks, align, shortcuts, recovery, halves } = values;
+  const { mode, scheme, view, weeks, align, shortcuts, recovery, halves } = values;
   const times = ({ from, to }: IcsTimes): { readonly from: string; readonly to: string } => ({ from: timeValue(from), to: timeValue(to) });
   const settings = {
     language,
     mode,
+    scheme,
     view,
     weeks,
     align,

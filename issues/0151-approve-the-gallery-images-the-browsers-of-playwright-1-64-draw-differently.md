@@ -1,10 +1,10 @@
 ---
-status: waiting
+status: done
 priority: 3
 area: ui, gallery
-branch: tooling-nixos
+branch: wp-colour-schemes
 created: 2026-12-04
-closed:
+closed: 2026-12-05
 ---
 <!--
 SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
@@ -35,8 +35,8 @@ The gallery is checked only in Chromium and Firefox: `e2e/gallery.spec.ts` skips
 
 ## Acceptance criteria
 
-- [ ] The maintainer has looked at the changed images and decided whether to replace the baselines.
-- [ ] If yes, the baselines are replaced and `e2e/gallery.spec.ts` passes in Chromium and Firefox, together with the images of issue 0130 (approve the gallery images with the note mark and the detail's buttons) or after them.
+- [x] The maintainer has looked at the changed images and decided whether to replace the baselines.
+- [x] If yes, the baselines are replaced and `e2e/gallery.spec.ts` passes in Chromium and Firefox, together with the images of issue 0130 (approve the gallery images with the note mark and the detail's buttons) or after them.
 
 ## Notes
 
@@ -49,3 +49,5 @@ Options:
 - keep the old ones and accept the failures until the next browser update.
 
 Recommendation: replace them with `--update-snapshots=changed` on `e2e/gallery.spec.ts` in Chromium and Firefox, in the same run as the images of issue 0130 (approve the gallery images with the note mark and the detail's buttons), after a run that fails on exactly these 75 images. The changes come from the browsers' own drawing of form controls and text; the app's styles didn't change.
+
+Decision: on 2026-12-05 the maintainer approved the images. The 17 baselines were replaced with `--update-snapshots=changed` in Chromium and Firefox, in the same run as the images of issue 0130 (approve the gallery images with the note mark and the detail's buttons).

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 // The About page in the help dialog (docs/dev/en/reference/about.md): the way there from the Contents page and back,
-// its licence texts, its links to websites, the wordmark's colour with the system's and the app's mode, axe, and a phone with large text.
+// its licence texts, its links to websites, the wordmark's colour with the system's and the app's mode and the colour scheme, axe, and a phone with large text.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import packageJson from "../package.json" with { type: "json" };
 import { axeViolations, expectNoPageProblems, openApp, openExampleFromStart } from "./helpers.ts";
@@ -111,6 +111,24 @@ test("the wordmark follows the app's mode on opening", async ({ page }) => {
   expect(colour).not.toBe(light);
   expect(await logoSvg(page)).toContain(`fill="${colour}"`);
   await expectNoPageProblems(page);
+});
+
+test("the wordmark follows a colour scheme chosen in another tab", async ({ page, context, browserName }) => {
+  test.skip(browserName === "webkit", "WebKit's BroadcastChannel delivers nothing on file:, not even within one page (2026-11-23).");
+  await page.emulateMedia({ colorScheme: "light" });
+  await openAbout(page);
+  await expect(aboutPage(page).locator("img")).toBeAttached();
+  const standard = await textColour(page);
+  const other = await context.newPage();
+  await other.emulateMedia({ colorScheme: "light" });
+  await openApp(other);
+  await button(other.locator("body"), "Einstellungen…").click();
+  await other.getByRole("group", { name: "Farbschema", exact: true }).getByRole("radio", { name: "Hoher Kontrast", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-scheme", "contrast");
+  await expect.poll(() => textColour(page)).not.toBe(standard);
+  const contrast = await textColour(page);
+  await expect.poll(() => logoSvg(page)).toContain(`fill="${contrast}"`);
+  for (const opened of [page, other]) await expectNoPageProblems(opened);
 });
 
 test.describe("axe", () => {

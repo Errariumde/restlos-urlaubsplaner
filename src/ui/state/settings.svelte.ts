@@ -6,11 +6,16 @@ import { DEFAULT_HALVES, type IcsHalves, type IcsTimes } from "../../engine/file
 import { halfMinutes, orderErrors } from "../half-days/half-times.ts";
 import { unwrap, wrap } from "../storage/records.ts";
 import type { Store, Unavailable } from "../storage/store.ts";
+import { SCHEMES, type Scheme } from "./schemes.ts";
+
+export { SCHEMES, type Scheme };
 
 export interface Settings {
   /** `undefined` is the browser's language. */
   readonly language: "de" | "en" | undefined;
   readonly mode: "light" | "dark" | "auto";
+  /** The colour scheme: `data-scheme` on `<html>`, none for "standard" (docs/dev/en/reference/colors.md, "Colour schemes"). */
+  readonly scheme: Scheme;
   readonly view: "tiles" | "columns";
   /** Calendar weeks. */
   readonly weeks: boolean;
@@ -26,6 +31,7 @@ export interface Settings {
 export const DEFAULTS: Settings = {
   language: undefined,
   mode: "auto",
+  scheme: "standard",
   view: "tiles",
   weeks: true,
   align: false,
@@ -37,7 +43,7 @@ export const DEFAULTS: Settings = {
 const NAMES = Object.keys(DEFAULTS) as readonly (keyof Settings)[];
 
 /** The fields that follow another tab's change at once: none of them moves the page. */
-const FOLLOWED = ["language", "mode", "shortcuts", "recovery", "halves"] as const satisfies readonly (keyof Settings)[];
+const FOLLOWED = ["language", "mode", "scheme", "shortcuts", "recovery", "halves"] as const satisfies readonly (keyof Settings)[];
 
 function isFollowed(name: unknown): name is (typeof FOLLOWED)[number] {
   return FOLLOWED.some((field) => field === name);
@@ -60,6 +66,8 @@ function isHalves(value: unknown): value is IcsHalves {
 const VALID: Readonly<Record<keyof Settings, (value: unknown) => boolean>> = {
   language: (value) => value === undefined || value === "de" || value === "en",
   mode: (value) => value === "light" || value === "dark" || value === "auto",
+  // A scheme this version doesn't know, such as a later version's own scheme, is invalid and reads as the default.
+  scheme: (value) => SCHEMES.some((scheme) => scheme === value),
   view: (value) => value === "tiles" || value === "columns",
   weeks: (value) => typeof value === "boolean",
   align: (value) => typeof value === "boolean",

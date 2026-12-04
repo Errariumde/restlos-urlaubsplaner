@@ -9,7 +9,7 @@ What the app gives assistive technology. How axe, the ARIA snapshots and the Orc
 
 ## Contrast and focus
 
-- **Contrast:** the ratios of the one built-in scheme, "Standard", in both modes are under [Contrast](colors.md#contrast).
+- **Contrast:** the targets of each built-in scheme in both modes are under [Contrast](colors.md#contrast); how they meet WCAG 2.2 is under [Contrast approach](#contrast-approach).
 - **Keys:** the calendar grid's keys are under [Keyboard](calendar-interaction.md#keyboard), the leave bar's under [Keyboard](day-detail.md#keyboard).
 - **Focus:** an element with `:focus-visible` has a solid outline in `--r-focus`, in both modes.
   - By default and on controls, the outline is 2px wide, 2px outside the element (`src/ui/styles/base.css`, `src/ui/controls/control.css`).
@@ -17,6 +17,17 @@ What the app gives assistive technology. How axe, the ARIA snapshots and the Orc
   - On a switch of the leave bar it is 3px wide and lies inside the switch (`src/ui/calendar/LeaveBar.svelte`).
   - In forced colours the default outline is `Highlight`.
   - The grids themselves and the day detail's container have no outline when focused (`.tiles:focus` in `src/ui/calendar/MonthTiles.svelte`, `.columns:focus` in `src/ui/calendar/MonthColumns.svelte`, `.detail:focus` in `src/ui/calendar/DayDetail.svelte`).
+
+## Contrast approach
+
+The app meets the contrast criteria of WCAG 2.2 Level AA (1.4.3 Contrast (Minimum) and 1.4.11 Non-text Contrast) as follows ([Colour choices](../explanation/colour-choices.md)):
+
+- **"Standard":** text reaches 4.5:1, and the boundaries of controls, the focus and the marks of the plan reach 3:1: leave, mandatory leave, another plan, overdraft, today and the selection. Its day-type fills, their patterns, `--r-border` and `--r-control-edge` stay below 3:1. The day type is also in each cell's [label](#day-labels), the day detail and the legend.
+- **"High contrast":** the conforming alternate version for the contrast of the day types. Text reaches 7:1, borders 7:1, and each day-type pattern at least 3:1 on its fill. Every day number has a halo against what lies behind it, and the selection ring is 3 px with a 1 px gap in the surface colour ([High contrast](colors.md#high-contrast)). `tests/colours/schemes.test.ts` checks its targets ([Targets of High contrast](colors.md#targets-of-high-contrast)).
+- **The mechanism:** the radio group "Farbschema" ("Color scheme") in the settings dialog ([Settings](settings.md#controls)). It is reached and used like every other control of the dialog, and its choice applies at once.
+- **Named in the help:** the help topic `colors` describes the schemes, and the topic `calendar` names "High contrast" after its list of day types, for day types that are hard to tell apart ([Topics](help.md#topics)).
+- **"Colorblind-friendly":** meets the targets of "Standard", and keeps leave, the accents, mandatory leave and another plan apart under simulated colour vision deficiencies ([Targets of Colorblind-friendly](colors.md#targets-of-colorblind-friendly)).
+- **Forced colours** replace every scheme's colours ([Forced colours](#forced-colours)).
 
 ## Modal dialogs
 
@@ -113,19 +124,26 @@ In forced colours (Windows contrast themes) the browser replaces the tokens with
 | control border | `ButtonText` (`src/ui/controls/control.css`) |
 | pressed control (`aria-pressed="true"`) | `HighlightText` on `Highlight` (`src/ui/controls/control.css`) |
 | form field border, also with an error | `FieldText` (`src/ui/controls/control.css`) |
+| weekend in a day cell | a 135° hatch of 1px `GrayText` lines on `Canvas`, the day number on a `Canvas` backplate |
+| holiday in a day cell | dots of `GrayText` on `Canvas`, the day number on a `Canvas` backplate |
+| half working day in a day cell | its free part as the weekend or, on a holiday, as the holiday; its work block `Canvas`; the day number on a `Canvas` backplate |
+| paid closure in a day cell | a cross hatch of 1px `GrayText` lines on `Canvas`, the day number on a `Canvas` backplate |
 | own leave in a day cell, whole or a share | `Highlight` |
 | mandatory leave in a day cell | stripes of `Highlight` and `Canvas` |
 | preview of a drag that sets leave | `Highlight` |
 | day number on full own leave, full mandatory leave or a preview | `HighlightText` on `Highlight`, without the halo |
 | preview of a drag that removes leave | a hatch of `Canvas` and `CanvasText`, the day number in `CanvasText` on `Canvas` |
-| lanes | `CanvasText` |
+| lanes | `CanvasText`, each in its own line style: solid, dashed or dotted |
+| the "+" of more than three lanes | `CanvasText` on a `Canvas` square with a 1px `Canvas` edge, which keeps it apart from the lanes in the month columns, where the square covers the top of the first two lanes |
 | today's ring | `CanvasText` |
 | selection ring and preview ring | 3px of `Highlight` |
 | the problem box on the day number | as under [Day cell](problems.md#day-cell) |
 | the mark of a note or a change by hand | `CanvasText` with a `Canvas` edge, as under [Marks](day-cell.md#marks) |
-| legend swatches | as in the day cells; another plan's border in `CanvasText` (`src/ui/allowance/Legend.svelte`) |
+| legend swatches | as in the day cells, the day types with their patterns; another plan's border in `CanvasText` (`src/ui/allowance/Legend.svelte`) |
+| legend lines of the calendars | `CanvasText`, in the calendar's line style |
+| allowance bar | the planned share `Highlight`; the part over the allowance a 135° hatch of `CanvasText` and `Canvas`; the tick and the track's edge `CanvasText` on a `Canvas` track (`src/ui/allowance/AllowanceBar.svelte`) |
 | the day detail's calendar marks | `CanvasText` (`src/ui/calendar/DayDetail.svelte`) |
 | the leave bar's own leave | `Highlight`; a pressed switch's text in `HighlightText`, without its shadow (`src/ui/calendar/LeaveBar.svelte`) |
 | the leave bar's mandatory leave | a 2px outline in `CanvasText`, inside the part |
 
-The day cell rows are in `src/ui/calendar/DayCell.svelte`. The day types have no colours of their own in forced colours, and the allowance bar loses its fill: issue 0040 (forced colours: day types and the allowance bar).
+The day cell rows are in `src/ui/calendar/DayCell.svelte`.

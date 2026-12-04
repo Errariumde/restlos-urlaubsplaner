@@ -51,7 +51,7 @@ The page's parts, in order:
 The parts' rules:
 
 - **Logo:** an `<img alt="">` with a `data:` URL of `logo`. `logoUrl` in `src/ui/about/logo.ts` puts the page's computed `color` into the wordmark's `fill="currentColor"` and throws when the SVG doesn't hold that fill exactly once. The image is `min(12rem, 60%)` wide and keeps its aspect ratio. It shows once the colour is read.
-- **Logo colour:** the page reads the colour again when the app's `mode` setting changes, and on a `change` of the media queries `(prefers-color-scheme: dark)` and `(forced-colors: active)`.
+- **Logo colour:** the page reads the colour again when the app's `mode` or `scheme` setting changes, also from another tab, and on a `change` of the media queries `(prefers-color-scheme: dark)` and `(forced-colors: active)`.
 - **Licence texts:** each `<details>` is closed when the page opens. The text is a `<pre lang="en">` in the body font, with `white-space: pre-wrap` and `overflow-wrap: anywhere`, so it keeps its line breaks and indents and never scrolls sideways.
 - **Links:** as the help's external links ([Rendering](help.md#rendering)): `target="_blank"`, `rel="noopener noreferrer"`, the link's text, a space and a `<span>` with `help.externalNote`. A link to a URL shows the URL without `https://`; a licence link shows the licence's name.
 - **Wrapping:** headings, paragraphs, list items, links and summaries wrap anywhere (`overflow-wrap: anywhere`), so a name such as `@formatjs/icu-messageformat-parser` fits at 320 px.

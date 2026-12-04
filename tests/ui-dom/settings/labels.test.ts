@@ -22,6 +22,7 @@ const translate =
 const NOW: Settings = {
   language: undefined,
   mode: "auto",
+  scheme: "standard",
   view: "tiles",
   weeks: true,
   align: false,
@@ -32,6 +33,7 @@ const NOW: Settings = {
 const THEN: Settings = {
   language: "de",
   mode: "dark",
+  scheme: "contrast",
   view: "columns",
   weeks: false,
   align: true,
@@ -46,6 +48,7 @@ describe.each([
     {
       language: ["Sprache", "Englisch", "Deutsch"],
       mode: ["Darstellung", "Automatisch", "Dunkel"],
+      scheme: ["Farbschema", "Standard", "Hoher Kontrast"],
       view: ["Ansicht", "Kacheln", "Spalten"],
       weeks: ["Kalenderwochen", "an", "aus"],
       align: ["Nach Wochentag ausrichten", "aus", "an"],
@@ -59,6 +62,7 @@ describe.each([
     {
       language: ["Language", "English", "German"],
       mode: ["Color mode", "Auto", "Dark"],
+      scheme: ["Color scheme", "Standard", "High contrast"],
       view: ["View", "Tiles", "Columns"],
       weeks: ["Calendar weeks", "on", "off"],
       align: ["Align by weekday", "off", "on"],
@@ -75,6 +79,10 @@ describe.each([
     expect(settingName(field, t)).toBe(name);
     expect(settingValue(field, NOW, "en", t, locale)).toBe(now);
     expect(settingValue(field, THEN, "de", t, locale)).toBe(then);
+  });
+
+  it("the colorblind-friendly scheme", () => {
+    expect(settingValue("scheme", { ...NOW, scheme: "cvd" }, "en", t, locale)).toBe(locale === "de" ? "Farbenblind-freundlich" : "Colorblind-friendly");
   });
 
   it("the light mode", () => {

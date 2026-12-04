@@ -58,6 +58,8 @@ A day cell shows one day. Its tooltip, also its name for screen readers, says in
 - A day with part of its work free is split along its diagonal. The work block lies at the start of the day unless the free time lies there.
 - A day that a holiday calendar frees, wholly or in part, shows as a holiday. A holiday with a full day of required work shows as a working day.
 
+If the day types are hard to tell apart, the color scheme {ui:settings.scheme.contrast} in the settings draws them with strong patterns ([Colors](colors)).
+
 **Fill:** own leave is blue, and mandatory leave has stripes. A kind fills the cell when it is the day's only leave and no work is left. Otherwise each share lies on the diagonal where it lies in the day, with an area of its share of the cell. Own leave shows only where no mandatory leave lies.
 
 **Border:** a dashed border marks leave from another plan. It costs nothing in this plan.
@@ -67,6 +69,7 @@ A day cell shows one day. Its tooltip, also its name for screen readers, says in
 - In the month tiles the lanes lie at the bottom of the cell. In the month columns they stand upright at the end of the cell.
 - Each source has its own colour and line style. Consecutive days of a source join into one bar.
 - A cell has up to three lanes. A source that finds no free lane shows a "+" in the top corner instead.
+- If source colors look alike, the color scheme {ui:settings.scheme.cvd} helps.
 
 **Marks:** a ring marks today, an outline the focused day, and other rings the selected days and the day under the pointer. While dragging, the cells show the days that would change.
 

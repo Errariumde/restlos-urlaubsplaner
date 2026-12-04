@@ -11,8 +11,8 @@ The dialog {ui:settings.title} changes the settings of this device: the display,
 
 - **Opening:** each opening starts on the page of the controls.
 - **Changes:** a change applies at once and is stored at once. Only turning the recovery copies off asks first, when there are copies ([Recovery copies](#recovery)).
-- **Other tabs:** a change of the language, the mode, the single-key shortcuts, the recovery copies or the half-day times applies at once in the other open tabs of restlos. The other settings apply there at the next start. In WebKit, on a page opened as a file, the other tabs get every setting only at the next start.
-- **Another tab's change:** a change of one of these five settings in another tab shows in the open dialog.
+- **Other tabs:** a change of the language, the mode, the color scheme, the single-key shortcuts, the recovery copies or the half-day times applies at once in the other open tabs of restlos. The other settings apply there at the next start. In WebKit, on a page opened as a file, the other tabs get every setting only at the next start.
+- **Another tab's change:** a change of one of these six settings in another tab shows in the open dialog.
 - **Closing:** {ui:dialog.close} and Escape close the dialog. There is no Cancel. On the import page and on the question before turning the copies off, Escape goes back, unless the browser closes the dialog itself on a repeated Escape.
 
 ## Without the browser's storage
@@ -25,6 +25,7 @@ The notice also shows when the switch of the recovery copies couldn't be read. T
 
 - **Language:** the switch between German and English. The dialog's texts follow a change at once. While no language is stored, the browser's language applies.
 - **{ui:toolbar.mode}:** {ui:toolbar.mode.light}, {ui:toolbar.mode.dark} or {ui:toolbar.mode.auto}. The default is {ui:toolbar.mode.auto}.
+- **{ui:settings.scheme}:** {ui:settings.scheme.standard}, {ui:settings.scheme.contrast} or {ui:settings.scheme.cvd}, each with a line on whom it serves. The scheme applies at once, in light and dark mode. The default is {ui:settings.scheme.standard}. While the system's contrast theme is on, its colors replace those of the scheme, and a hint below the choice says so. {ui:help.more} below the choice opens [Colors](colors#schemes).
 - **{ui:toolbar.view}:** {ui:toolbar.view.tiles} or {ui:toolbar.view.columns}. The default is {ui:toolbar.view.tiles}.
 - **{ui:toolbar.weeks}:** a checkbox, on by default.
 - **{ui:toolbar.align}:** a checkbox, off by default. It shows in both views and has an effect only in the view {ui:toolbar.view.columns}.
@@ -81,7 +82,7 @@ The last paragraph of the part says what the browser keeps of plans for the warn
 
 The last part, {ui:settings.backup}, exports the settings to a file and imports one. Its hint comes before its buttons. With the browser's storage, it says to back the settings up before an update of restlos or a move of its HTML file. Without it, it says that an export can be imported again after a reload.
 
-- **{ui:settings.export}:** downloads the file `restlos.einstellungen.json` with the values that apply, and the dialog says so. The file has all eight settings, or all but the recovery copies' switch while no copies are possible. With an invalid half-day time, the message names the times in the file. No note on downloads follows ([Saving](files#save)).
+- **{ui:settings.export}:** downloads the file `restlos.einstellungen.json` with the values that apply, and the dialog says so. The file has all nine settings, or all but the recovery copies' switch while no copies are possible. With an invalid half-day time, the message names the times in the file. No note on downloads follows ([Saving](files#save)).
 - **{ui:settings.import}:** opens the browser's file picker. A cancel in the picker changes nothing. While the file is read, the button is unavailable. Then the [import page](#import) shows, or an alert refuses the file.
 - **In Firefox:** each file path has its own storage. A copy of restlos under another name or in another folder starts with the default settings. The dialog on the start screen imports a settings file there.
 

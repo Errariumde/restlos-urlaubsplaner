@@ -1,7 +1,8 @@
 {
   "gallery.title": "Component gallery",
-  "gallery.overview": "Every section in light and dark, in German, English and the two pseudo-locales. Each link opens one of them.",
+  "gallery.overview": "Every section in light and dark, in German, English and the two pseudo-locales, and in the color schemes “High contrast” and “Colorblind-friendly” in German. Each link opens one of them.",
   "gallery.link": "{section}, {mode}, {locale}",
+  "gallery.linkScheme": "{section}, {scheme}, {mode}, {locale}",
   "gallery.mode.light": "light",
   "gallery.mode.dark": "dark",
   "gallery.section.controls": "Controls",

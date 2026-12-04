@@ -88,5 +88,36 @@ SPDX-License-Identifier: EUPL-1.2
       font-weight: 600;
       font-size: var(--font-size-1);
     }
+
+    /*
+     * Forced colours: the planned share in Highlight, as leave in the calendar; the overdraft a hatch of CanvasText
+     * on Canvas; the tick and the track's edge in the text colour.
+     */
+    @media (forced-colors: active) {
+      .track,
+      .planned,
+      .over,
+      .tick {
+        forced-color-adjust: none;
+      }
+
+      .track {
+        border-color: CanvasText;
+        background: Canvas;
+      }
+
+      .planned {
+        background: Highlight;
+      }
+
+      .over {
+        background: repeating-linear-gradient(in srgb 135deg, CanvasText 0 4px, Canvas 4px 8px);
+        border-inline-start-color: CanvasText;
+      }
+
+      .tick {
+        background: CanvasText;
+      }
+    }
   }
 </style>

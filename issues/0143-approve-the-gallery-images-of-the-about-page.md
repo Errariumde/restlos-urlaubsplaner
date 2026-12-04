@@ -1,10 +1,10 @@
 ---
-status: waiting
+status: done
 priority: 2
 area: ui, gallery
-branch: wp-about
+branch: wp-colour-schemes
 created: 2026-12-02
-closed:
+closed: 2026-12-05
 ---
 <!--
 SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
@@ -33,10 +33,12 @@ The gallery is checked only in Chromium and Firefox: `e2e/gallery.spec.ts` skips
 
 The same run fails on the 58 images of issue 0130, which wait for the maintainer too; they don't show the About page.
 
+The images were written with the Playwright 1.59 browsers. Under the Playwright 1.64 browsers of the nixos-26.11 dev shell (issue 0021, move the dev shell to nixos-26.11), the full e2e run of the colour schemes package compared them again. Nine of the ten pass. `about-forced-colors-chromium-linux.png` fails: the text from "Hilfe" to the end of the scrolling body is anti-aliased differently, nothing moves and no colour changes. Issue 0149 (approve the gallery images of the built-in colour schemes) describes that difference and recommends a command that replaces only this image. Approving this issue and replacing that one image can happen in the same sitting.
+
 ## Acceptance criteria
 
-- [ ] The maintainer has looked at the ten images and approved them or asked for changes.
-- [ ] If approved, they stay as the baselines and `e2e/gallery.spec.ts` passes on them in Chromium and Firefox.
+- [x] The maintainer has looked at the ten images and approved them or asked for changes.
+- [x] If approved, they stay as the baselines and `e2e/gallery.spec.ts` passes on them in Chromium and Firefox.
 
 ## Notes
 
@@ -48,3 +50,5 @@ Options:
 - ask for a change to the About page first, such as the logo's size or the order of its lines.
 
 Recommendation: keep them. They show the page as `docs/dev/en/reference/about.md` describes it, its top in both modes and in forced colours and its end in both modes; the axe check of the section passes in every locale and mode.
+
+Decision: on 2026-12-05 the maintainer approved the ten images. Nine stay as they are; `about-forced-colors-chromium-linux.png` was replaced with the anti-aliasing of the Playwright 1.64 browsers, as issue 0149 (approve the gallery images of the built-in colour schemes) recommended.

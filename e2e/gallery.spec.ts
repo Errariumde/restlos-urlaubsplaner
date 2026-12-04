@@ -2,17 +2,20 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 // The component gallery (dist-gallery/gallery.html, npm run build:gallery): axe on every section in every
-// locale and mode, screenshots, and the behaviour of the popover, the sheet, the dialog and the form fields.
-// Chromium and Firefox only.
+// locale and mode, and in the colour schemes "contrast" and "cvd" in de, screenshots, and the behaviour of the popover,
+// the sheet, the dialog and the form fields. Chromium and Firefox only.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { allCombinations, MODES, SECTIONS, type Combination } from "../src/gallery/params.ts";
+import type { Scheme } from "../src/ui/state/schemes.ts";
 import { axeViolations, expectNoPageProblems, forceClose, openGallery } from "./helpers.ts";
 
 test.skip(({ browserName }) => browserName === "webkit", "The gallery is checked in Chromium and Firefox.");
 
 /** Opens one combination and waits until its section has rendered (and its popover or sheet is open). */
 async function show(page: Page, combination: Combination): Promise<void> {
-  await openGallery(page, { ...combination });
+  const { section, locale, mode, scheme } = combination;
+  // "standard" stays out of the URL, as in the gallery's own links.
+  await openGallery(page, scheme === "standard" ? { section, locale, mode } : { section, locale, mode, scheme });
   await expect(page.locator("[data-section]")).toHaveAttribute("data-section", combination.section);
   if (combination.section === "main-tiles" || combination.section === "main-columns") await expect(page.getByRole("gridcell").first()).toBeVisible();
   if (combination.section === "selection-bar") await expect(page.locator('[aria-live="polite"]')).not.toHaveText("");
@@ -34,8 +37,9 @@ test.describe("every gallery section passes axe", () => {
   test.use({ bypassCSP: true });
 
   for (const combination of allCombinations()) {
-    const { section, locale, mode } = combination;
-    test(`${section}, ${locale}, ${mode}`, async ({ page }) => {
+    const { section, locale, mode, scheme } = combination;
+    // The names of the tests in "standard" stay as they were before the schemes.
+    test(scheme === "standard" ? `${section}, ${locale}, ${mode}` : `${section}, ${scheme}, ${locale}, ${mode}`, async ({ page }) => {
       // axe checks every one of the main screen's 365 day cells.
       test.slow(section === "main-tiles" || section === "main-columns");
       await show(page, combination);
@@ -47,7 +51,7 @@ test.describe("every gallery section passes axe", () => {
 });
 
 test("axe leaves out only the day details' group in sixteenths", async ({ page }) => {
-  await show(page, { section: "day-detail", locale: "en", mode: "light" });
+  await show(page, { section: "day-detail", locale: "en", mode: "light", scheme: "standard" });
   const skipped = page.locator("[data-axe-skip]");
   await expect(skipped).toHaveCount(1);
   await expect(skipped.getByRole("heading", { name: "Leave in sixteenths", exact: true })).toBeVisible();
@@ -61,7 +65,7 @@ test("axe leaves out only the day details' group in sixteenths", async ({ page }
 
 test("a leave bar's segment shows its text whole or not at all", async ({ page }) => {
   // In English the quarters' names ("3rd quarter") are wider than a quarter of the detail.
-  await show(page, { section: "day-detail", locale: "en", mode: "light" });
+  await show(page, { section: "day-detail", locale: "en", mode: "light", scheme: "standard" });
   /** Of each text: hidden, shown whole, or cut (with the text). */
   const states = (texts: Locator): Promise<string[]> =>
     texts.evaluateAll((elements) =>
@@ -85,7 +89,7 @@ test.describe("the gallery screenshots", () => {
   for (const section of SECTIONS) {
     for (const mode of MODES) {
       test(`${section}, ${mode}`, async ({ page }) => {
-        await show(page, { section, locale: "de", mode });
+        await show(page, { section, locale: "de", mode, scheme: "standard" });
         await expect(page).toHaveScreenshot(`${section}-${mode}.png`, { fullPage: true });
       });
     }
@@ -94,7 +98,7 @@ test.describe("the gallery screenshots", () => {
   // The help dialog shows the top of its sample topic; its code block and shortcut table lie at the end.
   for (const mode of MODES) {
     test(`help scrolled to its end, ${mode}`, async ({ page }) => {
-      await show(page, { section: "help", locale: "de", mode });
+      await show(page, { section: "help", locale: "de", mode, scheme: "standard" });
       const content = page.getByRole("dialog").locator(".content");
       await content.evaluate((element) => (element.scrollTop = element.scrollHeight));
       await expect.poll(() => content.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop)).toBeLessThanOrEqual(1);
@@ -105,13 +109,34 @@ test.describe("the gallery screenshots", () => {
   // The About page shows its top; the components' part, with a source link and Lucide's licence, lies at the end.
   for (const mode of MODES) {
     test(`about scrolled to its end, ${mode}`, async ({ page }) => {
-      await show(page, { section: "about", locale: "de", mode });
+      await show(page, { section: "about", locale: "de", mode, scheme: "standard" });
       const content = page.getByRole("dialog").locator(".content");
       await content.evaluate((element) => (element.scrollTop = element.scrollHeight));
       await expect.poll(() => content.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop)).toBeLessThanOrEqual(1);
       await expect(page).toHaveScreenshot(`about-end-${mode}.png`, { fullPage: true });
     });
   }
+});
+
+// The colour schemes other than "standard", in de: the day types, the controls and the main screen.
+test.describe("the gallery screenshots in the other colour schemes", () => {
+  const schemes: readonly Scheme[] = ["contrast", "cvd"];
+  for (const scheme of schemes) {
+    for (const section of ["day-cell", "controls", "main-tiles"] as const) {
+      for (const mode of MODES) {
+        test(`${section}, ${scheme}, ${mode}`, async ({ page }) => {
+          await show(page, { section, locale: "de", mode, scheme });
+          await expect(page.locator("html")).toHaveAttribute("data-scheme", scheme);
+          await expect(page).toHaveScreenshot(`${section}-${scheme}-${mode}.png`, { fullPage: true });
+        });
+      }
+    }
+  }
+
+  test("\"standard\" sets no data-scheme", async ({ page }) => {
+    await show(page, { section: "controls", locale: "de", mode: "light", scheme: "standard" });
+    await expect(page.locator("html")).not.toHaveAttribute("data-scheme");
+  });
 });
 
 test.describe("the main screen at the four screen sizes", () => {
@@ -122,7 +147,7 @@ test.describe("the main screen at the four screen sizes", () => {
       for (const section of ["main-tiles", "main-columns"] as const) {
         for (const mode of MODES) {
           test(`${section}, ${mode}`, async ({ page }) => {
-            await show(page, { section, locale: "de", mode });
+            await show(page, { section, locale: "de", mode, scheme: "standard" });
             // The section keeps its app at 900 px so the 1280 px screenshot scrolls six columns. Wider
             // windows show the app at their full width: all columns fit from about 1100 px of calendar.
             if (section === "main-columns" && width > 900) {
@@ -143,13 +168,13 @@ test.describe("the main screen in right-to-left text at 1280 px", () => {
   // axe runs on these sections in en-XB in "every gallery section passes axe".
   for (const section of ["main-tiles", "main-columns"] as const) {
     test(`${section}, screenshot`, async ({ page }) => {
-      await show(page, { section, locale: "en-XB", mode: "light" });
+      await show(page, { section, locale: "en-XB", mode: "light", scheme: "standard" });
       await expect(page).toHaveScreenshot(`${section}-rtl-light.png`, { fullPage: true });
     });
   }
 
   test("in RTL the allowance sidebar is at the visual left", async ({ page }) => {
-    await show(page, { section: "main-tiles", locale: "en-XB", mode: "light" });
+    await show(page, { section: "main-tiles", locale: "en-XB", mode: "light", scheme: "standard" });
     const sidebar = await page.getByRole("complementary").boundingBox();
     const calendar = await page.getByRole("main").boundingBox();
     expect(sidebar && calendar).toBeTruthy();
@@ -161,7 +186,7 @@ test.describe("the main screen in right-to-left text at 1280 px", () => {
 });
 
 test("the day cells mirror their diagonal splits in right-to-left text", async ({ page }) => {
-  await show(page, { section: "day-cell", locale: "en-XB", mode: "light" });
+  await show(page, { section: "day-cell", locale: "en-XB", mode: "light", scheme: "standard" });
   await expect(page).toHaveScreenshot("day-cell-rtl-light.png", { fullPage: true });
 });
 
@@ -171,7 +196,7 @@ test.describe("in forced colours", () => {
   for (const section of ["controls", "form", "toolbar", "help", "about", "day-cell", "main-tiles"] as const) {
     test(`${section}, screenshot`, async ({ page }) => {
       await page.emulateMedia({ forcedColors: "active" });
-      await show(page, { section, locale: "de", mode: "light" });
+      await show(page, { section, locale: "de", mode: "light", scheme: "standard" });
       expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(true);
       await expect(page).toHaveScreenshot(`${section}-forced-colors.png`, { fullPage: true });
     });
@@ -179,7 +204,7 @@ test.describe("in forced colours", () => {
 });
 
 test("the popover opens below its anchor, closes on Escape and gives the focus back", async ({ page, browserName }) => {
-  await show(page, { section: "popover", locale: "en", mode: "light" });
+  await show(page, { section: "popover", locale: "en", mode: "light", scheme: "standard" });
   const popover = page.getByRole("dialog", { name: "Day details" });
   const anchor = page.getByRole("button", { name: "Show details" });
   const placement = await popover.getAttribute("data-placement");
@@ -204,7 +229,7 @@ test("the popover opens below its anchor, closes on Escape and gives the focus b
 });
 
 test("the sheet closes by Escape, a backdrop click and its close button", async ({ page }) => {
-  await show(page, { section: "sheet", locale: "en", mode: "light" });
+  await show(page, { section: "sheet", locale: "en", mode: "light", scheme: "standard" });
   const sheet = page.getByRole("dialog", { name: "Settings" });
   const opener = page.getByRole("button", { name: "Show the sheet" });
 
@@ -242,7 +267,7 @@ test("the sheet closes by Escape, a backdrop click and its close button", async 
 });
 
 test("the dialog takes the focus to its first button, and Escape asks its owner", async ({ page }) => {
-  await show(page, { section: "dialog", locale: "en", mode: "light" });
+  await show(page, { section: "dialog", locale: "en", mode: "light", scheme: "standard" });
   const dialog = page.getByRole("dialog", { name: "Open a file" });
   const opener = page.getByRole("button", { name: "Show the dialog" });
   await expect(dialog.getByRole("button", { name: "Choose file" })).toBeFocused();
@@ -280,7 +305,7 @@ test("the dialog takes the focus to its first button, and Escape asks its owner"
 });
 
 test("the dialog's scrolling content is a Tab stop that keys scroll, short content is not", async ({ page }) => {
-  await show(page, { section: "dialog-scroll", locale: "en", mode: "light" });
+  await show(page, { section: "dialog-scroll", locale: "en", mode: "light", scheme: "standard" });
   const dialog = page.getByRole("dialog", { name: "Report" });
   const content = dialog.getByRole("group", { name: "Report" });
   await expect(dialog.getByRole("button", { name: "OK" })).toBeFocused();
@@ -295,7 +320,7 @@ test("the dialog's scrolling content is a Tab stop that keys scroll, short conte
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
-  await show(page, { section: "dialog", locale: "en", mode: "light" });
+  await show(page, { section: "dialog", locale: "en", mode: "light", scheme: "standard" });
   // The short content's box is no Tab stop, and nothing else in the dialog has a tabindex; the menu inside the dialog
   // has its own tabindex="-1".
   await expect(page.getByRole("dialog", { name: "Open a file" }).locator("[tabindex]:not([popover])")).toHaveCount(0);
@@ -303,7 +328,7 @@ test("the dialog's scrolling content is a Tab stop that keys scroll, short conte
 });
 
 test("undo and redo mirror in right-to-left text, other icons don't", async ({ page }) => {
-  await show(page, { section: "controls", locale: "en-XB", mode: "light" });
+  await show(page, { section: "controls", locale: "en-XB", mode: "light", scheme: "standard" });
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   const scaleOf = (name: string) =>
     page.getByRole("button", { name, exact: true }).last().locator("svg").evaluate((svg) => getComputedStyle(svg).scale);
@@ -320,7 +345,7 @@ test("the overview links to every section in every locale and mode, under the ap
 });
 
 test("a checkbox shows its checked value, not the click, until the owner changes it", async ({ page }) => {
-  await show(page, { section: "controls", locale: "en", mode: "light" });
+  await show(page, { section: "controls", locale: "en", mode: "light", scheme: "standard" });
   // The first two checkboxes have a constant value (off, on); the click only reaches their owner.
   const boxes = page.getByRole("checkbox", { name: "Calendar weeks" });
   await boxes.nth(0).click();
@@ -336,7 +361,7 @@ test("a checkbox shows its checked value, not the click, until the owner changes
 });
 
 test("a form field with an error is invalid and described by its hint and its error", async ({ page }) => {
-  await show(page, { section: "form", locale: "en", mode: "light" });
+  await show(page, { section: "form", locale: "en", mode: "light", scheme: "standard" });
   /** The texts of the elements that the field's aria-describedby names, in its order. */
   const descriptions = (field: Locator): Promise<string[]> =>
     field.evaluate((element) =>
@@ -369,7 +394,7 @@ test("a form field with an error is invalid and described by its hint and its er
 });
 
 test("a form's radio group is one Tab stop, and the arrow keys choose within it", async ({ page }) => {
-  await show(page, { section: "form", locale: "en", mode: "light" });
+  await show(page, { section: "form", locale: "en", mode: "light", scheme: "standard" });
   const group = page.locator('[data-state="default"]').getByRole("group", { name: "Smallest leave unit", exact: true });
   const whole = group.getByRole("radio", { name: "Whole days", exact: true });
   const half = group.getByRole("radio", { name: "Half days", exact: true });

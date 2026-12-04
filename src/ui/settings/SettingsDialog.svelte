@@ -4,17 +4,20 @@ SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
   import { tick, untrack } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
   import { announced } from "../calendar/status.ts";
   import Button from "../controls/Button.svelte";
   import Checkbox from "../controls/Checkbox.svelte";
   import Dialog from "../controls/Dialog.svelte";
   import Icon from "../controls/Icon.svelte";
+  import RadioGroup from "../controls/RadioGroup.svelte";
   import Segmented from "../controls/Segmented.svelte";
   import "../controls/control.css";
   import HalfDayTimes from "../half-days/HalfDayTimes.svelte";
   import { fileBrowser } from "../files/file-browser.ts";
   import type { HelpTarget } from "../help/layers.svelte.ts";
   import type { HelpAnchor } from "../help/topics.ts";
+  import MoreButton from "../help/MoreButton.svelte";
   import { PICKER_ACCEPT } from "../files/picker.ts";
   import type { HalfField } from "../half-days/half-times.ts";
   import { formatClock, formatNumber } from "../i18n/format.ts";
@@ -22,7 +25,7 @@ SPDX-License-Identifier: EUPL-1.2
   import { textLanguage } from "../i18n/locale.ts";
   import LanguageSwitch from "../screens/LanguageSwitch.svelte";
   import { app } from "../state/app.svelte.ts";
-  import { settings, type Settings } from "../state/settings.svelte.ts";
+  import { SCHEMES, settings, type Settings } from "../state/settings.svelte.ts";
   import type { LiveMessage, SettingsAlert, SettingsFocus } from "./dialog.svelte.ts";
   import { changedFields, SETTINGS_FILE_NAME } from "./file.ts";
   import ImportPage from "./ImportPage.svelte";
@@ -80,6 +83,8 @@ SPDX-License-Identifier: EUPL-1.2
   /** The help's section for the page that shows; the controls open the topic at its title. */
   const IMPORT_HELP: HelpAnchor<"settings"> = "import";
   const RECOVERY_HELP: HelpAnchor<"settings"> = "recovery";
+  /** The colour scheme's "Mehr dazu": the section on the schemes in the help topic on the colours. */
+  const SCHEME_HELP: HelpTarget = { topic: "colors", anchor: "schemes" };
   const help = $derived<HelpTarget>(
     page.page === "import" ? { topic: "settings", anchor: IMPORT_HELP } : page.page === "recoveryOff" ? { topic: "settings", anchor: RECOVERY_HELP } : { topic: "settings" },
   );
@@ -156,6 +161,14 @@ SPDX-License-Identifier: EUPL-1.2
     { value: "dark", label: i18n.t("toolbar.mode.dark") },
     { value: "auto", label: i18n.t("toolbar.mode.auto") },
   ]);
+  // Each scheme has its name and, always shown, a line on whom it serves.
+  const schemeOptions = $derived([
+    { value: "standard", label: i18n.t("settings.scheme.standard"), description: i18n.t("settings.scheme.standard.description") },
+    { value: "contrast", label: i18n.t("settings.scheme.contrast"), description: i18n.t("settings.scheme.contrast.description") },
+    { value: "cvd", label: i18n.t("settings.scheme.cvd"), description: i18n.t("settings.scheme.cvd.description") },
+  ] as const satisfies readonly { value: Settings["scheme"]; label: string; description: string }[]);
+  /** The system's contrast theme replaces the scheme's colours while it is on. */
+  const forcedColours = new MediaQuery("(forced-colors: active)", false);
   const viewOptions = $derived([
     { value: "tiles", label: i18n.t("toolbar.view.tiles") },
     { value: "columns", label: i18n.t("toolbar.view.columns") },
@@ -231,6 +244,11 @@ SPDX-License-Identifier: EUPL-1.2
     if (mode) page.change("mode", mode);
   }
 
+  function setScheme(value: string): void {
+    const scheme = SCHEMES.find((candidate) => candidate === value);
+    if (scheme) page.change("scheme", scheme);
+  }
+
   function setView(value: string): void {
     const view = VIEWS.find((candidate) => candidate === value);
     if (view) page.change("view", view);
@@ -295,6 +313,18 @@ SPDX-License-Identifier: EUPL-1.2
         <div class="field">
           <span id="{uid}-mode" class="field-label">{i18n.t("toolbar.mode")}</span>
           <Segmented labelledby="{uid}-mode" options={modeOptions} value={settings.values.mode} onchange={setMode} />
+        </div>
+        <!-- "Mehr dazu" after the group opens the help topic on the colours at its section on the schemes. -->
+        <div class="scheme">
+          <RadioGroup
+            legend={i18n.t("settings.scheme")}
+            options={schemeOptions}
+            value={settings.values.scheme}
+            hint={i18n.t("settings.schemeHint")}
+            note={forcedColours.current ? i18n.t("settings.schemeForced") : undefined}
+            onchange={setScheme}
+          />
+          <div><MoreButton target={SCHEME_HELP} subject={i18n.t("settings.scheme")} /></div>
         </div>
         <div class="field">
           <span id="{uid}-view" class="field-label">{i18n.t("toolbar.view")}</span>
@@ -464,6 +494,13 @@ SPDX-License-Identifier: EUPL-1.2
       border: 1px solid var(--r-border);
       border-radius: var(--radius-control);
       background: var(--r-surface);
+    }
+
+    /* The scheme's "Mehr dazu" stays close to its group. */
+    .scheme {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-2);
     }
 
     /* The language switch looks as the fields below it, its label above it. */

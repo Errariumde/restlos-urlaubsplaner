@@ -1,10 +1,10 @@
 ---
-status: open
+status: done
 priority:
 area: UI
-branch:
+branch: wp-colour-schemes
 created: 2026-11-04
-closed:
+closed: 2026-12-02
 ---
 <!--
 SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
@@ -33,3 +33,7 @@ The maintainer decides, then one of these holds:
 ## Notes
 
 The colour alone is not the only cue: the lane is a 3 px line at the bottom, the border runs round the cell. The two still read as one dashed shape on small cells.
+
+## Resolution
+
+The first criterion holds in substance: the colour moved away from every accent by lightness, and its hue 320 stayed. `--r-other-plan` is now `oklch(40% 0.17 320)` in light mode and `oklch(85% 0.12 320)` in dark mode. At the lightness of mandatory leave and the accents, only blue hues keep a ΔE OK of 0.08 from all of them in dark mode, and blue is reserved for leave. In light mode hues 323 to 329 do, but by less than 0.01 (the best is about 0.089, at hue 326). So both modes move by lightness, for a margin and one rule. Its smallest ΔE OK under normal vision is 0.1755 to accent 3 and 0.1076 to mandatory leave in light mode, and 0.1113 to accent 3 and 0.1400 to mandatory leave in dark mode. `tests/colours/schemes.test.ts` keeps it at 0.08 or more against every accent and mandatory leave (`docs/dev/en/reference/colors.md`, "Other plan colour").

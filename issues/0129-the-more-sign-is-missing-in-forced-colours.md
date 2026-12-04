@@ -1,10 +1,10 @@
 ---
-status: open
+status: done
 priority: 3
 area: DayCell, accessibility
-branch:
+branch: wp-colour-schemes
 created: 2026-11-30
-closed:
+closed: 2026-12-03
 ---
 <!--
 SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
@@ -25,9 +25,9 @@ Seen in Playwright's `forcedColors` emulation in Chromium and Firefox: the galle
 
 ## Acceptance criteria
 
-- [ ] In forced colours the "+" shows in `CanvasText`, in both calendar views.
-- [ ] `docs/dev/en/reference/accessibility.md`, "Forced colours", has a row for it.
-- [ ] The changed gallery image goes to the maintainer for approval, as baselines always do.
+- [x] In forced colours the "+" shows in `CanvasText`, in both calendar views.
+- [x] `docs/dev/en/reference/accessibility.md`, "Forced colours", has a row for it.
+- [x] The changed gallery image goes to the maintainer for approval, as baselines always do: issue 0147 (approve the forced-colours images of the day types).
 
 ## Notes
 

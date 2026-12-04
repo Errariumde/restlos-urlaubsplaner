@@ -9,7 +9,8 @@
     "howto/typst-templates.md": "78200fd7cfba12bcda36e6ec353fb639c4e0a81a3a7dcf1d5716b544c973e391",
     "reference/calendar-file.md": "0af2278088e0a54942608ca3f6991b3dc215da1436fbdd2047ebf25a638f1cff",
     "reference/calendar-sources.md": "fb251d7e06d3d0c501d6fc7e42bb7f114c05c68022706d3c071fb48869197fb0",
-    "reference/calendar.md": "87a1a703999c46fdb6170bc68cfd2b72279d92822edd3368b91d14e963b02161",
+    "reference/calendar.md": "cc43985c54df67cf3d4647de1728627775d0c588886c8538b2b5c83843c4a21d",
+    "reference/colors.md": "0e433bc41e8b89a4239b587e95b7ff8b418f676b8a60c75b0f40c8639f182872",
     "reference/day-detail.md": "0a68ca5296ce7a548b61368e6f6e4b844431748cb013be8ec3688b580dd835d5",
     "reference/day-rules.md": "86d7d3f1d25eaa480afc7541497013e9c819a3c7feda420c4db2c812463107ff",
     "reference/files.md": "89c8d76366b74c642d2d82b5da41c1cfac3307372dc0e02de80a36b3a8f609d3",
@@ -21,7 +22,7 @@
     "reference/privacy.md": "6545cf00d725ac024f346361094845eb02e020785eddff288e9ee034f5a0bbb9",
     "reference/recovery.md": "615383b07dc8ec7bdaf61f387314f574b3e56f26bac36b332dd9accf72a55aa2",
     "reference/rule-sets.md": "7842d00ec01febb5c45c175a405a884a16631f8786f1d3c5ac274719d7c879b6",
-    "reference/settings.md": "c5808655a0ec1be51b5adb1ce87f106de8a07d1861a61787c0baf31bcd159877",
+    "reference/settings.md": "22c0cef1af56bf4c7b07e87b7356b723af4954dcc1313c181709a3eba9b55870",
     "reference/typst-data.md": "b0798c278a479b4ceb636b46f7a3ca4a85f5017f578dcb8cafad3d1ed94d2ee5",
     "tutorials/first-plan.md": "3a75356a4ca81976033c135d2148f91f4ed8b89de3bb66ceef7713f95dfb0646"
   }

@@ -186,7 +186,7 @@ The form fields are four components in `src/ui/controls/`, each around a native 
 | `Select` | `<select>` | `label`, `options` (value, label and an optional `disabled`), `value`, `onchange`, `hint`, `error`, `placeholder`, `describedby`, `invalid`, `labelledby` |
 | `TextField` | `<input type="text">` | `label`, `value`, `oninput`, `inputmode` (`text`, `decimal` or `numeric`), `hint`, `error`, `width` (`short` or `full`), `onkeydown`, `onblur` |
 | `TextArea` | `<textarea>` | `label`, `value`, `oninput`, `rows`, `hint`, `error`, `counter`, `describedby`, `invalid` |
-| `RadioGroup` | `<fieldset>` of `<input type="radio">` | `legend`, `options` (value, label, an optional hint, an optional description and an optional column), `value`, `onchange`, `hint`, `error`, `layout` (`column`, `row` or `wrap`), `legendSize`, `columns`, `swatch` |
+| `RadioGroup` | `<fieldset>` of `<input type="radio">` | `legend`, `options` (value, label, an optional hint, an optional description and an optional column), `value`, `onchange`, `hint`, `note`, `error`, `layout` (`column`, `row` or `wrap`), `legendSize`, `columns`, `swatch` |
 
 - **Owner:** the owner holds the value. `Select` and `RadioGroup` show the value the owner left after `onchange`, as the [settings switches](#settings-switches) do. `TextField` and `TextArea` pass each edit's text to `oninput`; an edit the owner ignores stays in the field until `value` changes.
 - **Placeholder:** while its `value` is `undefined`, `Select` shows the `placeholder` as a disabled first option.
@@ -200,7 +200,7 @@ The form fields are four components in `src/ui/controls/`, each around a native 
 - The hint is a line below the field in `--r-text-muted`.
 - `TextArea`'s `counter` is a line below the hint in `--r-text-muted`, such as how many characters are left. It is not a live region; an owner that announces it does so itself.
 - The error is a line below the hint (in `TextArea` below the counter) in `--r-overdraft`, in bold, after the icon `warning`, so it doesn't rely on the colour alone. The field's border then has the colour `--r-overdraft`.
-- In `RadioGroup`, an option's hint is a line below its label, inside the `<label>`, so it is part of the radio's accessible name. An option's description is a line below the `<label>`, always shown, that describes its radio (`aria-describedby`) and isn't part of its name; it is meant for the `column` layout. The group's own `hint` is a line below the options, and its `error` a line below the hint; both describe the fieldset (`aria-describedby`), and the error describes each radio too, so the radio that has the focus carries it. The fieldset gets no `aria-invalid`.
+- In `RadioGroup`, an option's hint is a line below its label, inside the `<label>`, so it is part of the radio's accessible name. An option's description is a line below the `<label>`, always shown, that describes its radio (`aria-describedby`) and isn't part of its name; it is meant for the `column` layout. The group's own `hint` is a line below the options, its `note` a second line below the hint for a passing state, such as the forced-colours hint of the [settings](settings.md#controls), and its `error` a line below them; all three describe the fieldset (`aria-describedby`), and the error describes each radio too, so the radio that has the focus carries it. The fieldset gets no `aria-invalid`.
 
 **ARIA:**
 
@@ -321,7 +321,7 @@ The app's dialogs are three components, each with an accessible name of its own.
 
 ## More about this button
 
-`MoreButton` (`src/ui/help/MoreButton.svelte`) is a plain `Button` with the text `help.more` ("Mehr dazu", "More about this"), for a note or a refusal. `subject` names what it is about, in its accessible name `help.moreAbout` ("Mehr dazu: {subject}", "More about this: {subject}"). A click opens the help at `target`, a topic and an optional anchor, with the button as the opener ([Entry points](help.md#entry-points)).
+`MoreButton` (`src/ui/help/MoreButton.svelte`) is a plain `Button` with the text `help.more` ("Mehr dazu", "More about this"), for a note, a refusal or a group of controls whose topic differs from its dialog's. `subject` names what it is about, in its accessible name `help.moreAbout` ("Mehr dazu: {subject}", "More about this: {subject}"). A click opens the help at `target`, a topic and an optional anchor, with the button as the opener ([Entry points](help.md#entry-points)).
 
 ## Fonts
 

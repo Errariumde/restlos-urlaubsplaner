@@ -448,6 +448,8 @@ SPDX-License-Identifier: EUPL-1.2
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      /* The label stands on the fills and patterns, with the scheme's halo (none in Standard). */
+      text-shadow: var(--text-halo);
     }
 
     .bar > :not(:first-child) {

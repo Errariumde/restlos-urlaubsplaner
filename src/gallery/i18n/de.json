@@ -1,7 +1,8 @@
 {
   "gallery.title": "Komponentengalerie",
-  "gallery.overview": "Jeder Abschnitt hell und dunkel, auf Deutsch, Englisch und in den beiden Pseudo-Sprachen. Jeder Link öffnet eine Variante.",
+  "gallery.overview": "Jeder Abschnitt hell und dunkel, auf Deutsch, Englisch und in den beiden Pseudo-Sprachen, und in den Farbschemas „Hoher Kontrast“ und „Farbenblind-freundlich“ auf Deutsch. Jeder Link öffnet eine Variante.",
   "gallery.link": "{section}, {mode}, {locale}",
+  "gallery.linkScheme": "{section}, {scheme}, {mode}, {locale}",
   "gallery.mode.light": "hell",
   "gallery.mode.dark": "dunkel",
   "gallery.section.controls": "Bedienelemente",

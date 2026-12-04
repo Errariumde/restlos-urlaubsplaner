@@ -47,14 +47,19 @@ SPDX-License-Identifier: EUPL-1.2
     for (const type of DoublePress.EVENTS) window.removeEventListener(type, onpress, true);
   });
 
-  // Before the content, so the first one shows in the stored language and mode.
+  // Before the content, so the first one shows in the stored language, mode and colour scheme.
   $effect.pre(() => {
     document.documentElement.lang = i18n.lang;
     document.documentElement.dir = i18n.dir;
   });
 
+  // The colour scheme is data-scheme on <html> (docs/dev/en/reference/colors.md, "Colour schemes"); "standard" is the
+  // block :root without it.
   $effect.pre(() => {
-    document.documentElement.style.colorScheme = COLOR_SCHEME[app.mode];
+    const root = document.documentElement;
+    root.style.colorScheme = COLOR_SCHEME[app.mode];
+    if (app.scheme === "standard") delete root.dataset["scheme"];
+    else root.dataset["scheme"] = app.scheme;
   });
 
   /**

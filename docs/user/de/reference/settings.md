@@ -11,8 +11,8 @@ Der Dialog {ui:settings.title} ändert die Einstellungen dieses Geräts: die Anz
 
 - **Öffnen:** Jedes Öffnen beginnt auf der Seite mit den Bedienelementen.
 - **Änderungen:** Eine Änderung gilt sofort und wird sofort gespeichert. Nur das Ausschalten der Wiederherstellungskopien fragt vorher, wenn es Kopien gibt ([Wiederherstellungskopien](#recovery)).
-- **Andere Tabs:** Eine Änderung der Sprache, der Darstellung, der Tastenkürzel mit einer Taste, der Wiederherstellungskopien oder der Halbtagszeiten gilt sofort in den anderen offenen Tabs von restlos. Die übrigen Einstellungen gelten dort beim nächsten Start. In WebKit erhalten die anderen Tabs auf einer als Datei geöffneten Seite jede Einstellung erst beim nächsten Start.
-- **Änderung eines anderen Tabs:** Eine Änderung einer dieser fünf Einstellungen in einem anderen Tab zeigt sich im offenen Dialog.
+- **Andere Tabs:** Eine Änderung der Sprache, der Darstellung, des Farbschemas, der Tastenkürzel mit einer Taste, der Wiederherstellungskopien oder der Halbtagszeiten gilt sofort in den anderen offenen Tabs von restlos. Die übrigen Einstellungen gelten dort beim nächsten Start. In WebKit erhalten die anderen Tabs auf einer als Datei geöffneten Seite jede Einstellung erst beim nächsten Start.
+- **Änderung eines anderen Tabs:** Eine Änderung einer dieser sechs Einstellungen in einem anderen Tab zeigt sich im offenen Dialog.
 - **Schließen:** {ui:dialog.close} und Escape schließen den Dialog. Ein Abbrechen gibt es nicht. Auf der Seite des Imports und bei der Frage vor dem Ausschalten der Kopien geht Escape zurück. Das gilt nicht, wenn der Browser den Dialog bei wiederholtem Escape selbst schließt.
 
 ## Ohne den Speicher des Browsers
@@ -25,6 +25,7 @@ Der Hinweis zeigt sich auch, wenn sich der Schalter der Wiederherstellungskopien
 
 - **Sprache:** der Schalter zwischen Deutsch und Englisch. Die Texte des Dialogs folgen einer Änderung sofort. Solange keine Sprache gespeichert ist, gilt die Sprache des Browsers.
 - **{ui:toolbar.mode}:** {ui:toolbar.mode.light}, {ui:toolbar.mode.dark} oder {ui:toolbar.mode.auto}. Vorgabe ist {ui:toolbar.mode.auto}.
+- **{ui:settings.scheme}:** {ui:settings.scheme.standard}, {ui:settings.scheme.contrast} oder {ui:settings.scheme.cvd}, jedes mit einer Zeile dazu, wem es dient. Das Schema gilt sofort, hell und dunkel. Vorgabe ist {ui:settings.scheme.standard}. Solange das Kontrastdesign des Systems an ist, ersetzen seine Farben die des Schemas, und ein Hinweis unter der Auswahl sagt das. {ui:help.more} unter der Auswahl öffnet [Farben](colors#schemes).
 - **{ui:toolbar.view}:** {ui:toolbar.view.tiles} oder {ui:toolbar.view.columns}. Vorgabe ist {ui:toolbar.view.tiles}.
 - **{ui:toolbar.weeks}:** ein Kästchen, als Vorgabe an.
 - **{ui:toolbar.align}:** ein Kästchen, als Vorgabe aus. Es zeigt sich in beiden Ansichten und wirkt nur in der Ansicht {ui:toolbar.view.columns}.
@@ -81,7 +82,7 @@ Der letzte Absatz des Teils sagt, was der Browser für die Warnung vor älteren 
 
 Der letzte Teil, {ui:settings.backup}, exportiert die Einstellungen in eine Datei und importiert eine. Sein Hinweis steht vor seinen Schaltflächen. Mit dem Speicher des Browsers sagt er, die Einstellungen vor einem Update von restlos oder dem Verschieben seiner HTML-Datei zu sichern. Ohne ihn sagt er, dass sich ein Export nach dem Neuladen wieder importieren lässt.
 
-- **{ui:settings.export}:** lädt die Datei `restlos.einstellungen.json` mit den Werten herunter, die gelten, und der Dialog sagt das. Die Datei hat alle acht Einstellungen, oder alle außer dem Schalter der Wiederherstellungskopien, solange keine Kopien möglich sind. Mit einer ungültigen Halbtagszeit nennt die Meldung die Zeiten in der Datei. Kein Hinweis zu Downloads folgt ([Speichern](files#save)).
+- **{ui:settings.export}:** lädt die Datei `restlos.einstellungen.json` mit den Werten herunter, die gelten, und der Dialog sagt das. Die Datei hat alle neun Einstellungen, oder alle außer dem Schalter der Wiederherstellungskopien, solange keine Kopien möglich sind. Mit einer ungültigen Halbtagszeit nennt die Meldung die Zeiten in der Datei. Kein Hinweis zu Downloads folgt ([Speichern](files#save)).
 - **{ui:settings.import}:** öffnet die Dateiauswahl des Browsers. Ein Abbrechen in der Dateiauswahl ändert nichts. Während die Datei gelesen wird, ist die Schaltfläche nicht verfügbar. Dann zeigt sich die [Seite des Imports](#import), oder eine Meldung lehnt die Datei ab.
 - **In Firefox:** Jeder Dateipfad hat seinen eigenen Speicher. Eine Kopie von restlos unter einem anderen Namen oder in einem anderen Ordner beginnt mit den Standardeinstellungen. Der Dialog auf dem Startbildschirm importiert dort eine Einstellungsdatei.
 

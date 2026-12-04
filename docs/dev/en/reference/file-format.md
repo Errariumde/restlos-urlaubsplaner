@@ -365,6 +365,7 @@ A settings file holds the [device settings](files.md#what-is-stored-where) and n
   "settings": {
     "language": "de",
     "mode": "auto",
+    "scheme": "standard",
     "view": "tiles",
     "weeks": true,
     "align": false,
@@ -388,6 +389,7 @@ A settings file holds the [device settings](files.md#what-is-stored-where) and n
 | --- | --- |
 | `language` | `"de"`, `"en"` |
 | `mode` | `"light"`, `"dark"`, `"auto"` |
+| `scheme` | `"standard"`, `"contrast"`, `"cvd"`: the id of a [colour scheme](colors.md#colour-schemes). An id this version doesn't know, such as one of a later version, is an invalid value. |
 | `view` | `"tiles"`, `"columns"` |
 | `weeks` | `true`, `false` |
 | `align` | `true`, `false` |
@@ -395,8 +397,8 @@ A settings file holds the [device settings](files.md#what-is-stored-where) and n
 | `recovery` | `true`, `false` |
 | `halves` | `morning` and `afternoon`, each with `from` and `to`: strings `HH:MM` from `"00:00"` to `"23:59"`. Each `to` is after its `from`, and the morning ends no later than the afternoon starts. |
 
-- **Written:** canonical JSON with all eight fields, in the order above, with the values that apply. Only `recovery` is left out while no recovery copies are [possible](settings.md#recovery). `language` is the language that shows, also when the user never chose one.
-- **Missing field:** no value is read for it, and an import leaves the setting as it is.
+- **Written:** canonical JSON with all nine fields, in the order above, with the values that apply. Only `recovery` is left out while no recovery copies are [possible](settings.md#recovery). `language` is the language that shows, also when the user never chose one.
+- **Missing field:** no value is read for it, and an import leaves the setting as it is. A file of an older version has no `scheme`, so its import keeps the device's colour scheme.
 - **Invalid value:** no value is read for the field, and the field is named in `invalid`, in the order above. `halves` is read or invalid as a whole.
 - **Unknown field:** the key of `settings` is named in `unknown`, in the order `JSON.parse` gives the keys. Its value is not looked at.
 - **Ignored without a name:** other keys of the file, and other keys inside `halves`.

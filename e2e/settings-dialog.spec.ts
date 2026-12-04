@@ -246,6 +246,9 @@ test("each control changes the app behind at once and is stored", async ({ page 
   await button(opened, "Dark").click();
   await expect(button(opened, "Dark")).toBeFocused();
   await expect(html(page)).toHaveCSS("color-scheme", "dark");
+  await opened.getByRole("radio", { name: "High contrast", exact: true }).click();
+  await expect(opened.getByRole("radio", { name: "High contrast", exact: true })).toBeFocused();
+  await expect(html(page)).toHaveAttribute("data-scheme", "contrast");
   await button(opened, "Columns").click();
   await expect(button(opened, "Columns")).toHaveAttribute("aria-pressed", "true");
   await box(opened, "Align by weekday").check();
@@ -255,7 +258,7 @@ test("each control changes the app behind at once and is stored", async ({ page 
   await expect(page.locator("header.bar button", { hasText: "Columns" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("header.bar").getByLabel("Align by weekday")).toBeChecked();
   await expect(page.locator("header.bar").getByLabel("Calendar weeks")).not.toBeChecked();
-  await expectStored(page, { mode: "dark", view: "columns", align: true, weeks: false, shortcuts: false });
+  await expectStored(page, { mode: "dark", scheme: "contrast", view: "columns", align: true, weeks: false, shortcuts: false });
   await expect(live(page)).toHaveText("");
 
   await page.evaluate(() => {
@@ -271,7 +274,7 @@ test("each control changes the app behind at once and is stored", async ({ page 
   await expect(html(page)).toHaveAttribute("lang", "de");
   await expect(opened.getByRole("group", { name: "Darstellung", exact: true })).toBeVisible();
   await expect(opened).toHaveAccessibleDescription("Gilt auf diesem Gerät, nicht in der Plandatei. Änderungen gelten sofort.");
-  await expectStored(page, { language: "de", mode: "dark", view: "columns", align: true, weeks: false, shortcuts: false });
+  await expectStored(page, { language: "de", mode: "dark", scheme: "contrast", view: "columns", align: true, weeks: false, shortcuts: false });
   expect(await page.evaluate(() => (window as unknown as { titleFocused: number }).titleFocused)).toBe(0);
   await expectNoPageProblems(page);
 });
@@ -281,10 +284,23 @@ test("the parts and their controls, in order", async ({ page }) => {
   await openFromStart(page);
   const opened = dialog(page);
   await expect(opened.getByRole("heading", { level: 3 })).toHaveText(["Display", "Keyboard", "Half-day times", "Recovery", "Back up settings"]);
-  for (const name of ["Display", "Keyboard", "Half-day times", "Recovery", "Back up settings", "Sprache / Language", "Color mode", "View"]) {
+  for (const name of ["Display", "Keyboard", "Half-day times", "Recovery", "Back up settings", "Sprache / Language", "Color mode", "Color scheme", "View"]) {
     await expect(opened.getByRole("group", { name, exact: true })).toHaveCount(1);
   }
-  await expect(opened.getByRole("button")).toHaveText(["", "DE", "EN", "Light", "Dark", "Auto", "Tiles", "Columns", "Export", "Import…", "Close"]);
+  await expect(opened.getByRole("button")).toHaveText(["", "DE", "EN", "Light", "Dark", "Auto", "More about this", "Tiles", "Columns", "Export", "Import…", "Close"]);
+  const schemes = opened.getByRole("group", { name: "Color scheme", exact: true });
+  await expect(schemes).toHaveAccessibleDescription("Applies in light and dark mode.");
+  await expect(schemes.getByRole("radio")).toHaveCount(3);
+  for (const [name, description] of [
+    ["Standard", "Calm colors with pale fills for the day types."],
+    ["High contrast", "If you have low vision: strong borders, dark patterns on the day types and text at the highest contrast."],
+    ["Colorblind-friendly", "If red and green or blue and yellow look alike to you: colors that stay apart."],
+  ] as const) {
+    await expect(schemes.getByRole("radio", { name, exact: true })).toHaveAccessibleDescription(description);
+  }
+  await expect(schemes.getByRole("radio", { name: "Standard", exact: true })).toBeChecked();
+  // Below the group, "More about this" opens the help topic on the colours (e2e/help-dialogs.spec.ts).
+  await expect(button(opened, "More about this: Color scheme")).toBeVisible();
   // Only the "?" of the title row has an icon.
   await expect(opened.locator("button svg")).toHaveCount(1);
   await expect(button(opened, "Help on “Settings”").locator("svg")).toHaveCount(1);
@@ -645,6 +661,7 @@ const DEFAULT_EXPORT = {
   settings: {
     language: "en",
     mode: "auto",
+    scheme: "standard",
     view: "tiles",
     weeks: true,
     align: false,
@@ -657,6 +674,7 @@ const DEFAULT_EXPORT = {
 const CHANGED = {
   language: "de",
   mode: "dark",
+  scheme: "cvd",
   view: "columns",
   weeks: false,
   align: true,
@@ -736,6 +754,7 @@ test.describe("the import", () => {
     const opened = dialog(page);
     await button(opened, "EN").click();
     await button(opened, "Light").click();
+    await opened.getByRole("radio", { name: "Standard", exact: true }).click();
     await button(opened, "Tiles").click();
     await box(opened, "Calendar weeks").check();
     await box(opened, "Align by weekday").uncheck();
@@ -745,6 +764,7 @@ test.describe("the import", () => {
     await expectStored(page, {
       language: "en",
       mode: "light",
+      scheme: "standard",
       view: "tiles",
       weeks: true,
       align: false,
@@ -755,7 +775,7 @@ test.describe("the import", () => {
 
     await pick(page, text);
     await expect(importHeading(page)).toBeFocused();
-    await expect(rows(page)).toHaveCount(8);
+    await expect(rows(page)).toHaveCount(9);
     await expect(live(page)).toHaveText("");
     // The focus, at each change of the live line.
     await live(page).evaluate((element) => {
@@ -778,6 +798,8 @@ test.describe("the import", () => {
     await expect(box(opened, "Tastenkürzel mit einer Taste")).not.toBeChecked();
     await expect(field(page, "Vormittag bis")).toHaveValue("11:00");
     await expect(html(page)).toHaveCSS("color-scheme", "dark");
+    await expect(opened.getByRole("radio", { name: "Farbenblind-freundlich", exact: true })).toBeChecked();
+    await expect(html(page)).toHaveAttribute("data-scheme", "cvd");
     await expectStored(page, CHANGED_STORED);
     await expectNoPageProblems(page);
   });
@@ -804,6 +826,7 @@ test.describe("the import", () => {
     await expectStored(to, {
       language: "de",
       mode: "auto",
+      scheme: "standard",
       view: "tiles",
       weeks: true,
       align: false,
@@ -876,6 +899,7 @@ test.describe("the import", () => {
       rows: [
         "Language: now English, then German.",
         "Color mode: now Auto, then Dark.",
+        "Color scheme: now Standard, then Colorblind-friendly.",
         "View: now Tiles, then Columns.",
         "Calendar weeks: now on, then off.",
         "Align by weekday: now off, then on.",
@@ -896,6 +920,7 @@ test.describe("the import", () => {
       rows: [
         "Sprache: jetzt Deutsch, danach Englisch.",
         "Darstellung: jetzt Automatisch, danach Dunkel.",
+        "Farbschema: jetzt Standard, danach Farbenblind-freundlich.",
         "Ansicht: jetzt Kacheln, danach Spalten.",
         "Kalenderwochen: jetzt an, danach aus.",
         "Nach Wochentag ausrichten: jetzt aus, danach an.",
@@ -1218,7 +1243,7 @@ test.describe("the import", () => {
     await openFromStart(page);
     await expect(html(page)).toHaveAttribute("lang", "en");
     await pick(page, text);
-    await expect(rows(page)).toHaveCount(7);
+    await expect(rows(page)).toHaveCount(8);
     await expectNoPageProblems(page);
   });
 });

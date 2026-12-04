@@ -58,6 +58,8 @@ Eine Tageszelle zeigt einen Tag. Ihr Tooltip, zugleich ihr Name für Screenreade
 - Ein Tag, an dem ein Teil der Arbeit frei ist, ist entlang seiner Diagonale geteilt. Der Arbeitsblock liegt am Anfang des Tages, außer die freie Zeit liegt dort.
 - Ein Tag, den ein Feiertagskalender ganz oder teilweise frei macht, erscheint als Feiertag. Ein Feiertag mit einem ganzen Tag Soll erscheint als Arbeitstag.
 
+Sind die Tagesarten schwer zu unterscheiden, zeichnet sie das Farbschema {ui:settings.scheme.contrast} aus den Einstellungen mit kräftigen Mustern ([Farben](colors)).
+
 **Füllung:** Eigener Urlaub ist blau, Pflichturlaub hat Streifen. Eine Art füllt die Zelle, wenn sie der einzige Urlaub des Tages ist und keine Arbeit übrig bleibt. Sonst liegt jeder Anteil auf der Diagonale dort, wo er im Tag liegt, mit einer Fläche seines Anteils an der Zelle. Eigener Urlaub erscheint nur dort, wo kein Pflichturlaub liegt.
 
 **Rahmen:** Ein gestrichelter Rahmen markiert Urlaub aus einem anderen Plan. Er kostet in diesem Plan nichts.
@@ -67,6 +69,7 @@ Eine Tageszelle zeigt einen Tag. Ihr Tooltip, zugleich ihr Name für Screenreade
 - In den Monatskacheln liegen die Spuren unten in der Zelle. In den Monatsspalten stehen sie aufrecht am Ende der Zelle.
 - Jede Quelle hat ihre eigene Farbe und Linienart. Aufeinanderfolgende Tage einer Quelle verbinden sich zu einem Balken.
 - Eine Zelle hat bis zu drei Spuren. Eine Quelle, die keine freie Spur findet, zeigt stattdessen ein „+“ in der oberen Ecke.
+- Sehen sich Farben von Quellen ähnlich, hilft das Farbschema {ui:settings.scheme.cvd}.
 
 **Markierungen:** Ein Ring markiert den heutigen Tag, ein Umriss den markierten Tag, und weitere Ringe markieren die ausgewählten Tage und den Tag unter dem Zeiger. Beim Ziehen zeigen die Zellen die Tage, die sich ändern würden.
 
