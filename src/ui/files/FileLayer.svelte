@@ -5,6 +5,7 @@ SPDX-License-Identifier: EUPL-1.2
 <script lang="ts">
   import { app } from "../state/app.svelte.ts";
   import { shortcut } from "../state/keys.ts";
+  import { settings } from "../state/settings.svelte.ts";
   import ChooseDialog from "./ChooseDialog.svelte";
   import { CHOOSE_DIALOG_ID, fileCommands } from "./commands.svelte.ts";
   import DropOverlay from "./DropOverlay.svelte";
@@ -37,7 +38,7 @@ SPDX-License-Identifier: EUPL-1.2
    * are never wanted, also while a dialog shows or on the start screen, where Ctrl+S has nothing to save.
    */
   function onkeydown(event: KeyboardEvent): void {
-    const action = shortcut(event);
+    const action = shortcut(event, settings.values.shortcuts);
     if (action !== "open" && action !== "save") return;
     event.preventDefault();
     // A held key acts once: a held Ctrl+S saves once.

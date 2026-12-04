@@ -8,10 +8,10 @@
 // implicit pointer capture. The example plan runs from January to December 2027.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayFromYmd } from "../src/engine/days.ts";
-import { expectNoPageProblems, openApp, openEditedExample, openExampleFromStart, recorded, recordTexts } from "./helpers.ts";
+import { expectNoPageProblems, hintLive, openApp, openEditedExample, openExampleFromStart, recorded, recordTexts } from "./helpers.ts";
 
 const cell = (page: Page, month: number, day: number): Locator => page.locator(`[data-day="${String(dayFromYmd(2027, month, day))}"]`);
-const hint = (page: Page): Locator => page.locator('[aria-live="polite"]');
+const hint = hintLive;
 const FULL = /leave full/;
 const NONE = /no leave/;
 const HALF = /leave half, afternoon/;

@@ -4,6 +4,7 @@
 import { IntlMessageFormat } from "intl-messageformat";
 import de from "./de.json";
 import en from "./en.json";
+import { settings } from "../state/settings.svelte.ts";
 import { localeForLanguage, type Catalog, type Locale } from "./locale.ts";
 
 export type { Locale } from "./locale.ts";
@@ -49,7 +50,20 @@ function formatterFor(locale: Locale, key: string): IntlMessageFormat | undefine
 
 class I18n {
   /** German when the browser's language is German, else English. */
-  locale = $state<Locale>(localeForLanguage(typeof navigator === "undefined" ? "" : navigator.language));
+  readonly #browser = localeForLanguage(typeof navigator === "undefined" ? "" : navigator.language);
+  /** A locale nobody chose, as the gallery's from its address: it is never stored and lasts until a choice. */
+  override = $state<Locale>();
+
+  /** The locale of the UI: the language chosen on this device, the browser's without a choice. */
+  get locale(): Locale {
+    return this.override ?? settings.values.language ?? this.#browser;
+  }
+
+  /** The user's choice, which the device remembers. */
+  choose(language: "de" | "en"): void {
+    this.override = undefined;
+    settings.set("language", language);
+  }
 
   get dir(): "ltr" | "rtl" {
     return catalogFor(this.locale)["meta.dir"] === "rtl" ? "rtl" : "ltr";

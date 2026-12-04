@@ -57,9 +57,9 @@ function entry(code: Code, data?: Record<string, string | number | readonly stri
 }
 
 const ENGINE_CODES: readonly RefusalCode[] = [
-  "notJson", "tooLarge", "limitExceeded", "unknownSchema", "newerSchema", "unknownKind", "settingsNotSupported", "kindMismatch", "invalidCore",
+  "notJson", "tooLarge", "limitExceeded", "unknownSchema", "newerSchema", "unknownKind", "settingsFile", "kindMismatch", "invalidCore",
 ];
-const PAGE_CODES = ["notOneFile", "unreadable", "failed"] as const;
+const PAGE_CODES = ["notOneFile", "unreadable", "failed", "damagedCopy"] as const;
 const LIMIT_KEYS = ["rules", "sources", "templates", "weekEntries", "references", "planDays", "overrides", "notes", "periodMonths", "sourceDays", "somethingNew"];
 
 function expectSentence(text: string): void {

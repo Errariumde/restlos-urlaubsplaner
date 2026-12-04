@@ -7,7 +7,7 @@
 // The example plan runs from January to December 2027.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayFromYmd } from "../src/engine/days.ts";
-import { expectNoPageProblems, laneCounts, numbersOverLanes, openApp, openExampleFromStart, openExampleWithLanes, openGallery } from "./helpers.ts";
+import { expectNoPageProblems, hintLive, laneCounts, numbersOverLanes, openApp, openExampleFromStart, openExampleWithLanes, openGallery } from "./helpers.ts";
 
 const cell = (page: Page, month: number, day: number): Locator => page.locator(`[data-day="${String(dayFromYmd(2027, month, day))}"]`);
 const grid = (page: Page): Locator => page.getByRole("grid", { name: "Calendar" });
@@ -85,7 +85,7 @@ test.describe("in English at 1920 px", () => {
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();
     await page.mouse.move(end.x, end.y, { steps: 8 });
-    await expect(page.locator('[aria-live="polite"]')).toContainText(/^5\sworking days · /);
+    await expect(hintLive(page)).toContainText(/^5\sworking days · /);
     await page.mouse.up();
     await expectLeave(page, 6, [14, 15, 16, 17, 18], FULL);
     await expectNoPageProblems(page);

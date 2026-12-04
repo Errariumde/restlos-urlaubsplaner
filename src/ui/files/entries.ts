@@ -125,8 +125,8 @@ export function refusalSentence(refusal: PageRefusal, t: Translate): string {
       return t("open.refused.newerSchema");
     case "unknownKind":
       return t("open.refused.unknownKind");
-    case "settingsNotSupported":
-      return t("open.refused.settingsNotSupported");
+    case "settingsFile":
+      return t("open.refused.settingsFile");
     case "kindMismatch":
       return t("open.refused.kindMismatch");
     case "invalidCore":
@@ -137,5 +137,7 @@ export function refusalSentence(refusal: PageRefusal, t: Translate): string {
       return t("open.refused.unreadable");
     case "failed":
       return t("open.refused.failed");
+    case "damagedCopy":
+      return t("restore.row.unreadable", { reason: "damaged" });
   }
 }

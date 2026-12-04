@@ -22,7 +22,7 @@ What the app gives assistive technology. How axe, the ARIA snapshots and the Orc
 
 The [sheet and the dialog](controls.md#dialogs-and-popovers) are modal `<dialog>` elements opened with `showModal()`: the page behind them is inert, and the focus stays in them until they close. Each has an accessible name; the dialog's is its heading. When they close, the focus goes back to the element that opened them.
 
-The [open dialog](file-operations.md#opening) is such a dialog, named by its heading, the file's name. Its progress bar is named "Fortschritt beim Öffnen" ("Progress of opening"); while reading it has no value, while checking its value is the number of steps done. Escape is Cancel while the file opens and where the list offers Cancel, otherwise OK.
+The [open dialog](file-operations.md#opening) is such a dialog, named by its heading, the file's name. Its progress bar is named "Fortschritt beim Öffnen" ("Progress of opening"); while reading it has no value, while checking its value is the number of steps done. For a [recovery copy](file-operations.md#restoring-a-copy) the heading is "„{name}“ wiederherstellen" ("Restore “{name}”"). The [page for a copy](file-operations.md#the-page-for-a-copy) keeps the file's heading; its text describes each of its buttons, so the focus that moves to one announces it. Escape is Cancel while the file opens, on that page and where the list offers Cancel, otherwise OK.
 
 ## Day labels
 
@@ -63,11 +63,12 @@ Each [calendar view](calendar-views.md) is one element with the role `grid`, nam
 The main screen's document order (`src/ui/screens/MainScreen.svelte`):
 
 1. the toolbar;
-2. without the sidebar, the compact bar and the hint line; with it, the hint line ([Breakpoints](screen-sizes.md#breakpoints));
-3. the calendar, in `main`;
-4. the sidebar, an `aside` named "Kontingent" ("Allowance");
-5. an open day detail;
-6. in the selection mode, the selection bar, which holds the hint line then.
+2. the [note](screen-sizes.md#notes), if any;
+3. without the sidebar, the compact bar and the hint line; with it, the hint line ([Breakpoints](screen-sizes.md#breakpoints));
+4. the calendar, in `main`;
+5. the sidebar, an `aside` named "Kontingent" ("Allowance");
+6. an open day detail;
+7. in the selection mode, the selection bar, which holds the hint line then.
 
 The sidebar is a Tab stop while it scrolls itself.
 
@@ -75,21 +76,24 @@ The sidebar is a Tab stop while it scrolls itself.
 
 The main screen has these live regions. Each is a `div` with `aria-live="polite"` and `aria-atomic="true"` ([UI principles](../explanation/ui-principles.md)).
 
-- **Hint line:** holds the hint line's text: the preview of a gesture, the result of a change, why H did nothing ([Hint line](screen-sizes.md#hint-line)), or once a new plan's resting text ([Calendar interaction, First steps](calendar-interaction.md#first-steps)). It is rendered in one place only (`src/ui/calendar/HintLine.svelte`). The selection bar's prompt lies beside it, outside the live region.
+- **Hint line:** holds the hint line's text: the preview of a gesture, the result of a change, why H did nothing, that a copy was restored or a recovery copy failed ([Hint line](screen-sizes.md#hint-line)), or once a new plan's resting text ([Calendar interaction, First steps](calendar-interaction.md#first-steps)). It is rendered in one place only (`src/ui/calendar/HintLine.svelte`). The selection bar's prompt lies beside it, outside the live region.
+- **Revision note:** holds the [revision note](file-operations.md#revision-notes) or the [other-tab note](file-operations.md#other-tab-note), an element with the role `note` and a decorative icon, or nothing (`src/ui/files/RevisionNote.svelte`). It is there as long as the main screen. The visible note is its content, so it is in the accessibility tree once. The close button is beside it. Its text goes in a frame after the screen is in place and the last modal dialog has closed and given the focus back, so that it is announced. A change of the language announces it again.
 - **Live line of a bottom sheet:** `src/ui/calendar/SheetStatus.svelte`, in the bottom sheets of the allowance details and the day detail. The More menu's sheet has none. What it says is under [Hint line](screen-sizes.md#hint-line).
+
+The settings dialog has a live line of the same form. It says an invalid half-day time, the storage lost or a newer version's switch of the recovery copies found while the dialog is open, an export, an import, that the recovery copies are deleted and turned off, and that there are more of them than were shown ([Settings, Live line](settings.md#live-line)). Its text about an invalid time is visually hidden, since the dialog shows it at the fields. Why a picked file isn't read, and that turning the recovery copies off or on or an import failed, is a paragraph with the role `alert`, which takes the focus ([Settings, Refusals](settings.md#refusals)).
 
 The toolbar's status line, the download note and the first-save note are not live regions; after a save the hint line says the file's name ([File operations, Unsaved state](file-operations.md#unsaved-state)).
 
-Every second status, in either region, ends with a no-break space (`announced` in `src/ui/calendar/status.ts`). The same text twice in a row is therefore a change of the text.
+Every second message, in each of these regions, ends with a no-break space (`announced` in `src/ui/calendar/status.ts`). The same text twice in a row is therefore a change of the text.
 
 The main screen's engine error is a paragraph with the role `alert` in the sticky region ([Always in view](screen-sizes.md#always-in-view), `src/ui/calendar/EngineAlert.svelte`). It is there only while `engineError` in `src/ui/state/app.svelte.ts` is set:
 
 - **Failed:** a change or a preview failed in the engine: "Das hat wegen eines Fehlers in restlos nicht geklappt." or "That didn't work because of an error in restlos." (catalog key `main.engineFailed`). The next successful change removes it.
-- **Dead:** the engine's worker died: "restlos funktioniert wegen eines Fehlers nicht mehr. Lade die Seite neu; nicht gespeicherte Änderungen gehen dabei verloren." or "restlos stopped working because of an error. Reload the page; unsaved changes are lost." (catalog key `main.engineDead`). It stays until a file or the example is opened, or the plan is closed.
+- **Dead:** the engine's worker died: "restlos funktioniert wegen eines Fehlers nicht mehr. Lade die Seite neu; nicht gespeicherte Änderungen gehen dabei verloren." or "restlos stopped working because of an error. Reload the page; unsaved changes are lost." (catalog key `main.engineDead`). While the browser holds the [recovery copy](file-operations.md#recovery-copies) of the plan for certain and copies are on, the text says instead that the changes can be restored after the reload. When a change was waiting for its copy or its worker at the death, it adds that the latest may be missing (`recovery.afterDeath`). It stays until a file or the example is opened, or the plan is closed.
 - **Each failure again:** every failure shown inserts the paragraph again (`engineErrorCount`), so a second failure with the same text is announced too. Failures after the worker died add nothing.
 - **Bottom sheets:** the bottom sheets of the allowance details and the day detail make the rest of the page inert. While one is open, it shows the same paragraph with the role `alert` of its own, below its live line (`src/ui/calendar/SheetStatus.svelte`).
 
-The start screen's error is a paragraph with the role `alert` ([Start screen](start-screen.md#start-screen)).
+The start screen's error is a paragraph with the role `alert` ([Start screen](start-screen.md#start-screen)). Its paragraph with the role `status` is always there, outside the dialogs, and says what there is to restore and what became of a copy ([Status line](start-screen.md#status-line)). Every second message ends with a no-break space there too. The dialog that turns the recovery copies off has a live line and an alert like those of the settings dialog.
 
 ## Forced colours
 

@@ -7,14 +7,17 @@ SPDX-License-Identifier: EUPL-1.2
   import Segmented from "../controls/Segmented.svelte";
   import { i18n } from "../i18n/i18n.svelte.ts";
 
-  // The language switch of the toolbar, the start screen and the New dialog: a press changes the UI language at once.
+  // The language switch of the toolbar, the start screen, the New dialog and the settings dialog: a press changes the
+  // UI language at once.
 
   interface Props {
     /** Show the visible label "Sprache / Language" with the `languages` icon before the switch, which names it. */
     labelled?: boolean;
+    /** Takes the choice in place of `i18n.choose`. */
+    onchange?: (language: "de" | "en") => void;
   }
 
-  let { labelled = false }: Props = $props();
+  let { labelled = false, onchange = (language) => i18n.choose(language) }: Props = $props();
 
   const uid = $props.id();
 
@@ -27,7 +30,7 @@ SPDX-License-Identifier: EUPL-1.2
 
   function setLanguage(value: string): void {
     const language = LANGUAGES.find((candidate) => candidate === value);
-    if (language) i18n.locale = language;
+    if (language) onchange(language);
   }
 </script>
 

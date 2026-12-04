@@ -1,8 +1,27 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { dayFromYmd } from "../src/engine/days.ts";
 import { editedPlan, exampleText, expectNoPageProblems, jsonFile, openApp, useFileInput } from "./helpers.ts";
+
+/** Records the text of every level-1 heading that takes the focus from here on. */
+async function countHeadingFocus(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const focused: string[] = [];
+    Object.assign(window, { focused });
+    document.addEventListener("focusin", ({ target }) => {
+      if (target instanceof HTMLHeadingElement && target.tagName === "H1") focused.push(target.textContent.trim());
+    });
+  });
+}
+
+const headingFocus = (page: Page): Promise<string[]> => page.evaluate(() => (window as unknown as { focused: string[] }).focused);
+
+/** Waits for the close events of the dialogs, which come in a task of their own. */
+async function settled(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise((resolve) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(resolve)), 50)));
+}
 
 test.describe("in German", () => {
   test.use({ locale: "de-DE" });
@@ -58,6 +77,30 @@ test.describe("in German", () => {
     await expectNoPageProblems(page);
   });
 
+  test("the settings button comes after the language switch and before New plan", async ({ page }) => {
+    await openApp(page);
+    const main = page.getByRole("main");
+    await expect(main.getByRole("button")).toHaveText(["DE", "EN", "Einstellungen…", "Neuer Plan", "Datei öffnen", "Beispiel ansehen"]);
+    await expect(main.locator("button.primary")).toHaveText(["Neuer Plan"]);
+    await expectNoPageProblems(page);
+  });
+
+  test("without recovery copies there is nothing of them but an empty status line", async ({ page }) => {
+    await openApp(page);
+    const main = page.getByRole("main");
+    await expect(main.getByRole("status")).toBeEmpty();
+    await expect(main.locator("h2, section, ul, input, [data-copies]")).toHaveCount(0);
+    await expect(page.locator("main > .content > *")).toHaveCount(3);
+    // The gap between the subtitle and the buttons is the column's, as without the line.
+    const [subtitle, ways, gap] = await Promise.all([
+      main.locator("hgroup").boundingBox(),
+      main.locator(".ways").boundingBox(),
+      main.locator(".content").evaluate((element) => Number.parseFloat(getComputedStyle(element).rowGap)),
+    ]);
+    expect(Math.abs(ways!.y - subtitle!.y - subtitle!.height - gap)).toBeLessThan(1);
+    await expectNoPageProblems(page);
+  });
+
   test("New plan opens the New dialog, and Cancel gives the focus back to it", async ({ page }) => {
     await openApp(page);
     const opener = page.getByRole("button", { name: "Neuer Plan", exact: true });
@@ -96,6 +139,53 @@ test.describe("in English", () => {
     await expect(page.getByRole("banner")).toContainText("Example – changes are not saved");
     await expectNoPageProblems(page);
   });
+
+  test("Open file by keyboard focuses the title of the opened plan once, with its ring", async ({ page }) => {
+    await useFileInput(page);
+    await openApp(page);
+    const text = editedPlan(await exampleText(page), (file) => (file.contract.name = "Test AG"));
+    await countHeadingFocus(page);
+    // The wait starts before the focus moves: an Enter right after it can overtake Playwright's request to catch the
+    // chooser. The picker then opens uncaught, and the headless browser closes it at once.
+    const open = page.getByRole("button", { name: "Open file" });
+    const chooser = page.waitForEvent("filechooser");
+    await open.focus();
+    await expect(open).toBeFocused();
+    await page.keyboard.press("Enter");
+    await (await chooser).setFiles(jsonFile("test.urlaub.json", text));
+    const title = page.getByRole("heading", { level: 1 });
+    await expect(title).toHaveText("Test AG");
+    await expect(title).toBeFocused();
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await settled(page);
+    expect(await headingFocus(page)).toEqual(["Test AG"]);
+    expect(await title.evaluate((element) => element.matches(":focus-visible"))).toBe(true);
+    await expectNoPageProblems(page);
+  });
+
+  for (const [width, menuButton, menuName] of [
+    [1280, "File", "File commands and settings"],
+    [375, "More", "More options"],
+  ] as const) {
+    test(`Close file from ${menuButton}, without saving, focuses the start screen's title once`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await openApp(page);
+      await page.getByRole("button", { name: "View example" }).click();
+      const day = page.locator(`[data-day="${String(dayFromYmd(2027, 6, 15))}"]`);
+      await day.focus();
+      await page.keyboard.press("Space");
+      await expect(day).toHaveAttribute("aria-label", /leave full/);
+      await page.getByRole("button", { name: menuButton, exact: true }).click();
+      await page.getByRole("dialog", { name: menuName }).getByRole("button", { name: "Close file" }).click();
+      await countHeadingFocus(page);
+      await page.getByRole("button", { name: "Don't save" }).click();
+      const title = page.getByRole("heading", { level: 1, name: "restlos", exact: true });
+      await expect(title).toBeFocused();
+      await settled(page);
+      expect(await headingFocus(page)).toEqual(["restlos"]);
+      await expectNoPageProblems(page);
+    });
+  }
 
   test("Open file opens the chosen plan and focuses its title", async ({ page }) => {
     await useFileInput(page);

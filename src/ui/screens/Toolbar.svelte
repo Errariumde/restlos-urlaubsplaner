@@ -15,6 +15,7 @@ SPDX-License-Identifier: EUPL-1.2
   import { formatTime } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { planCommands } from "../plan/commands.svelte.ts";
+  import { settingsCommands } from "../settings/commands.svelte.ts";
   import { app } from "../state/app.svelte.ts";
   import LanguageSwitch from "./LanguageSwitch.svelte";
   import { planPeriodText } from "./period.ts";
@@ -124,8 +125,9 @@ SPDX-License-Identifier: EUPL-1.2
   const openFromMenu = (): void => fromMenu((opener) => fileCommands.openButton(opener));
   const saveAsFromMenu = (): void => fromMenu((opener) => fileCommands.saveAs(opener));
   const closeFromMenu = (): void => fromMenu((opener) => fileCommands.close(opener));
-  const settingsFromMenu = (): void => fromMenu((opener) => planCommands.openSettings(opener), planButton);
+  const planSettingsFromMenu = (): void => fromMenu((opener) => planCommands.openSettings(opener), planButton);
   const sourcesFromMenu = (): void => fromMenu((opener) => planCommands.openSources(opener), planButton);
+  const settingsFromMenu = (): void => fromMenu((opener) => settingsCommands.show(opener));
 
   /** Save; in the example, Save as own file (docs/dev/en/reference/file-operations.md, "Save"). */
   const saveLabel = $derived(meta?.example ? i18n.t("toolbar.saveExample") : i18n.t("toolbar.save"));
@@ -165,6 +167,13 @@ SPDX-License-Identifier: EUPL-1.2
   {/if}
 {/snippet}
 
+<!-- The device's settings, apart from what stands above them. -->
+{#snippet settingsEntry()}
+  <div class="apart">
+    <Button onclick={settingsFromMenu}>{i18n.t("settings.open")}</Button>
+  </div>
+{/snippet}
+
 {#snippet menuContent()}
   <div class="menu">
     <Button onclick={newFromMenu}>{i18n.t("toolbar.newPlan")}</Button>
@@ -173,11 +182,12 @@ SPDX-License-Identifier: EUPL-1.2
     <Button onclick={closeFromMenu}>{i18n.t("toolbar.close")}</Button>
     <!-- The plan's commands, apart from the file commands above them. -->
     <div class="apart">
-      <Button onclick={settingsFromMenu}>{i18n.t("toolbar.planSettings")}</Button>
+      <Button onclick={planSettingsFromMenu}>{i18n.t("toolbar.planSettings")}</Button>
       <Button onclick={sourcesFromMenu}>{i18n.t("toolbar.planSources")}</Button>
     </div>
     {@render weeksAndAlign()}
     {@render modeAndLanguage()}
+    {@render settingsEntry()}
   </div>
 {/snippet}
 
@@ -186,12 +196,13 @@ SPDX-License-Identifier: EUPL-1.2
     <Button onclick={newFromMenu}>{i18n.t("toolbar.newPlan")}</Button>
     <Button onclick={saveAsFromMenu}>{i18n.t("toolbar.saveAs")}</Button>
     <Button onclick={closeFromMenu}>{i18n.t("toolbar.close")}</Button>
+    {@render settingsEntry()}
   </div>
 {/snippet}
 
 {#snippet planContent()}
   <div class="menu">
-    <Button onclick={settingsFromMenu}>{i18n.t("toolbar.planSettings")}</Button>
+    <Button onclick={planSettingsFromMenu}>{i18n.t("toolbar.planSettings")}</Button>
     <Button onclick={sourcesFromMenu}>{i18n.t("toolbar.planSources")}</Button>
   </div>
 {/snippet}

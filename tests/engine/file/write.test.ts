@@ -4,6 +4,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { dayFromIso } from "../../../src/engine/days";
+import { LIMITS, utf8Length } from "../../../src/engine/file/limits";
 import { readFile } from "../../../src/engine/file/read";
 import type { PlanFile, RuleSetFile } from "../../../src/engine/file/types";
 import { prepareSave, toRuleSet, writeFile } from "../../../src/engine/file/write";
@@ -321,6 +322,57 @@ describe("writeFile", () => {
     expect(result.ok && result.report).toEqual([]);
     expect(writeFile(result.ok ? result.file : MODEL)).toBe(EXPECTED);
   });
+});
+
+describe("writeFile at the size limit", () => {
+  /** MODEL with a note of `length` characters `unit`. */
+  const noted = (length: number, unit = "x"): PlanFile => ({ ...MODEL, plan: { ...MODEL.plan, notes: [{ day: d("2027-03-02"), text: unit.repeat(length) }] } });
+  const bytes = (file: PlanFile): number => utf8Length(JSON.stringify(JSON.parse(writeFile(file)), null, 2)) + 1;
+  const compact = (file: PlanFile): string => `${JSON.stringify(JSON.parse(writeFile(file)))}\n`;
+  /** How many characters of one byte take the indented text to the limit. */
+  const fill = LIMITS.fileBytes - bytes(noted(0));
+
+  it("indents below the limit and at it", () => {
+    for (const length of [fill - 1, fill]) {
+      const text = writeFile(noted(length));
+      expect(text.startsWith('{\n  "schema"')).toBe(true);
+      expect(utf8Length(text)).toBe(LIMITS.fileBytes - fill + length);
+    }
+  });
+
+  it("writes the same JSON without indentation above it, with one final line break", () => {
+    const file = noted(fill + 1);
+    const text = writeFile(file);
+    expect(text).toBe(compact(file));
+    expect(text.indexOf("\n")).toBe(text.length - 1);
+    expect(utf8Length(text)).toBeLessThan(LIMITS.fileBytes);
+  });
+
+  it("counts UTF-8 bytes", () => {
+    const half = Math.floor(fill / 2);
+    expect(writeFile(noted(half, "ä")).startsWith("{\n")).toBe(true);
+    expect(writeFile(noted(half + 1, "ä")).startsWith('{"schema"')).toBe(true);
+    const third = Math.floor(fill / 3);
+    expect(writeFile(noted(third, "€")).startsWith("{\n")).toBe(true);
+    expect(writeFile(noted(third + 1, "€")).startsWith('{"schema"')).toBe(true);
+  });
+
+  it("a compact file of nearly the limit, whose indented text is far over it, is written and read again", () => {
+    const entries = Array.from({ length: 2000 }, (_, i) => ({ date: d("2027-01-01") + (i % 300), from: 0, to: 480, kind: "leave", name: "n".repeat(135) + String(i) }) as const);
+    const partner = MODEL.sources[1];
+    if (partner?.type !== "otherPlan") throw new Error("MODEL changed");
+    const sources = Array.from({ length: 24 }, (_, i) => ({ ...partner, id: `p${String(i)}`, entries }));
+    const model: PlanFile = { ...MODEL, sources };
+    const opened = readFile(compact(model));
+    if (!opened.ok) throw new Error(`Not read: ${opened.refusal.code}`);
+    const indented = utf8Length(JSON.stringify(JSON.parse(compact(model)), null, 2));
+    expect(indented).toBeGreaterThan(LIMITS.fileBytes);
+    const text = writeFile(prepareSave(opened.file));
+    expect(utf8Length(text)).toBeGreaterThan(0.8 * LIMITS.fileBytes);
+    expect(utf8Length(text)).toBeLessThanOrEqual(LIMITS.fileBytes);
+    expect(readFile(text)).toMatchObject({ ok: true, report: opened.report });
+    expect(writeFile(prepareSave(opened.file))).toBe(text);
+  }, 30_000);
 });
 
 describe("prepareSave", () => {

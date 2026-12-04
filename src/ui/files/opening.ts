@@ -4,6 +4,7 @@
 // What the page knows of a file it opens, before and while the engine worker reads it. No DOM types: the page's
 // `File` and `FileSystemFileHandle` fit these interfaces, and the tests run in Node.
 import { LIMITS } from "../../engine/file/limits.ts";
+import type { CopyRow } from "../recovery/list.ts";
 import type { OpenList, OpenRefusal } from "../worker/protocol.ts";
 
 /** What the page reads of a picked or dropped file; a `File` in the browser. */
@@ -47,13 +48,45 @@ export function tooLargeToRead(size: number): boolean {
 }
 
 /** Why a file isn't opened: the reader's refusal, or what the page found before or around it. */
-export type PageRefusal = OpenRefusal | { readonly code: "notOneFile" | "unreadable" | "failed" };
+export type PageRefusal = OpenRefusal | { readonly code: "notOneFile" | "unreadable" | "failed" | "damagedCopy" };
 
-/** Where an open stands, for the open dialog. */
-export type OpenStage =
+/** Where a copy is restored: on the start screen, or on a page of the open dialog. */
+export type RestorePlace = "start" | "page";
+
+/**
+ * The choice between the file, whose revision is `own`, and the copy of `row`, whose base is revision `base`; `more` are
+ * the other copies that could be offered. `state` says what became of the copy: "back" from its restore, which didn't
+ * end; "refused" or "gone", so it can't be restored here any more; "unavailable", so far.
+ */
+export interface OfferStage {
+  readonly step: "copy";
+  readonly name: string;
+  readonly row: CopyRow;
+  readonly base: number;
+  readonly own: number;
+  readonly more: number;
+  readonly state: "offered" | "back" | "refused" | "gone" | "unavailable";
+}
+
+/** The copy on the page can be restored. */
+export const restorable = ({ state }: OfferStage): boolean => state !== "refused" && state !== "gone";
+
+/** Where an open stands, for the open dialog; with `copy`, a recovery copy opens, whose `name` is "" without a usable one. */
+export type OpenStage = (
   | { readonly step: "reading"; readonly name: string }
   | { readonly step: "checking"; readonly name: string; readonly done: number; readonly total: number }
   | { readonly step: "list"; readonly name: string; readonly kind: "plan" | "ruleSet"; readonly list: OpenList }
   | { readonly step: "refused"; readonly name: string; readonly refusal: PageRefusal }
   /** A plan file picked during a New run, which takes only a rule set; it never opens. */
-  | { readonly step: "notRuleSet"; readonly name: string };
+  | { readonly step: "notRuleSet"; readonly name: string }
+  /** A recovery copy of the file's plan holds something else: the file or the copy. */
+  | OfferStage
+) & { readonly copy?: RestorePlace };
+
+/** Names the buttons of the open dialog: those of reading and checking, where Cancel stays in place, are the same. */
+export function buttonsOf(stage: OpenStage | undefined): string | undefined {
+  if (stage === undefined) return undefined;
+  const { step, copy = "file" } = stage;
+  if (step === "reading" || step === "checking") return `${copy} reads`;
+  return `${copy} ${step} ${stage.step === "copy" ? stage.state : ""}`;
+}

@@ -27,6 +27,6 @@ const target = document.getElementById("app");
 if (!target) throw new Error("The page has no #app element.");
 
 const combination = combinationFrom(location.search);
-if (combination) i18n.locale = combination.locale;
+if (combination) i18n.override = combination.locale;
 
 export default mount(Gallery, { target, props: { combination } });

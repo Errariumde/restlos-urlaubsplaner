@@ -16,6 +16,8 @@ import type { IcsChoice, IcsSourceType } from "../../../engine/file/ics-source.t
 import { LIMITS } from "../../../engine/file/limits.ts";
 import { UNITS_PER_DAY, type Units } from "../../../engine/weight.ts";
 import type { Translate } from "../../calendar/label.ts";
+import { HalfTimesState, type HalfFields, type TimeErrors } from "../../half-days/half-times.svelte.ts";
+import type { HalfField } from "../../half-days/half-times.ts";
 import { formatClock, formatDate, formatList, formatNumber } from "../../i18n/format.ts";
 import type { Locale } from "../../i18n/locale.ts";
 import type { IcsAddSetup, IcsGroupView, IcsReadOptions, IcsReadOutcome, SourceMeta } from "../../worker/protocol.ts";
@@ -57,13 +59,6 @@ export type IcsListKind = "allDay" | "timed";
 
 /** A control of the page that takes the focus: "months" is the month select with the months' error, "times" the first time field. */
 export type IcsFocus = "heading" | "type" | "group" | "name" | "months" | "times";
-
-/** The four fields of the half-day times, in their order on the page. */
-export type HalfField = "morningFrom" | "morningTo" | "afternoonFrom" | "afternoonTo";
-export const HALF_FIELDS: readonly HalfField[] = ["morningFrom", "morningTo", "afternoonFrom", "afternoonTo"];
-
-/** Why a time field shows an error: no time, an end not after its start, or a morning that ends after the afternoon starts. */
-export type TimeError = "empty" | "order" | "overlap";
 
 /** Why the months show an error: the first after the last, or a re-read refused for too many events. */
 export type MonthsError = "order" | "tooMany";
@@ -122,32 +117,6 @@ function presetMonths(period: PlanPeriod): { from: YearMonth; to: YearMonth } {
 
 const monthIndex = (month: YearMonth): number => month.year * 12 + month.month;
 
-/** Minutes after midnight as the value of an `<input type="time">`, "HH:MM". */
-function timeValue(minutes: number): string {
-  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
-}
-
-/** The minutes after midnight of a time field's value; undefined for an empty or incomplete one. */
-function minutesOf(value: string): number | undefined {
-  const match = /^(\d{2}):(\d{2})(?::00(?:\.0+)?)?$/.exec(value);
-  if (match === null) return undefined;
-  const hours = Number(match[1]);
-  const minutes = Number(match[2]);
-  return hours < 24 && minutes < 60 ? hours * 60 + minutes : undefined;
-}
-
-/** The time fields' values for `halves`. */
-function fieldsOf(halves: IcsHalves): Readonly<Record<HalfField, string>> {
-  return {
-    morningFrom: timeValue(halves.morning.from),
-    morningTo: timeValue(halves.morning.to),
-    afternoonFrom: timeValue(halves.afternoon.from),
-    afternoonTo: timeValue(halves.afternoon.to),
-  };
-}
-
-const DEFAULT_FIELDS = fieldsOf(DEFAULT_HALVES);
-
 /** The file's name without its `.ics` extension. */
 function baseName(file: string): string {
   return file.replace(/\.ics$/i, "");
@@ -156,6 +125,7 @@ function baseName(file: string): string {
 export class IcsPageState {
   readonly #deps: IcsPageDeps;
   readonly #list: SourcesPage;
+  readonly #halfTimes: HalfTimesState;
 
   /** The name of the file the page shows. */
   file = $state("");
@@ -184,8 +154,6 @@ export class IcsPageState {
   noneError = $state(false);
   /** "Zeitzone für Termine mit Uhrzeit". */
   zone = $state("");
-  /** The time fields' values as the browser gives them, "HH:MM", or empty. */
-  times = $state.raw<Readonly<Record<HalfField, string>>>(DEFAULT_FIELDS);
   /** A re-read runs: "Hinzufügen" is disabled and the groups are busy. */
   reading = $state(false);
 
@@ -215,6 +183,7 @@ export class IcsPageState {
   constructor(deps: IcsPageDeps, list: SourcesPage) {
     this.#deps = deps;
     this.#list = list;
+    this.#halfTimes = new HalfTimesState(deps);
   }
 
   /** Every opening of the dialog starts afresh: a file read before isn't offered again. */
@@ -321,7 +290,7 @@ export class IcsPageState {
     this.from = kept.settings.from;
     this.to = kept.settings.to;
     this.zone = kept.settings.zone;
-    this.times = fieldsOf(this.#deps.halves());
+    this.#halfTimes.reset();
     this.monthsError = undefined;
     this.noneError = false;
     this.#monthsSeen = false;
@@ -489,7 +458,7 @@ export class IcsPageState {
 
   /** "Standardzeiten" shows: a time field differs from the default times. */
   get defaultsShown(): boolean {
-    return HALF_FIELDS.some((field) => this.times[field] !== DEFAULT_FIELDS[field]);
+    return this.#halfTimes.defaultsShown;
   }
 
   /** The years the months offer: ten on either side of the preset months, and the chosen ones. */
@@ -518,24 +487,13 @@ export class IcsPageState {
     return this.#deps.t("sources.ics.fullDay", { from: clock(halves.morning.from), to: clock(halves.afternoon.to) });
   }
 
-  /** Each time field's error: empty, an end not after its start, or a morning that ends after the afternoon starts. */
-  get timeErrors(): Partial<Record<HalfField, TimeError>> {
-    const errors: Partial<Record<HalfField, TimeError>> = {};
-    const at: Partial<Record<HalfField, number>> = {};
-    for (const field of HALF_FIELDS) {
-      const minutes = minutesOf(this.times[field]);
-      if (minutes === undefined) errors[field] = "empty";
-      else at[field] = minutes;
-    }
-    const before = (start: HalfField, end: HalfField, error: TimeError): void => {
-      const from = at[start];
-      const to = at[end];
-      if (errors[end] === undefined && from !== undefined && to !== undefined && (error === "order" ? to <= from : to > from)) errors[end] = error;
-    };
-    before("morningFrom", "morningTo", "order");
-    before("afternoonFrom", "afternoonTo", "order");
-    before("afternoonFrom", "morningTo", "overlap");
-    return errors;
+  /** The time fields' values. */
+  get times(): HalfFields {
+    return this.#halfTimes.fields;
+  }
+
+  get timeErrors(): TimeErrors {
+    return this.#halfTimes.errors;
   }
 
   /** A month or a year of the months' selects. */
@@ -550,19 +508,14 @@ export class IcsPageState {
     this.#reread();
   }
 
-  /** A time field's `change`: once all four times are valid, they go to the session and the file is read again. */
+  /** A time field's `change`: once all four times are valid, they go to the settings the device remembers and the file is read again. */
   setTime(field: HalfField, value: string): void {
-    this.times = { ...this.times, [field]: value };
-    if (Object.keys(this.timeErrors).length > 0) return;
-    const at = (name: HalfField): number => minutesOf(this.times[name]) ?? 0;
-    this.#deps.setHalves({ morning: { from: at("morningFrom"), to: at("morningTo") }, afternoon: { from: at("afternoonFrom"), to: at("afternoonTo") } });
-    this.#reread();
+    if (this.#halfTimes.set(field, value)) this.#reread();
   }
 
   /** "Standardzeiten": the default times, read again, with the focus on the first time field as the button goes. */
   defaultTimes(): void {
-    this.times = DEFAULT_FIELDS;
-    this.#deps.setHalves(DEFAULT_HALVES);
+    this.#halfTimes.defaults();
     this.focus = "times";
     this.#reread();
   }

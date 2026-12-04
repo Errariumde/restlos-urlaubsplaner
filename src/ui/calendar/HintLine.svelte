@@ -47,7 +47,8 @@ SPDX-License-Identifier: EUPL-1.2
       status: app.status,
       isNew: app.isNew,
       leaveChanged: app.leaveChanged,
-      resting: resting !== undefined && app.state !== undefined,
+      // What was restored is said first.
+      resting: resting !== undefined && app.state !== undefined && app.restoredDue === undefined,
     }),
   );
 

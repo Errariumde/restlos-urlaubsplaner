@@ -7,6 +7,7 @@
 // first.
 import { flushSync } from "svelte";
 import { i18n } from "../i18n/i18n.svelte.ts";
+import type { CopyRow } from "../recovery/list.ts";
 import { app } from "../state/app.svelte.ts";
 import type { NewAnswers } from "./new-setup.ts";
 import type { FileLike, PickedFile } from "./opening.ts";
@@ -21,6 +22,8 @@ export const CHOOSE_DIALOG_ID = "open-choose";
  */
 export interface Prompt {
   readonly next: "open" | "close" | "new";
+  /** "Don't save" puts the plan's copy back as it was restored, which the text says. */
+  readonly restored: boolean;
   readonly then: () => void;
   readonly afterSave: () => void;
 }
@@ -59,6 +62,23 @@ class FileCommands {
     this.#endRun();
     const choose = (): void => void (this.choosing = true);
     this.#guarded("open", choose, choose);
+  }
+
+  /**
+   * A "Restore" button's click: restores the copy of its row, after the prompt when a plan on screen has unsaved
+   * changes. `failed` hears that the copy isn't there for this tab any more, or can't be read.
+   */
+  restore(row: CopyRow, opener: HTMLElement, failed: (why: "gone" | "unavailable") => void): void {
+    this.opener = opener;
+    this.#endRun();
+    const restore = (): void => {
+      // The open dialog gives the focus back to what had it; a click doesn't focus a button in each browser.
+      opener.focus();
+      void app.restore(row).then((why) => {
+        if (why !== undefined) failed(why);
+      });
+    };
+    this.#guarded("open", restore, restore);
   }
 
   /** A Save button's click. Call it inside the click: the write permission and the save picker need a user action. */
@@ -128,16 +148,19 @@ class FileCommands {
 
   /** The file input's change: the picked file opens; a change without one counts as a cancel. */
   inputPicked(file: FileLike | undefined): void {
-    const cancel = this.#onCancel;
+    if (file === undefined) {
+      this.inputCancelled();
+      return;
+    }
     this.#onCancel = undefined;
-    if (file === undefined) cancel?.();
-    else void app.openFile({ file });
+    void app.openFile({ file });
   }
 
   /** The file input's cancel: the picker closed without a file. */
   inputCancelled(): void {
     const cancel = this.#onCancel;
     this.#onCancel = undefined;
+    app.recovery?.keep();
     cancel?.();
   }
 
@@ -150,6 +173,7 @@ class FileCommands {
 
   /** The Open dialog's Cancel, also Escape. */
   cancelChoose(): void {
+    app.recovery?.keep();
     this.choosing = false;
   }
 
@@ -176,6 +200,7 @@ class FileCommands {
     const prompt = this.prompt;
     this.prompt = undefined;
     closeNow(this.opener);
+    app.recovery?.dontSave(prompt?.restored);
     prompt?.then();
   }
 
@@ -210,7 +235,9 @@ class FileCommands {
    */
   #guarded(next: Prompt["next"], then: () => void, afterSave: () => void): void {
     if (this.#busy()) return;
-    if (app.state?.changed === true) this.prompt = { next, then, afterSave };
+    // "Don't save" counts for one command only.
+    app.recovery?.keep();
+    if (app.state?.changed === true) this.prompt = { next, restored: app.recovery?.putsBack ?? false, then, afterSave };
     else then();
   }
 
@@ -241,6 +268,7 @@ class FileCommands {
       (picked) => {
         this.#onCancel = undefined;
         if (picked === undefined) {
+          app.recovery?.keep();
           onCancel?.();
           return;
         }

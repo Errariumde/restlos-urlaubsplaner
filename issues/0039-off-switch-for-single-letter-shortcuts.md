@@ -1,8 +1,8 @@
 ---
-status: open
+status: in-progress
 priority:
 area: ui, accessibility
-branch:
+branch: wp-settings-recovery
 created: 2026-11-07
 closed:
 ---
@@ -26,11 +26,13 @@ V (switch view), W (align by weekday) and K (calendar weeks) work from anywhere 
 
 ## Acceptance criteria
 
-- [ ] The device settings have a switch "Single-letter shortcuts" (on by default), stored and exported like the other device settings.
+- [x] The device settings have a switch "Single-letter shortcuts" (on by default), stored and exported like the other device settings.
 - [ ] With it off, V, W, K and `?` do nothing; Ctrl and Cmd shortcuts and the keys inside the calendar (Space, H, Delete, arrows) still work.
 - [ ] The help's shortcut overview mentions the switch.
-- [ ] An e2e test turns it off and checks that V changes nothing.
+- [x] An e2e test turns it off and checks that V changes nothing.
 
 ## Notes
 
 Decided on 2026-11-07, when the UI was reviewed: keep the keys global and add the switch with the device settings, rather than limiting them to the calendar's focus.
+
+Left until the built-in help exists: `?`, which the second criterion names beside V, W and K (for those and the other keys it is met), and the help's shortcut overview in the third.

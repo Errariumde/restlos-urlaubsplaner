@@ -13,6 +13,6 @@ export function localeForLanguage(language: string): Locale {
 }
 
 /** The language a file's texts are read in for a UI locale; the pseudo-locales read the English texts. */
-export function textLanguage(locale: Locale): string {
+export function textLanguage(locale: Locale): "de" | "en" {
   return locale === "de" ? "de" : "en";
 }

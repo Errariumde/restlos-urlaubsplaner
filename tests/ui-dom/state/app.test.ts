@@ -8,10 +8,18 @@ import type { Text } from "../../../src/engine/file/types.ts";
 import type { FileHandle, FileLike, PickedFile } from "../../../src/ui/files/opening.ts";
 import { fileCommands } from "../../../src/ui/files/commands.svelte.ts";
 import { ruleSetSteps } from "../../../src/ui/files/new-bases.ts";
+import type { RevisionNote, SeenPlan } from "../../../src/ui/files/revisions.ts";
 import { download } from "../../../src/ui/files/writing.ts";
-import { app } from "../../../src/ui/state/app.svelte.ts";
+import type { CopyRow } from "../../../src/ui/recovery/list.ts";
+import { webLocks } from "../../../src/ui/recovery/locks.ts";
+import type { CopyRecord } from "../../../src/ui/recovery/record.ts";
+import { app, LOOK_LIMIT_MS } from "../../../src/ui/state/app.svelte.ts";
+import { Revisions } from "../../../src/ui/state/revisions.ts";
+import { wrap } from "../../../src/ui/storage/records.ts";
 import type { EngineWorker } from "../../../src/ui/worker/client.ts";
 import type { Hint, LeaveChange, OpenList, PlanState, Request, Response, RuleSetMeta, SetupData } from "../../../src/ui/worker/protocol.ts";
+
+import { makeRecovery } from "../recovery/fakes.ts";
 
 /** A response without its id. */
 type Answer = { [K in Response["type"]]: Omit<Extract<Response, { type: K }>, "id"> }[Response["type"]];
@@ -93,6 +101,9 @@ beforeEach(() => {
   app.screen = "start";
   app.openFailed = false;
   app.engineError = undefined;
+  app.revisions = undefined;
+  app.recovery = undefined;
+  app.closeRevisionNote();
   FakeWorker.all = [];
 });
 
@@ -439,7 +450,7 @@ describe("app.edit", () => {
     const count = worker.received.length;
     await expect(app.edit(rename, names)).resolves.toBe(false);
     expect(worker.received).toHaveLength(count);
-    worker.answer("save", { type: "written", written: { text: "TEXT", fileId: "id", revision: 1, token: 1 } });
+    worker.answer("save", { type: "written", written: { text: "TEXT", fileId: "id", revision: 1, fingerprint: "1:0123456789abcdef", token: 1 } });
     for (let i = 0; i < 100 && !worker.received.some((r) => r.type === "saved"); i++) await Promise.resolve();
     worker.answer("saved", { type: "state", state: state(2) });
     await saving;
@@ -487,6 +498,13 @@ describe("app.edit", () => {
     await applying;
     expect(app.status).toEqual({ kind: "day", day: 20_100 });
     app.sourceResult({ kind: "shown", name: "Kita" });
+    // The line announces what it extends, and this was announced already.
+    app.reportCopyFailed();
+    expect(app.status).toEqual({ kind: "copyFailed", before: undefined });
+    app.report({ kind: "day", day: 20_100 });
+    app.reportCopyFailed();
+    app.reportCopyFailed();
+    expect(app.status).toEqual({ kind: "copyFailed", before: { kind: "day", day: 20_100 } });
     const previewing = app.preview([{ day: 20_101, take: 480 }]);
     worker.answer("preview", { type: "hint", hint: { days: 1, cost: 480, remaining: 0, stretch: undefined } });
     await previewing;
@@ -727,7 +745,7 @@ describe("app.save", () => {
       revision: over.revision ?? 1,
     }) as unknown as PlanState;
   const errors: OpenList = { entries: [], total: 1, counts: { error: 1, warning: 0, info: 0 } };
-  const written = (revision: number, token: number) => ({ type: "written", written: { text: "TEXT", fileId: "id", revision, token } }) as const;
+  const written = (revision: number, token: number) => ({ type: "written", written: { text: "TEXT", fileId: "id", revision, fingerprint: "1:0123456789abcdef", token } }) as const;
 
   /** A File System Access handle whose permission and writes the test sets and reads back. */
   function fakeHandle(name: string, options: { permission?: "granted" | "denied"; failWrite?: boolean } = {}) {
@@ -2299,5 +2317,2017 @@ describe("app.save", () => {
     expect(texts).toEqual([]);
     expect(download).not.toHaveBeenCalled();
     expect(app.file).toEqual({ name: "Other.urlaub.json" });
+  });
+});
+
+describe("the revision record", () => {
+  const A = "1:0123456789abcdef";
+  const B = "1:fedcba9876543210";
+  const older: RevisionNote = { kind: "older", own: 2, newest: 5, date: dayFromYmd(2026, 11, 3), how: "saved" };
+  const clash: RevisionNote = { kind: "clash", own: 3, newest: 3, date: dayFromYmd(2026, 11, 24), how: "downloaded" };
+  const identity = { id: "id", revision: 2, fingerprint: A };
+  const errors: OpenList = { entries: [], total: 1, counts: { error: 1, warning: 0, info: 0 } };
+  const plan = (example = false): PlanState =>
+    ({ meta: { period, example, allowance: 0 }, result: { totals: { planned: 0, remaining: 0 } }, changed: true, revision: 2 }) as unknown as PlanState;
+  const opened = (openList = list(0), example = false): Answer => ({ type: "opened", opened: { kind: "plan", state: plan(example), list: openList } });
+  const fingerprint = (revision = 2): Answer => ({ type: "fingerprint", plan: { ...identity, revision } });
+
+  const day = 480;
+  const setup: NewSetup = {
+    country: "DE",
+    state: "BY",
+    options: { assumption: true },
+    week: { mon: day, tue: day, wed: day, thu: day, fri: day, sat: 0, sun: 0 },
+    minUnit: 240,
+    range: period,
+    allowance: 30 * 480,
+  };
+
+  let revisions: Revisions;
+  /** What the app asked of the record, in order. */
+  let calls: string[];
+  /** The look-ups and the saves that wait for their answer. */
+  let looks: ((note?: RevisionNote) => void)[];
+  let saves: ((note?: RevisionNote) => void)[];
+
+  const drain = async (): Promise<void> => {
+    for (let i = 0; i < 100; i++) await Promise.resolve();
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    calls = [];
+    looks = [];
+    saves = [];
+    revisions = new Revisions(Promise.resolve({ unavailable: "missing" }), () => 0);
+    vi.spyOn(revisions, "look").mockImplementation((seen) => {
+      calls.push(`look ${JSON.stringify(seen)}`);
+      return new Promise((resolve) => looks.push(resolve));
+    });
+    vi.spyOn(revisions, "opened").mockImplementation((seen) => {
+      calls.push(`opened ${JSON.stringify(seen)}`);
+      return Promise.resolve();
+    });
+    vi.spyOn(revisions, "saved").mockImplementation((seen, how) => {
+      calls.push(`saved ${how} ${JSON.stringify(seen)}`);
+      return new Promise((resolve) => saves.push(resolve));
+    });
+    app.revisions = revisions;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const seen = (over: Partial<SeenPlan> = {}): string => JSON.stringify({ ...identity, ...over });
+
+  /** Opens a file up to the answered check; returns its worker and the open. */
+  async function checked(answer: Answer = opened()): Promise<{ worker: FakeWorker; opening: Promise<void> }> {
+    const opening = app.openFile(picked("Plan.urlaub.json"));
+    await drain();
+    const worker = FakeWorker.all.at(-1)!;
+    worker.answer("open", answer);
+    await drain();
+    return { worker, opening };
+  }
+
+  /** Opens a file whose look-up gives `note`. */
+  async function open(note?: RevisionNote): Promise<FakeWorker> {
+    const { worker, opening } = await checked();
+    worker.answer("fingerprint", fingerprint());
+    await drain();
+    looks.at(-1)!(note);
+    await opening;
+    await drain();
+    return worker;
+  }
+
+  /** Saves with the worker's commit; the written file has the fingerprint `B`. */
+  async function save(worker: FakeWorker, mode: "save" | "saveAs" = "save", revision = 3): Promise<void> {
+    const saving = app.save(mode);
+    await drain();
+    worker.answer("save", { type: "written", written: { text: "TEXT", fileId: "id", revision, fingerprint: B, token: 1 } });
+    await drain();
+    worker.answer("saved", { type: "state", state: { ...plan(), revision } });
+    await expect(saving).resolves.toBe(true);
+  }
+
+  it("an open sets the note with the acceptance, and writes the record after it", async () => {
+    const { worker, opening } = await checked();
+    expect(worker.received.at(-1)?.type).toBe("fingerprint");
+    worker.answer("fingerprint", fingerprint());
+    await drain();
+    expect(calls).toEqual([`look ${seen()}`]);
+    expect(app.screen).toBe("start");
+    expect(app.opening).toBeDefined();
+    looks[0]!(older);
+    await opening;
+    expect(app.screen).toBe("main");
+    expect(app.revisionNote).toEqual(older);
+    await drain();
+    expect(calls).toEqual([`look ${seen()}`, `opened ${seen()}`]);
+    expect(vi.getTimerCount()).toBe(0);
+    app.closeRevisionNote();
+    expect(app.revisionNote).toBeUndefined();
+  });
+
+  it("an open without a note writes the record too", async () => {
+    await open();
+    expect(app.revisionNote).toBeUndefined();
+    expect(calls).toEqual([`look ${seen()}`, `opened ${seen()}`]);
+  });
+
+  it.each([
+    ["the fingerprint", false],
+    ["the look-up", true],
+  ])("accepts after the limit when %s doesn't answer, and its late answer still sets the note", async (_name, first) => {
+    const { worker, opening } = await checked();
+    if (first) worker.answer("fingerprint", fingerprint());
+    await vi.advanceTimersByTimeAsync(LOOK_LIMIT_MS - 1);
+    expect(app.screen).toBe("start");
+    await vi.advanceTimersByTimeAsync(1);
+    await opening;
+    expect(app.screen).toBe("main");
+    expect(app.revisionNote).toBeUndefined();
+    if (!first) worker.answer("fingerprint", fingerprint());
+    await drain();
+    expect(calls).toEqual([`look ${seen()}`]);
+    looks[0]!(older);
+    await drain();
+    expect(app.revisionNote).toEqual(older);
+    expect(calls).toEqual([`look ${seen()}`, `opened ${seen()}`]);
+  });
+
+  it("a late answer sets nothing after Close, another open, a save or the worker's death", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    /** Opens a file whose look-up is late. */
+    const late = async (): Promise<FakeWorker> => {
+      const { worker, opening } = await checked();
+      worker.answer("fingerprint", fingerprint());
+      await vi.advanceTimersByTimeAsync(LOOK_LIMIT_MS);
+      await opening;
+      return worker;
+    };
+    await late();
+    app.close();
+    looks.at(-1)!(older);
+    await drain();
+    expect(app.revisionNote).toBeUndefined();
+
+    await late();
+    const answer = looks.at(-1)!;
+    await open();
+    answer(older);
+    await drain();
+    expect(app.revisionNote).toBeUndefined();
+
+    await save(await late());
+    looks.at(-1)!(older);
+    await drain();
+    expect(app.revisionNote).toBeUndefined();
+
+    const worker = await late();
+    worker.onerror?.({});
+    looks.at(-1)!(older);
+    await drain();
+    expect(app.revisionNote).toBeUndefined();
+    vi.mocked(console.error).mockRestore();
+  });
+
+  it("Cancel and a death during the wait drop the answer and write nothing", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const cancelled = await checked();
+    app.cancelOpen();
+    await vi.advanceTimersByTimeAsync(LOOK_LIMIT_MS);
+    await cancelled.opening;
+    expect(app.screen).toBe("start");
+    expect(app.opening).toBeUndefined();
+    // Cancel stopped the worker: that is no failure.
+    expect(error).not.toHaveBeenCalled();
+
+    const looking = await checked();
+    looking.worker.answer("fingerprint", fingerprint());
+    await drain();
+    app.cancelOpen();
+    looks[0]!(older);
+    await looking.opening;
+    await drain();
+    expect(app.screen).toBe("start");
+    expect(app.revisionNote).toBeUndefined();
+
+    const dying = await checked();
+    dying.worker.onerror?.({});
+    await dying.opening;
+    expect(app.opening).toMatchObject({ step: "refused", refusal: { code: "failed" } });
+    expect(calls).toEqual([`look ${seen()}`]);
+    expect(error).toHaveBeenCalledTimes(1);
+    app.acceptOpen();
+
+    // While a list shows, with the look-up answered.
+    const listed = await checked(opened(list(1)));
+    listed.worker.answer("fingerprint", fingerprint());
+    await drain();
+    listed.worker.onerror?.({});
+    await drain();
+    expect(app.opening).toMatchObject({ step: "refused", refusal: { code: "failed" } });
+    expect(error).toHaveBeenCalledTimes(2);
+    error.mockRestore();
+  });
+
+  it("looks up while a list shows, and OK accepts at once with the note", async () => {
+    const { worker, opening } = await checked(opened(list(1)));
+    await opening;
+    expect(app.opening).toMatchObject({ step: "list" });
+    worker.answer("fingerprint", fingerprint());
+    await drain();
+    looks[0]!(older);
+    await drain();
+    expect(app.revisionNote).toBeUndefined();
+    expect(calls).toEqual([`look ${seen()}`]);
+    app.acceptOpen();
+    expect(app.revisionNote).toEqual(older);
+    await drain();
+    expect(calls).toEqual([`look ${seen()}`, `opened ${seen()}`]);
+  });
+
+  it("OK on a list doesn't wait for a late answer, and Cancel drops it", async () => {
+    const { worker } = await checked(opened(list(1)));
+    app.acceptOpen();
+    expect(app.screen).toBe("main");
+    expect(app.revisionNote).toBeUndefined();
+    worker.answer("fingerprint", fingerprint());
+    await drain();
+    looks[0]!(older);
+    await drain();
+    expect(app.revisionNote).toEqual(older);
+
+    app.close();
+    const second = await checked(opened(list(1)));
+    second.worker.answer("fingerprint", fingerprint());
+    await drain();
+    app.cancelOpen();
+    looks[1]!(older);
+    await drain();
+    expect(app.revisionNote).toBeUndefined();
+    expect(calls.filter((call) => call.startsWith("opened"))).toHaveLength(1);
+  });
+
+  it("a file opened without its broken parts has no fingerprint", async () => {
+    const { worker } = await checked(opened(errors));
+    worker.answer("fingerprint", fingerprint());
+    await drain();
+    looks[0]!();
+    app.acceptOpen();
+    await drain();
+    const left = JSON.stringify({ id: "id", revision: 2 });
+    expect(calls).toEqual([`look ${left}`, `opened ${left}`]);
+  });
+
+  it("a file opened with a suggested part has no fingerprint", async () => {
+    const { worker } = await checked({ type: "opened", opened: { kind: "plan", state: plan(), list: list(1), partSuggested: true } });
+    worker.answer("fingerprint", fingerprint());
+    await drain();
+    looks[0]!();
+    app.acceptOpen();
+    await drain();
+    const left = JSON.stringify({ id: "id", revision: 2 });
+    expect(calls).toEqual([`look ${left}`, `opened ${left}`]);
+  });
+
+  it("the example, a rule set, a refused file and a plan file in a New run never look up and never write", async () => {
+    vi.stubGlobal("document", { getElementById: () => ({ textContent: "{}" }) });
+    const example = app.openExample();
+    FakeWorker.all.at(-1)!.answer("open", opened(list(0), true));
+    await example;
+    await checked({ type: "opened", opened: { kind: "ruleSet", list: list(1), ruleSet: { country: "DE", week: [], minUnit: 480 } } });
+    app.cancelOpen();
+    await checked({ type: "refused", refusal: { code: "notJson" } });
+    app.cancelOpen();
+    app.newRun = { back: "ruleSet" };
+    await checked();
+    app.newRun = undefined;
+    app.cancelOpen();
+    await drain();
+    expect(calls).toEqual([]);
+    expect(FakeWorker.all.flatMap((worker) => worker.received).filter((r) => r.type === "fingerprint")).toEqual([]);
+  });
+
+  it("a Create and the next period never look up and never write, and clear the note", async () => {
+    await open(older);
+    const before = calls.length;
+    app.startNew();
+    const worker = FakeWorker.all.at(-1)!;
+    worker.answer("setupData", { type: "setupData", data: { countries: [] } });
+    await drain();
+    app.chooseWay("empty");
+    const creating = app.createPlan(setup);
+    worker.answer("create", opened());
+    await expect(creating).resolves.toBe(true);
+    expect(app.revisionNote).toBeUndefined();
+
+    const current = await open(older);
+    app.startNew();
+    FakeWorker.all.at(-1)!.answer("setupData", { type: "setupData", data: { countries: [] } });
+    await drain();
+    app.chooseWay("next");
+    const next = app.createNext({ range: period, allowance: 30 * 480 }, true);
+    current.answer("next", { type: "nextFile", text: "NEXT" });
+    await drain();
+    FakeWorker.all.at(-1)!.answer("open", opened());
+    await expect(next).resolves.toBe("created");
+    expect(app.revisionNote).toBeUndefined();
+    await drain();
+    expect(calls.slice(before)).toEqual([`look ${seen()}`, `opened ${seen()}`]);
+  });
+
+  it("the example, Close and another open clear the note", async () => {
+    await open(older);
+    await open();
+    expect(app.revisionNote).toBeUndefined();
+    await open(older);
+    app.close();
+    expect(app.revisionNote).toBeUndefined();
+    await open(older);
+    vi.stubGlobal("document", { getElementById: () => ({ textContent: "{}" }) });
+    const example = app.openExample();
+    FakeWorker.all.at(-1)!.answer("open", opened(list(0), true));
+    await example;
+    expect(app.revisionNote).toBeUndefined();
+  });
+
+  it("a save clears the note, doesn't wait for the record, and a warned plan gets no other note", async () => {
+    const worker = await open(older);
+    app.revisionNoteShown();
+    await save(worker);
+    expect(app.revisionNote).toBeUndefined();
+    expect(app.saving).toBe(false);
+    await drain();
+    expect(calls.at(-1)).toBe(`saved downloaded ${seen({ revision: 3, fingerprint: B })}`);
+    saves[0]!(clash);
+    await drain();
+    expect(app.revisionNote).toBeUndefined();
+  });
+
+  it("a plan warned by a note the user closed counts as warned", async () => {
+    const worker = await open(older);
+    app.revisionNoteShown();
+    app.closeRevisionNote();
+    await save(worker);
+    await drain();
+    saves[0]!(clash);
+    await drain();
+    expect(app.revisionNote).toBeUndefined();
+  });
+
+  it("a save of a plan that wasn't warned sets clash, once", async () => {
+    const worker = await open();
+    await save(worker);
+    await drain();
+    saves[0]!(clash);
+    await drain();
+    expect(app.revisionNote).toEqual(clash);
+    app.revisionNoteShown();
+    await save(worker, "save", 4);
+    expect(app.revisionNote).toBeUndefined();
+    await drain();
+    saves[1]!({ ...clash, own: 4, newest: 9 });
+    await drain();
+    expect(app.revisionNote).toBeUndefined();
+  });
+
+  it("a save followed at once by Close still raises the record, with the written file's values", async () => {
+    const worker = await open();
+    await save(worker);
+    app.close();
+    await drain();
+    expect(worker.terminated).toBe(true);
+    expect(worker.received.filter((r) => r.type === "fingerprint")).toHaveLength(1);
+    expect(calls.at(-1)).toBe(`saved downloaded ${seen({ revision: 3, fingerprint: B })}`);
+    saves[0]!(clash);
+    await drain();
+    expect(app.revisionNote).toBeUndefined();
+  });
+
+  it("a save compares after the worker's commit, not before", async () => {
+    const worker = await open();
+    const saving = app.save("save");
+    await drain();
+    worker.answer("save", { type: "written", written: { text: "TEXT", fileId: "id", revision: 3, fingerprint: B, token: 1 } });
+    await drain();
+    expect(saves).toHaveLength(0);
+    worker.answer("saved", { type: "state", state: { ...plan(), revision: 3 } });
+    await saving;
+    expect(saves).toHaveLength(1);
+  });
+
+  it("a save keeps a clash that hasn't shown yet, and takes one that showed", async () => {
+    const worker = await open();
+    await save(worker);
+    await drain();
+    saves[0]!(clash);
+    await drain();
+    expect(app.revisionNote).toEqual(clash);
+    // The note is held, as by a pressed pointer. The next save has nothing to say.
+    await save(worker, "save", 4);
+    await drain();
+    saves[1]!();
+    await drain();
+    expect(app.revisionNote).toEqual(clash);
+    app.revisionNoteShown();
+    await save(worker, "save", 5);
+    expect(app.revisionNote).toBeUndefined();
+  });
+
+  it("Save as takes a clash that hasn't shown yet", async () => {
+    const worker = await open();
+    await save(worker);
+    await drain();
+    saves[0]!(clash);
+    await drain();
+    await save(worker, "saveAs", 1);
+    expect(app.revisionNote).toBeUndefined();
+  });
+
+  it("a save sets no note once the worker died", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const worker = await open();
+    await save(worker);
+    await drain();
+    worker.onerror?.({});
+    saves[0]!(clash);
+    await drain();
+    expect(app.revisionNote).toBeUndefined();
+    error.mockRestore();
+  });
+
+  it("a note that a save takes away before it showed doesn't count as a warning", async () => {
+    const worker = await open(older);
+    await save(worker);
+    await drain();
+    saves[0]!(clash);
+    await drain();
+    expect(app.revisionNote).toEqual(clash);
+    // Nor does a clash that another one replaces before it showed.
+    await save(worker, "save", 4);
+    await drain();
+    saves[1]!({ ...clash, own: 4, newest: 9 });
+    await drain();
+    expect(app.revisionNote).toMatchObject({ own: 4, newest: 9 });
+  });
+
+  it("without a note, revisionNoteShown warns of nothing", async () => {
+    const worker = await open();
+    app.revisionNoteShown();
+    await save(worker);
+    await drain();
+    saves[0]!(clash);
+    await drain();
+    expect(app.revisionNote).toEqual(clash);
+  });
+
+  it("a save through a handle is saved, not downloaded", async () => {
+    const handle: FileHandle = {
+      kind: "file",
+      name: "Plan.urlaub.json",
+      getFile: () => Promise.reject(new Error("unused")),
+      requestPermission: () => Promise.resolve("granted"),
+      createWritable: () => Promise.resolve({ write: () => Promise.resolve(), close: () => Promise.resolve() }),
+    };
+    const worker = await open();
+    app.file = { name: "Plan.urlaub.json", handle };
+    await save(worker);
+    await drain();
+    expect(calls.at(-1)).toBe(`saved saved ${seen({ revision: 3, fingerprint: B })}`);
+  });
+
+  it("sets no note after a save when the plan is closed or replaced meanwhile, nor at the highest revision", async () => {
+    const max = Number.MAX_SAFE_INTEGER;
+    const first = await open();
+    await save(first);
+    await drain();
+    app.close();
+    saves[0]!(clash);
+    await drain();
+    expect(app.revisionNote).toBeUndefined();
+
+    const second = await open();
+    await save(second);
+    await drain();
+    const third = await open();
+    saves[1]!(clash);
+    await drain();
+    expect(app.revisionNote).toBeUndefined();
+
+    await save(third, "save", max);
+    await drain();
+    saves[2]!({ ...clash, own: max, newest: max });
+    await drain();
+    expect(app.revisionNote).toBeUndefined();
+    expect(calls.at(-1)).toContain("saved");
+  });
+
+  it("Save as clears the warned flag and drops the answer of the save before it", async () => {
+    const worker = await open(older);
+    await save(worker, "saveAs", 1);
+    expect(app.revisionNote).toBeUndefined();
+    await drain();
+    saves[0]!({ ...clash, own: 1, newest: 1 });
+    await drain();
+    expect(app.revisionNote).toMatchObject({ kind: "clash", own: 1 });
+
+    const other = await open();
+    await save(other);
+    await drain();
+    await save(other, "saveAs", 1);
+    saves[1]!(clash);
+    await drain();
+    expect(app.revisionNote).toBeUndefined();
+  });
+
+  it("a cancelled Save as keeps the note", async () => {
+    vi.stubGlobal("showSaveFilePicker", () => Promise.reject(new DOMException("The user aborted a request.", "AbortError")));
+    const worker = await open(older);
+    const saving = app.save("saveAs");
+    await drain();
+    worker.answer("save", { type: "written", written: { text: "TEXT", fileId: "id", revision: 1, fingerprint: "1:0123456789abcdef", token: 1 } });
+    await expect(saving).resolves.toBe(false);
+    expect(app.revisionNote).toEqual(older);
+  });
+
+  it("a failed fingerprint request is logged, is no engine error and gives no note", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { worker, opening } = await checked();
+    worker.answer("fingerprint", { type: "failed", message: "RangeError" });
+    await opening;
+    expect(app.screen).toBe("main");
+    expect(app.engineError).toBeUndefined();
+    expect(error).toHaveBeenCalledTimes(1);
+    await drain();
+    expect(calls).toEqual([]);
+    // A save needs no request: the written file has its fingerprint.
+    await save(worker);
+    expect(calls).toEqual([`saved downloaded ${seen({ revision: 3, fingerprint: B })}`]);
+    // A death is logged once, by itself, also with a request in flight; Close stops a request without a word.
+    /** Opens a file whose fingerprint is late. */
+    const late = async (): Promise<FakeWorker> => {
+      const next = await checked();
+      await vi.advanceTimersByTimeAsync(LOOK_LIMIT_MS);
+      await next.opening;
+      return next.worker;
+    };
+    (await late()).onerror?.({});
+    await drain();
+    expect(app.engineError).toBe("dead");
+    expect(error).toHaveBeenCalledTimes(2);
+    await late();
+    app.close();
+    await drain();
+    expect(error).toHaveBeenCalledTimes(2);
+    error.mockRestore();
+  });
+});
+
+describe("the recovery copies", () => {
+  const A = "1:0123456789abcdef";
+  const B = "1:fedcba9876543210";
+
+  /** A worker that answers what only reads its plan: `text`, changed as `changed` says, on the base `revision`. */
+  class PlanWorker extends FakeWorker {
+    text = "base";
+    changed = false;
+    revision = 2;
+    silent = false;
+    override postMessage(message: Request): void {
+      super.postMessage(message);
+      if (this.silent || (message.type !== "fingerprint" && message.type !== "snapshot")) return;
+      const base = { id: "id", revision: this.revision, fingerprint: this.revision === 2 ? A : B };
+      const { text, changed } = this;
+      queueMicrotask(() => {
+        if (message.type === "snapshot") this.answer("snapshot", { type: "snapshot", snapshot: { text, changed, base } });
+        else this.answer("fingerprint", { type: "fingerprint", plan: base });
+      });
+    }
+    /** The answer of a change. */
+    become(text: string, type: Request["type"] = "apply"): void {
+      this.text = text;
+      this.changed = text !== "base";
+      this.answer(type, { type: "state", state: plan(this.changed) });
+    }
+  }
+
+  const plan = (changed: boolean, example = false, name?: Text): PlanState =>
+    ({ meta: { period, example, name, allowance: 0 }, result: { totals: { planned: 0, remaining: 0 } }, changed, revision: 2, canUndo: changed }) as unknown as PlanState;
+  const opened = (state: PlanState, openList = list(0)): Answer => ({ type: "opened", opened: { kind: "plan", state, list: openList } });
+  const errors: OpenList = { entries: [], total: 1, counts: { error: 1, warning: 0, info: 0 } };
+  const change: LeaveChange = { day: 20_100, take: 480 };
+  const handle = (): FileHandle => ({
+    kind: "file",
+    name: "Plan.urlaub.json",
+    getFile: () => Promise.reject(new Error("unused")),
+    requestPermission: () => Promise.resolve("granted"),
+    createWritable: () => Promise.resolve({ write: () => Promise.resolve(), close: () => Promise.resolve() }),
+  });
+
+  let made: ReturnType<typeof makeRecovery>;
+  const workers = (): PlanWorker[] => FakeWorker.all as PlanWorker[];
+  const button = {} as HTMLElement;
+
+  const drain = async (): Promise<void> => {
+    for (let i = 0; i < 5; i++) await made.frame();
+  };
+
+  beforeEach(() => {
+    app.close();
+    FakeWorker.all = [];
+    vi.stubGlobal("Worker", PlanWorker);
+    vi.stubGlobal("HTMLElement", class {});
+    vi.stubGlobal("document", { activeElement: null, getElementById: () => ({ textContent: "{}" }) });
+    vi.stubGlobal("window", {});
+    fileCommands.input = { click: () => undefined } as unknown as HTMLInputElement;
+    fileCommands.opener = undefined;
+    made = makeRecovery();
+    app.recovery = made.recovery;
+  });
+
+  afterEach(() => {
+    fileCommands.prompt = undefined;
+    fileCommands.choosing = false;
+    app.cancelOpen();
+    app.cancelNew();
+    app.close();
+  });
+
+  async function open(openList = list(0), name = "Plan.rev2.urlaub.json"): Promise<PlanWorker> {
+    const opening = app.openFile(picked(name));
+    await drain();
+    const worker = workers().at(-1)!;
+    worker.answer("open", opened(plan(openList.counts.error > 0), openList));
+    await opening;
+    if (openList.total > 0) app.acceptOpen();
+    await drain();
+    return worker;
+  }
+  async function book(worker: PlanWorker, text = "x"): Promise<void> {
+    const applying = app.apply([change]);
+    worker.become(text);
+    await applying;
+    await drain();
+  }
+  async function edited(): Promise<PlanWorker> {
+    const worker = await open();
+    await book(worker);
+    expect(made.record()).toMatchObject({ text: "x" });
+    return worker;
+  }
+  async function save(worker: PlanWorker, mode: "save" | "saveAs" = "save"): Promise<void> {
+    const saving = app.save(mode);
+    await drain();
+    worker.answer("save", { type: "written", written: { text: worker.text, fileId: mode === "save" ? "id" : "new", revision: 3, fingerprint: B, token: 1 } });
+    await drain();
+    worker.revision = 3;
+    worker.changed = false;
+    worker.answer("saved", { type: "state", state: plan(false) });
+    await expect(saving).resolves.toBe(true);
+    await drain();
+  }
+  /** Picks a file in the file input, whose check ends. */
+  async function pick(openList = list(0)): Promise<void> {
+    fileCommands.inputPicked(picked("Other.urlaub.json").file);
+    await drain();
+    workers().at(-1)!.answer("open", opened(plan(false), openList));
+    await drain();
+  }
+  async function startNew(): Promise<PlanWorker> {
+    const worker = workers().at(-1)!;
+    worker.answer("setupData", { type: "setupData", data: { countries: [] } });
+    await drain();
+    app.chooseWay("empty");
+    return worker;
+  }
+  async function create(worker: PlanWorker): Promise<void> {
+    const creating = app.createPlan({ country: "DE", state: "BY", options: {}, week: { mon: 480, tue: 480, wed: 480, thu: 480, fri: 480, sat: 0, sun: 0 }, minUnit: 240, range: period, allowance: 0 });
+    worker.changed = true;
+    worker.answer("create", opened(plan(true)));
+    await creating;
+    await drain();
+  }
+
+  it("a change is written, with the file's base name, and undo to the base deletes it", async () => {
+    const worker = await edited();
+    expect(made.record()).toMatchObject({ id: "id", revision: 2, fingerprint: A, name: "Plan", neverSaved: false, downloaded: false, changed: true });
+    const undoing = app.undo();
+    worker.become("base", "undo");
+    await undoing;
+    await drain();
+    expect(made.record()).toBeUndefined();
+  });
+
+  it("an edit is a change too", async () => {
+    const worker = await open();
+    const editing = app.edit({ kind: "settings" } as never, { de: "", en: "" });
+    worker.become("x", "edit");
+    await editing;
+    await drain();
+    expect(made.record()).toMatchObject({ text: "x" });
+  });
+
+  it("a file opened without parts: no copy before its first change, and no fingerprint", async () => {
+    const worker = await open(errors);
+    expect(made.record()).toBeUndefined();
+    await book(worker);
+    expect(made.record()).toMatchObject({ changed: true });
+    expect(made.record()).not.toHaveProperty("fingerprint");
+  });
+
+  it("a file whose part of a day was suggested has no fingerprint", async () => {
+    const opening = app.openFile(picked("Plan.urlaub.json"));
+    await drain();
+    const worker = workers().at(-1)!;
+    worker.answer("open", { type: "opened", opened: { kind: "plan", state: plan(false), list: list(1), partSuggested: true } });
+    await opening;
+    app.acceptOpen();
+    await drain();
+    await book(worker);
+    expect(made.record()).not.toHaveProperty("fingerprint");
+  });
+
+  it("the example has none until it is saved", async () => {
+    const opening = app.openExample();
+    await drain();
+    const worker = workers().at(-1)!;
+    worker.answer("open", opened(plan(false, true)));
+    await opening;
+    const applying = app.apply([change]);
+    worker.answer("apply", { type: "state", state: plan(true, true) });
+    await applying;
+    await drain();
+    expect(made.store.records.recovery.size).toBe(0);
+    expect(worker.received.some(({ type }) => type === "snapshot" || type === "fingerprint")).toBe(false);
+    await save(worker);
+    expect(made.record()).toMatchObject({ text: "base", downloaded: true, changed: false });
+  });
+
+  it("a new plan has one at once, named as Save as suggests", async () => {
+    fileCommands.newPlan(undefined);
+    await create(await startNew());
+    expect(made.record()).toMatchObject({ neverSaved: true, changed: true, name: "restlos_2027" });
+    const worker = workers().at(-1)!;
+    const applying = app.apply([change]);
+    worker.answer("apply", { type: "state", state: plan(true, false, { de: "Vertrag", en: "Contract" }) });
+    await applying;
+    await drain();
+    expect(made.record()).toMatchObject({ name: "Vertrag_2027" });
+  });
+
+  it("a save by download keeps the written text, Save as with the new id", async () => {
+    const worker = await edited();
+    await save(worker);
+    expect(made.record()).toMatchObject({ id: "id", text: "x", revision: 3, fingerprint: B, downloaded: true, changed: false });
+    worker.text = "y";
+    await save(worker, "saveAs");
+    expect(made.record()).toMatchObject({ id: "new", text: "y", downloaded: true, changed: false });
+    expect(made.store.records.recovery.size).toBe(1);
+  });
+
+  it("a save through a handle deletes it", async () => {
+    const worker = await edited();
+    app.file = { name: "Plan.urlaub.json", handle: handle() };
+    await save(worker);
+    expect(made.record()).toBeUndefined();
+  });
+
+  it.each(["cancelled", "failed", "dead"])("a save that is %s keeps it", async (how) => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const worker = await edited();
+    if (how === "cancelled") vi.stubGlobal("showSaveFilePicker", () => Promise.reject(new DOMException("", "AbortError")));
+    const saving = app.save("saveAs");
+    await drain();
+    worker.answer("save", { type: "written", written: { text: "x", fileId: "id", revision: 3, fingerprint: B, token: 1 } });
+    await drain();
+    if (how === "failed") worker.answer("saved", { type: "failed", message: "no" });
+    if (how === "dead") worker.onerror?.({});
+    await expect(saving).resolves.toBe(false);
+    await drain();
+    expect(made.record()).toMatchObject({ text: "x", changed: true });
+    error.mockRestore();
+  });
+
+  describe("Don't save", () => {
+    const ways: [string, () => Promise<void>][] = [
+      ["Close", () => { fileCommands.close(button); fileCommands.dontSave(); return Promise.resolve(); }],
+      ["Open", async () => { fileCommands.openButton(button); fileCommands.dontSave(); await pick(); }],
+      ["Ctrl+O", async () => { fileCommands.openKey(); fileCommands.dontSave(); fileCommands.chooseFile(); await pick(); }],
+      ["a drop", async () => {
+        fileCommands.dropped(picked("Other.urlaub.json"));
+        fileCommands.dontSave();
+        await drain();
+        workers().at(-1)!.answer("open", opened(plan(false)));
+      }],
+      ["New", async () => { fileCommands.newPlan(undefined); fileCommands.dontSave(); await create(await startNew()); }],
+    ];
+    it.each(ways)("of %s deletes it", async (_name, go) => {
+      const worker = await edited();
+      await go();
+      await drain();
+      expect(made.record()).toBeUndefined();
+      expect(worker.terminated).toBe(true);
+    });
+
+    it.each(ways)("of %s leaves the downloaded text", async (_name, go) => {
+      const worker = await edited();
+      await save(worker);
+      await book(worker, "y");
+      expect(made.record()).toMatchObject({ text: "y", changed: true, downloaded: true });
+      await go();
+      await drain();
+      expect(made.record()).toMatchObject({ text: "x", changed: false, downloaded: true });
+    });
+
+    it.each(ways)("of %s with a dead worker keeps it", async (_name, go) => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const worker = await edited();
+      worker.onerror?.({});
+      await go();
+      await drain();
+      expect(made.record()).toMatchObject({ text: "x", changed: true });
+      error.mockRestore();
+    });
+
+    const cancels: [string, () => Promise<void>][] = [
+      ["the picker's cancel", () => { fileCommands.openButton(button); fileCommands.dontSave(); fileCommands.inputCancelled(); return Promise.resolve(); }],
+      ["a pick without a file", () => { fileCommands.openButton(button); fileCommands.dontSave(); fileCommands.inputPicked(undefined); return Promise.resolve(); }],
+      ["Chromium's picker's cancel", async () => {
+        vi.stubGlobal("window", { showOpenFilePicker: () => Promise.reject(new DOMException("", "AbortError")) });
+        fileCommands.openButton(button);
+        fileCommands.dontSave();
+        await drain();
+      }],
+      ["a file that can't be got", async () => {
+        vi.stubGlobal("window", { showOpenFilePicker: () => Promise.resolve([{ kind: "file", name: "a", getFile: () => Promise.reject(new Error("no")) }]) });
+        fileCommands.openButton(button);
+        fileCommands.dontSave();
+        await drain();
+        app.acceptOpen();
+      }],
+      ["the Open dialog's cancel", () => { fileCommands.openKey(); fileCommands.dontSave(); fileCommands.cancelChoose(); return Promise.resolve(); }],
+      ["the list's cancel", async () => { fileCommands.openButton(button); fileCommands.dontSave(); await pick(errors); expect(app.opening?.step).toBe("list"); app.cancelOpen(); }],
+      ["a refusal", async () => {
+        fileCommands.openButton(button);
+        fileCommands.dontSave();
+        fileCommands.inputPicked(picked("big.json", 10_485_764).file);
+        await drain();
+        app.acceptOpen();
+      }],
+      ["a drop of two files", () => { fileCommands.openKey(); fileCommands.dontSave(); fileCommands.dropped("notOne"); app.acceptOpen(); return Promise.resolve(); }],
+      ["New's cancel", async () => { fileCommands.newPlan(undefined); fileCommands.dontSave(); await startNew(); app.cancelNew(); }],
+      ["a New run's refusal", async () => {
+        fileCommands.newPlan(undefined);
+        fileCommands.dontSave();
+        fileCommands.fromRuleSet();
+        await pick();
+        expect(app.opening?.step).toBe("notRuleSet");
+        app.acceptOpen();
+        app.cancelNew();
+      }],
+    ];
+    it.each(cancels)("then %s keeps it, also when a file is accepted later", async (_name, go) => {
+      await edited();
+      await go();
+      await drain();
+      expect(made.record()).toMatchObject({ text: "x" });
+      app.close();
+      await drain();
+      expect(made.record()).toMatchObject({ text: "x", changed: true });
+    });
+
+    it.each(["apply", "failed save", "prompt"])("then a later %s keeps it", async (what) => {
+      const worker = await edited();
+      fileCommands.openButton(button);
+      fileCommands.dontSave();
+      if (what === "apply") await book(worker, "y");
+      else if (what === "prompt") {
+        fileCommands.openButton(button);
+        fileCommands.cancelPrompt();
+      } else {
+        vi.stubGlobal("showSaveFilePicker", () => Promise.reject(new DOMException("", "AbortError")));
+        const saving = app.save("saveAs");
+        await drain();
+        worker.answer("save", { type: "written", written: { text: "x", fileId: "id", revision: 3, fingerprint: B, token: 1 } });
+        await saving;
+      }
+      // The picker was still open.
+      await pick();
+      expect(made.record()).toMatchObject({ text: what === "apply" ? "y" : "x", changed: true });
+    });
+
+    it("then a change in flight at the acceptance keeps it, with the change", async () => {
+      const worker = await edited();
+      fileCommands.openButton(button);
+      fileCommands.dontSave();
+      const applying = app.apply([change]);
+      // The worker made the change; its answer comes after the next file's.
+      worker.text = "y";
+      await pick();
+      expect(app.applying).toBe(false);
+      expect(made.record()).toMatchObject({ text: "x" });
+      worker.become("y");
+      await applying;
+      await drain();
+      expect(made.record()).toMatchObject({ text: "y", changed: true });
+      expect(app.state?.changed).toBe(false);
+      expect(worker.terminated).toBe(true);
+    });
+  });
+
+  it("a plan replaced before its change was asked for: the old worker ends once it is written", async () => {
+    const worker = await open();
+    const opening = app.openFile(picked("Other.urlaub.json"));
+    await drain();
+    worker.silent = true;
+    const applying = app.apply([change]);
+    worker.become("x");
+    await applying;
+    workers().at(-1)!.answer("open", opened(plan(false)));
+    await opening;
+    expect(worker.terminated).toBe(false);
+    expect(app.state?.changed).toBe(false);
+    await drain();
+    expect(worker.received.at(-1)?.type).toBe("snapshot");
+    worker.answer("snapshot", { type: "snapshot", snapshot: { text: "x", changed: true, base: { id: "id", revision: 2, fingerprint: A } } });
+    await drain();
+    expect(made.record()).toMatchObject({ text: "x", name: "Plan" });
+    expect(worker.terminated).toBe(true);
+    // Its death before would have said nothing either.
+    expect(app.engineError).toBeUndefined();
+  });
+
+  it("an unchanged plan's worker stops at once", async () => {
+    const worker = await open();
+    const opening = app.openFile(picked("Other.urlaub.json"));
+    await drain();
+    workers().at(-1)!.answer("open", opened(plan(false)));
+    await opening;
+    expect(worker.terminated).toBe(true);
+  });
+
+  it("a replaced plan's day preview is none", async () => {
+    const worker = await open();
+    const opening = app.openFile(picked("Other.urlaub.json"));
+    await drain();
+    worker.silent = true;
+    const applying = app.apply([change]);
+    worker.become("x");
+    await applying;
+    const day = app.previewDay(change);
+    workers().at(-1)!.answer("open", opened(plan(false)));
+    await opening;
+    worker.answer("preview", { type: "hint", hint: {} as Hint });
+    await expect(day).resolves.toBeUndefined();
+    worker.onerror?.({});
+  });
+
+  it("a replaced plan's late answers and its death reach nothing", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const worker = await open();
+    const opening = app.openFile(picked("Other.urlaub.json"));
+    await drain();
+    worker.silent = true;
+    const applying = app.apply([change]);
+    worker.become("x");
+    await applying;
+    const preview = app.preview([change]);
+    const day = app.previewDay(change);
+    const late = app.apply([change]);
+    workers().at(-1)!.answer("open", opened(plan(false)));
+    await opening;
+    await drain();
+    expect(worker.terminated).toBe(false);
+    worker.onerror?.({});
+    await Promise.all([preview, day, late]);
+    await drain();
+    expect(app.engineError).toBeUndefined();
+    expect(app.hint).toBeUndefined();
+    expect(app.applying).toBe(false);
+    expect(app.state?.changed).toBe(false);
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  describe("restore", () => {
+    const LOCK = "restlos-copy:old";
+    const U: CopyRecord = { id: "id", text: "stored", revision: 2, fingerprint: A, neverSaved: false, downloaded: false, changed: true, name: "Plan", time: 1_800_000_000_000 };
+    const D: CopyRecord = { ...U, downloaded: true, changed: false };
+    const N: CopyRecord = { ...U, neverSaved: true };
+    const kinds: [string, CopyRecord][] = [["changes", U], ["changes since a download", { ...U, downloaded: true }], ["a download", D], ["never saved", N]];
+    const isD = (copy: CopyRecord): boolean => copy.downloaded && !copy.changed;
+
+    async function row(copy: CopyRecord = U): Promise<CopyRow> {
+      made.page.now = 1_800_000_001_000;
+      made.store.records.recovery.set("old", wrap(copy));
+      await made.copies.ready;
+      return (await made.recovery.list())[0]!;
+    }
+    async function readingAgain(restoring: Promise<unknown>): Promise<{ worker: PlanWorker; restoring: Promise<unknown> }> {
+      await drain();
+      const worker = workers().at(-1)!;
+      worker.text = U.text;
+      worker.changed = true;
+      return { worker, restoring };
+    }
+    /** The worker that reads the copy, up to its open. */
+    async function reading(copy: CopyRecord = U): Promise<{ worker: PlanWorker; restoring: Promise<unknown> }> {
+      const restoring = app.restore(await row(copy));
+      await drain();
+      const worker = workers().at(-1)!;
+      worker.text = copy.text;
+      worker.changed = !isD(copy);
+      return { worker, restoring };
+    }
+    const answer = (worker: PlanWorker, copy: CopyRecord = U, openList = list(0)): void =>
+      worker.answer("open", opened(plan(!isD(copy) || openList.counts.error > 0), openList));
+    async function restore(copy: CopyRecord = U, openList = list(0)): Promise<PlanWorker> {
+      const { worker, restoring } = await reading(copy);
+      answer(worker, copy, openList);
+      await drain();
+      if (openList.total > 0) app.acceptOpen();
+      await restoring;
+      await drain();
+      expect(app.screen).toBe("main");
+      return worker;
+    }
+    const untouched = async (copy: CopyRecord = U): Promise<void> => {
+      await drain();
+      expect(made.record("old")).toEqual(copy);
+      expect([...made.store.records.recovery.keys()]).toEqual(["old"]);
+      expect(made.fakeLocks.names(LOCK)).toEqual([]);
+    };
+
+    it.each(kinds)("%s: opens the text as untrusted, with its state, name and status", async (_name, copy) => {
+      const worker = await restore(copy);
+      expect(worker.opens()).toEqual([expect.objectContaining({ text: "stored", example: false, unsaved: !isD(copy) })]);
+      expect(app.state?.changed).toBe(!isD(copy));
+      expect(app.file).toEqual(copy.neverSaved ? undefined : { name: "Plan" });
+      expect(app.isNew).toBe(copy.neverSaved);
+      expect(app.status).toBeUndefined();
+      expect(app.restoredDue).toEqual({ kind: "restored", copy: isD(copy) ? "downloaded" : "changed", name: "Plan" });
+      app.tellRestored();
+      expect(app.status).toEqual({ kind: "restored", copy: isD(copy) ? "downloaded" : "changed", name: "Plan" });
+      expect(app.restoredDue).toBeUndefined();
+      expect(made.record("old")).toEqual(copy);
+      expect(made.fakeLocks.names(LOCK)).toEqual([LOCK]);
+    });
+
+    it.each(kinds)("%s: a change is written under the same key with the record's base", async (_name, copy) => {
+      const worker = await restore(copy);
+      await book(worker);
+      expect(made.record("old")).toEqual({ ...copy, text: "x", changed: true, time: made.page.now, name: copy.neverSaved ? "restlos_2027" : "Plan" });
+      expect([...made.store.records.recovery.keys()]).toEqual(["old"]);
+    });
+
+    it.each(kinds)("%s: without the parts with an error, the original stays and is free", async (_name, copy) => {
+      const worker = await restore(copy, errors);
+      expect(app.restoredDue).toEqual({ kind: "restored", copy: "parts", name: "Plan" });
+      expect(app.file).toEqual(copy.neverSaved ? undefined : { name: "Plan" });
+      expect(app.isNew).toBe(copy.neverSaved);
+      await untouched(copy);
+      await book(worker);
+      expect(made.record("old")).toEqual(copy);
+      expect(made.record("copy1")).toMatchObject({ text: "x", changed: true, downloaded: false, neverSaved: copy.neverSaved, revision: 2 });
+      expect(made.record("copy1")).not.toHaveProperty("fingerprint");
+    });
+
+    it("a list without an Error restores the copy itself", async () => {
+      await restore(U, list(2));
+      expect(made.fakeLocks.names("restlos-copy:")).toEqual([LOCK]);
+      expect(app.restoredDue).toMatchObject({ copy: "changed" });
+    });
+
+    it("the dialog shows from the press on, with the copy's name; a second press does nothing", async () => {
+      const first = await row();
+      const restoring = app.restore(first);
+      expect(app.opening).toEqual({ step: "reading", name: "Plan", copy: "start" });
+      await expect(app.restore(first)).resolves.toBeUndefined();
+      await drain();
+      expect(workers()).toHaveLength(1);
+      workers()[0]!.answer("open", { type: "progress", done: 1, total: 4 });
+      expect(app.opening).toEqual({ step: "checking", name: "Plan", done: 1, total: 4, copy: "start" });
+      app.skipCheck();
+      expect(workers()[0]!.received.at(-1)?.type).toBe("skip");
+      answer(workers()[0]!);
+      await restoring;
+      expect(app.screen).toBe("main");
+    });
+
+    it("cleans the name", async () => {
+      await restore({ ...U, name: "a‮<b>\nc" });
+      expect(app.file).toEqual({ name: "a-b-c" });
+    });
+
+    it("without a usable name there is a file all the same", async () => {
+      await restore({ ...U, name: "‮" });
+      expect(app.file).toEqual({ name: "restlos" });
+      expect(app.restoredDue).toMatchObject({ name: "" });
+    });
+
+    it("gone or unavailable: the dialog goes, and nothing opens", async () => {
+      const first = await row();
+      const other = await made.fakeLocks.locks("other").copy("old");
+      await expect(app.restore(first)).resolves.toBe("gone");
+      expect(app.opening).toBeUndefined();
+      if (typeof other === "object") other.release();
+      await drain();
+      made.store.failGet = true;
+      await expect(app.restore(first)).resolves.toBe("unavailable");
+      made.store.failGet = false;
+      expect(app.opening).toBeUndefined();
+      expect(workers()).toEqual([]);
+      expect(made.recovery.refused.size).toBe(0);
+      await untouched();
+    });
+
+    describe("the ways out leave the copy as it is and free", () => {
+      it("Cancel before the record is read", async () => {
+        const restoring = app.restore(await row());
+        app.cancelOpen();
+        expect(app.opening).toBeUndefined();
+        await restoring;
+        expect(workers()).toEqual([]);
+        await untouched();
+      });
+
+      it("Cancel while the text is read, and while it is checked", async () => {
+        for (const progress of [false, true]) {
+          const { worker, restoring } = await reading();
+          if (progress) worker.answer("open", { type: "progress", done: 1, total: 4 });
+          app.cancelOpen();
+          await restoring;
+          expect(app.opening).toBeUndefined();
+          expect(worker.terminated).toBe(true);
+          answer(worker);
+          await untouched();
+          expect(app.screen).toBe("start");
+        }
+      });
+
+      it("Cancel while its identity is asked for", async () => {
+        const { worker, restoring } = await reading();
+        worker.silent = true;
+        answer(worker);
+        await drain();
+        app.cancelOpen();
+        await restoring;
+        await untouched();
+        expect(app.screen).toBe("start");
+      });
+
+      it("Cancel on the list", async () => {
+        const { worker, restoring } = await reading();
+        answer(worker, U, errors);
+        await restoring;
+        expect(app.opening).toMatchObject({ step: "list", kind: "plan", name: "Plan", copy: "start" });
+        app.cancelOpen();
+        expect(worker.terminated).toBe(true);
+        await untouched();
+        // It can be restored again, and a file can be opened.
+        await restore();
+      });
+
+      it("a newer open after it", async () => {
+        const { restoring } = await reading();
+        app.cancelOpen();
+        await open();
+        expect(app.opening?.step).toBe("copy");
+        app.acceptOpen();
+        await restoring;
+        expect(app.file?.name).toBe("Plan.rev2.urlaub.json");
+        await untouched();
+      });
+
+      const refusals: [string, Answer, object, "newer" | "damaged"][] = [
+        ["no JSON", { type: "refused", refusal: { code: "notJson" } }, { code: "notJson" }, "damaged"],
+        ["a newer schema", { type: "refused", refusal: { code: "newerSchema" } }, { code: "newerSchema" }, "newer"],
+        ["a rule set", { type: "opened", opened: { kind: "ruleSet", list: list(1), ruleSet: { country: "DE", week: [], minUnit: 480 } as unknown as RuleSetMeta } }, { code: "damagedCopy" }, "damaged"],
+      ];
+      it.each(refusals)("refused: %s", async (_name, response, refusal, reason) => {
+        const { worker, restoring } = await reading();
+        worker.answer("open", response);
+        await restoring;
+        expect(app.opening).toEqual({ step: "refused", name: "Plan", refusal, copy: "start" });
+        expect(worker.terminated).toBe(true);
+        expect([...made.recovery.refused]).toEqual([["old", reason]]);
+        await untouched();
+        app.acceptOpen();
+        expect(app.opening).toBeUndefined();
+        expect(app.newStage).toBeUndefined();
+      });
+
+      it.each([["id", { id: "another" }], ["revision", { revision: 7 }]])("refused: the text has another %s than its record", async (_name, other) => {
+        const copy = { ...U, ...other };
+        const { worker, restoring } = await reading(copy);
+        answer(worker);
+        await restoring;
+        expect(app.opening).toMatchObject({ step: "refused", refusal: { code: "damagedCopy" } });
+        expect([...made.recovery.refused]).toEqual([["old", "damaged"]]);
+        expect(worker.terminated).toBe(true);
+        await untouched(copy);
+      });
+
+      it("the new worker fails or dies, at any step", async () => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        for (const step of ["open", "failed", "identity", "list"]) {
+          const { worker, restoring } = await reading();
+          if (step === "identity") worker.silent = true;
+          if (step === "identity" || step === "list") answer(worker, U, step === "list" ? errors : list(0));
+          if (step === "failed") worker.answer("open", { type: "failed", message: "RangeError" });
+          else {
+            await drain();
+            worker.onerror?.({});
+          }
+          await restoring;
+          expect(app.opening).toEqual({ step: "refused", name: "Plan", refusal: { code: "failed" }, copy: "start" });
+          expect(worker.terminated).toBe(true);
+          expect(made.recovery.refused.get("old")).toBe("damaged");
+          expect(error).toHaveBeenCalledTimes(1);
+          error.mockClear();
+          await untouched();
+          app.acceptOpen();
+        }
+        error.mockRestore();
+      });
+
+      it("the page comes back from the browser's cache, where its lock may have gone", async () => {
+        const { worker, restoring } = await reading();
+        app.backFromCache();
+        await restoring;
+        expect(app.opening).toBeUndefined();
+        expect(worker.terminated).toBe(true);
+        await untouched();
+      });
+
+      it("the page comes back from the browser's cache while the copy is being taken", async () => {
+        const restoring = app.restore(await row());
+        app.backFromCache();
+        expect(app.opening).toBeUndefined();
+        await restoring;
+        expect(workers()).toEqual([]);
+        await untouched();
+      });
+
+      it("a refusal stays when the page comes back from the browser's cache", async () => {
+        const { worker, restoring } = await reading();
+        worker.answer("open", { type: "refused", refusal: { code: "notJson" } });
+        await restoring;
+        app.backFromCache();
+        expect(app.opening?.step).toBe("refused");
+      });
+
+      it("a second press of the row right after Cancel waits until the copy is free", async () => {
+        const first = await row();
+        const before = app.restore(first);
+        app.cancelOpen();
+        const { worker, restoring } = await readingAgain(app.restore(first));
+        await expect(before).resolves.toBeUndefined();
+        // Its lock is held now, and goes with Cancel.
+        app.cancelOpen();
+        const third = await readingAgain(app.restore(first));
+        expect(worker.terminated).toBe(true);
+        answer(third.worker);
+        await expect(Promise.all([restoring, third.restoring])).resolves.toEqual([undefined, undefined]);
+        expect(app.screen).toBe("main");
+      });
+
+      it("Close later", async () => {
+        await restore();
+        app.close();
+        await untouched();
+      });
+    });
+
+    it("does nothing while a file opens, New is open or the example runs", async () => {
+      const first = await row();
+      const opening = app.openFile(picked("a.urlaub.json", 10, () => new Promise(() => {})));
+      await expect(app.restore(first)).resolves.toBeUndefined();
+      app.cancelOpen();
+      await Promise.race([opening, drain()]);
+      app.startNew();
+      await expect(app.restore(first)).resolves.toBeUndefined();
+      app.cancelNew();
+      const example = app.openExample();
+      await expect(app.restore(first)).resolves.toBeUndefined();
+      workers().at(-1)!.answer("open", opened(plan(false, true)));
+      await example;
+      expect(workers().filter((worker) => worker.opens().some((request) => request.type === "open" && request.text === "stored"))).toEqual([]);
+      expect(made.fakeLocks.names(LOCK)).toEqual([]);
+    });
+
+    it("starts no New run and ends one that is left over", async () => {
+      app.newRun = { back: "ruleSet" };
+      fileCommands.restore(await row(), { focus: () => undefined } as HTMLElement, () => undefined);
+      await drain();
+      expect(app.newRun).toBeUndefined();
+      answer(workers().at(-1)!);
+      await drain();
+      expect(app.screen).toBe("main");
+      expect(app.newSources).toBe(false);
+    });
+
+    it("the commands wait for the prompt, and tell what failed", async () => {
+      const first = await row();
+      const failed: string[] = [];
+      fileCommands.prompt = { next: "close", restored: false, then: () => undefined, afterSave: () => undefined };
+      fileCommands.restore(first, { focus: () => undefined } as HTMLElement, (why) => void failed.push(why));
+      await drain();
+      expect(app.opening).toBeUndefined();
+      fileCommands.prompt = undefined;
+      made.store.records.recovery.delete("old");
+      fileCommands.restore(first, { focus: () => undefined } as HTMLElement, (why) => void failed.push(why));
+      await drain();
+      expect(failed).toEqual(["gone"]);
+    });
+
+    it("the plan before and its discard mark: used only at the acceptance", async () => {
+      const before = await edited();
+      app.recovery!.dontSave();
+      const { worker, restoring } = await reading();
+      expect(made.record("copy1")).toMatchObject({ text: "x" });
+      app.cancelOpen();
+      await restoring;
+      expect(worker.terminated).toBe(true);
+      expect(app.state?.changed).toBe(true);
+      expect(before.terminated).toBe(false);
+      app.close();
+      await drain();
+      expect(made.record("copy1")).toMatchObject({ text: "x" });
+
+      // Accepted, the mark counts.
+      const again = await edited2();
+      expect(again.terminated).toBe(false);
+      app.recovery!.dontSave();
+      const second = await reading();
+      answer(second.worker);
+      await second.restoring;
+      await drain();
+      expect(again.terminated).toBe(true);
+      expect([...made.store.records.recovery.keys()].sort()).toEqual(["copy1", "old"]);
+    });
+    /** Another plan with a copy, "copy2", whose file is chosen before the copies there are. */
+    async function edited2(): Promise<PlanWorker> {
+      const worker = await open();
+      app.acceptOpen();
+      await drain();
+      await book(worker);
+      expect(made.record("copy2")).toMatchObject({ text: "x" });
+      return worker;
+    }
+
+    describe("the prompt", () => {
+      it.each(kinds)("%s: says that the copy stays as restored, and Don't save does it", async (_name, copy) => {
+        const worker = await restore(copy);
+        if (isD(copy)) {
+          fileCommands.close(button);
+          expect(fileCommands.prompt).toBeUndefined();
+          await untouched(copy);
+          return;
+        }
+        await book(worker);
+        fileCommands.close(button);
+        expect(fileCommands.prompt).toMatchObject({ next: "close", restored: true });
+        fileCommands.dontSave();
+        await untouched(copy);
+      });
+
+      it("a changed download has the same", async () => {
+        const worker = await restore(D);
+        await book(worker);
+        fileCommands.close(button);
+        expect(fileCommands.prompt).toMatchObject({ restored: true });
+        fileCommands.dontSave();
+        await untouched(D);
+      });
+
+      it("the usual one after a save, with copies off, without the copy, for parts and for a dead worker", async () => {
+        const usual = (): void => {
+          fileCommands.close(button);
+          expect(fileCommands.prompt).toMatchObject({ restored: false });
+          fileCommands.cancelPrompt();
+        };
+        let worker = await restore();
+        await book(worker);
+        await save(worker);
+        await book(worker, "y");
+        usual();
+        app.close();
+        await drain();
+        made.store.records.recovery.clear();
+
+        await restore();
+        made.store.records.settings.set("recovery", wrap(false));
+        made.copies.switched(false);
+        await drain();
+        usual();
+        app.close();
+        made.store.records.settings.set("recovery", wrap(true));
+        made.copies.switched(true);
+        await drain();
+        made.store.records.recovery.clear();
+
+        await restore(U, errors);
+        usual();
+        app.close();
+        await drain();
+
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        worker = await restore();
+        worker.onerror?.({});
+        usual();
+        fileCommands.close(button);
+        fileCommands.dontSave();
+        await untouched();
+        error.mockRestore();
+      });
+    });
+
+    describe("the notes", () => {
+      const older: RevisionNote = { kind: "restoredOlder", own: 2, newest: 5, date: dayFromYmd(2026, 11, 3), how: "saved" };
+      let seen: SeenPlan[];
+      let give: (note?: RevisionNote) => void;
+      let raised: string[];
+      beforeEach(() => {
+        seen = [];
+        raised = [];
+        const revisions = new Revisions(Promise.resolve({ unavailable: "missing" }), () => 0);
+        vi.spyOn(revisions, "restored").mockImplementation((base) => {
+          seen.push(base);
+          return new Promise((resolve) => (give = resolve));
+        });
+        vi.spyOn(revisions, "look").mockImplementation(() => Promise.resolve(void raised.push("look")));
+        vi.spyOn(revisions, "opened").mockImplementation(() => Promise.resolve(void raised.push("opened")));
+        vi.spyOn(revisions, "saved").mockImplementation(() => Promise.resolve(void raised.push("saved")));
+        app.revisions = revisions;
+      });
+
+      it.each(kinds.slice(0, 2))("%s: compares the record's base, sets the note with the acceptance, and raises nothing", async (_name, copy) => {
+        const { worker, restoring } = await reading({ ...copy, fingerprint: B });
+        answer(worker, copy);
+        await drain();
+        expect(app.screen).toBe("start");
+        expect(seen).toEqual([{ id: "id", revision: 2, fingerprint: B }]);
+        give(older);
+        await restoring;
+        expect(app.screen).toBe("main");
+        expect(app.revisionNote).toEqual(older);
+        await drain();
+        expect(raised).toEqual([]);
+        app.revisionNoteShown();
+        await book(worker);
+        await save(worker);
+        expect(raised).toEqual(["saved"]);
+        expect(app.revisionNote).toBeUndefined();
+      });
+
+      it("a download compares the text itself", async () => {
+        const { worker, restoring } = await reading({ ...D, fingerprint: B });
+        answer(worker, D);
+        await drain();
+        expect(seen).toEqual([{ id: "id", revision: 2, fingerprint: A }]);
+        give();
+        await restoring;
+        expect(app.revisionNote).toBeUndefined();
+      });
+
+      it("without parts no fingerprint is compared, and the look-up runs while the list shows", async () => {
+        const { worker, restoring } = await reading();
+        answer(worker, U, errors);
+        await restoring;
+        expect(seen).toEqual([{ id: "id", revision: 2, fingerprint: undefined }]);
+        give(older);
+        await drain();
+        app.acceptOpen();
+        expect(app.revisionNote).toEqual(older);
+      });
+
+      it("a plan never saved has none", async () => {
+        await restore(N);
+        expect(seen).toEqual([]);
+        expect(app.revisionNote).toBeUndefined();
+      });
+
+      it("an answer after the limit still shows, and Cancel during the wait frees the copy", async () => {
+        vi.useFakeTimers();
+        const a = await reading();
+        answer(a.worker);
+        await vi.advanceTimersByTimeAsync(LOOK_LIMIT_MS);
+        await a.restoring;
+        expect(app.screen).toBe("main");
+        give(older);
+        await drain();
+        expect(app.revisionNote).toEqual(older);
+        expect(raised).toEqual([]);
+        app.close();
+        await drain();
+        const b = await reading();
+        answer(b.worker);
+        await drain();
+        app.cancelOpen();
+        await vi.advanceTimersByTimeAsync(LOOK_LIMIT_MS);
+        await b.restoring;
+        vi.useRealTimers();
+        expect(app.screen).toBe("start");
+        await untouched();
+      });
+    });
+
+    describe("the page when a file of its plan opens", () => {
+      const E: CopyRecord = { ...U, text: "{}" };
+      const other = { code: "failed" } as const;
+      const keep = async (...seeds: [string, CopyRecord][]): Promise<void> => {
+        made.page.now = 1_800_000_001_000;
+        for (const [key, copy] of seeds) made.store.records.recovery.set(key, wrap(copy));
+        await made.copies.ready;
+      };
+      /** Opens a file whose check ended, up to what shows then. */
+      async function file(openList = list(0), revision = 2): Promise<PlanWorker> {
+        void app.openFile(picked("Plan.rev2.urlaub.json"));
+        await drain();
+        const worker = workers().at(-1)!;
+        worker.revision = revision;
+        worker.answer("open", opened(plan(openList.counts.error > 0), openList));
+        await drain();
+        return worker;
+      }
+      /** The page with U; the file's worker. */
+      async function page(copy: CopyRecord = U, openList = list(0)): Promise<PlanWorker> {
+        await keep(["old", copy]);
+        const worker = await file(openList);
+        if (openList.total > 0) app.acceptOpen();
+        expect(app.opening).toMatchObject({ step: "copy", state: "offered" });
+        return worker;
+      }
+      /** "Restore" on the page, up to the copy's open. */
+      async function pressed(copy: CopyRecord = U): Promise<{ worker: PlanWorker; restoring: Promise<unknown> }> {
+        const restoring = app.restoreOffered();
+        await drain();
+        const worker = workers().at(-1)!;
+        worker.text = copy.text;
+        worker.changed = !isD(copy);
+        return { worker, restoring };
+      }
+      const offered = (): string | undefined => (app.opening?.step === "copy" ? app.opening.row.copyId : undefined);
+
+      it("shows instead of the plan, which stays with its worker until the choice", async () => {
+        const before = await open();
+        await keep(["old", U]);
+        const worker = await file();
+        expect(app.opening).toEqual({
+          step: "copy", name: "Plan.rev2.urlaub.json", row: expect.objectContaining({ copyId: "old", name: "Plan", kind: "unsaved" }) as CopyRow, base: 2, own: 2, more: 0, state: "offered",
+        });
+        expect(before.terminated).toBe(false);
+        expect(worker.terminated).toBe(false);
+        expect(JSON.stringify(app.opening)).not.toContain("stored");
+        app.acceptOpen();
+        expect(app.screen).toBe("main");
+        expect(app.opening).toBeUndefined();
+        expect(app.file?.name).toBe("Plan.rev2.urlaub.json");
+        await untouched();
+        expect(before.terminated).toBe(true);
+        expect(worker.terminated).toBe(false);
+      });
+
+      it("the file's handle goes with it, and not without the broken parts", async () => {
+        const h = handle();
+        for (const openList of [list(0), errors]) {
+          await keep(["old", U]);
+          void app.openFile({ ...picked("Plan.rev2.urlaub.json"), handle: h });
+          await drain();
+          workers().at(-1)!.answer("open", opened(plan(false), openList));
+          await drain();
+          if (openList.total > 0) app.acceptOpen();
+          expect(app.opening?.step).toBe("copy");
+          app.acceptOpen();
+          expect(app.file).toEqual(openList.total > 0 ? { name: "Plan.rev2.urlaub.json" } : { name: "Plan.rev2.urlaub.json", handle: h });
+        }
+      });
+
+      const offers: [string, CopyRecord, number, boolean][] = [
+        ["changes on the file's revision", U, 2, true],
+        ["changes on a higher revision", U, 1, true],
+        ["changes on a lower revision", U, 3, false],
+        ["the file's text", E, 2, false],
+        ["another plan's", { ...U, id: "other" }, 2, false],
+        ["a download above the file", D, 1, true],
+        ["a download with the file's content", D, 2, false],
+        ["a download of the same revision with other content", { ...D, fingerprint: B }, 2, true],
+        ["a download of the same revision without a fingerprint", { ...D, fingerprint: undefined } as unknown as CopyRecord, 2, false],
+        ["a download below the file", D, 3, false],
+        ["a damaged one", { ...U, time: -1 }, 2, false],
+      ];
+      it.each(offers)("%s", async (_name, copy, revision, shows) => {
+        await keep(["old", JSON.parse(JSON.stringify(copy)) as CopyRecord]);
+        await file(list(0), revision);
+        expect(offered()).toBe(shows ? "old" : undefined);
+        if (!shows) expect(app.screen).toBe("main");
+      });
+
+      it("the changes come first, and then the newest; the others are counted", async () => {
+        await keep(["a", { ...D, fingerprint: B, time: U.time + 9 }], ["b", U], ["c", { ...U, time: U.time + 1 }], ["d", { ...U, time: 1 }], ["e", E]);
+        await file();
+        expect(app.opening).toMatchObject({ row: { copyId: "c" }, more: 3 });
+      });
+
+      it("never the copy of the plan on screen, one a tab holds, or one refused in this page", async () => {
+        await edited();
+        await keep(["held", U], ["refused", U]);
+        await made.fakeLocks.locks("another").copy("held");
+        made.recovery.refuse("refused", "damaged");
+        await file();
+        expect(app.opening).toBeUndefined();
+      });
+
+      it("without locks, never the copy of the plan on screen", async () => {
+        made = makeRecovery({ locks: webLocks(undefined) });
+        app.recovery = made.recovery;
+        await edited();
+        await file();
+        expect(app.opening).toBeUndefined();
+        await keep(["old", U]);
+        await file();
+        expect(offered()).toBe("old");
+      });
+
+      it("never while the copies are off, without storage or with a failing one", async () => {
+        await keep(["old", U]);
+        made.store.records.settings.set("recovery", wrap(false));
+        made.copies.switched(false);
+        await file();
+        expect(app.opening).toBeUndefined();
+        app.close();
+        made.copies.switched(true);
+        made.store.failGet = true;
+        await file();
+        expect(app.opening).toBeUndefined();
+        app.close();
+        made = makeRecovery({ opening: Promise.resolve({ unavailable: "missing" }) });
+        app.recovery = made.recovery;
+        await file();
+        expect(app.opening).toBeUndefined();
+        expect(app.screen).toBe("main");
+      });
+
+      it("never for a rule set, a New run or the example", async () => {
+        await keep(["old", U]);
+        app.newRun = { back: "ruleSet" };
+        await file();
+        expect(app.opening).toMatchObject({ step: "notRuleSet" });
+        app.newRun = undefined;
+        app.cancelOpen();
+        void app.openFile(picked("a.regeln.json"));
+        await drain();
+        workers().at(-1)!.answer("open", { type: "opened", opened: { kind: "ruleSet", list: list(1), ruleSet: { country: "DE", week: [], minUnit: 480 } as unknown as RuleSetMeta } });
+        await drain();
+        expect(app.opening).toMatchObject({ step: "list", kind: "ruleSet" });
+        app.cancelOpen();
+        const example = app.openExample();
+        workers().at(-1)!.answer("open", opened(plan(false, true)));
+        await example;
+        expect(app.opening).toBeUndefined();
+        expect(app.screen).toBe("main");
+      });
+
+      it("too late: the file opens, the look-up ends, and the copy stays", async () => {
+        vi.useFakeTimers();
+        await keep(["a", U], ["b", U], ["c", U]);
+        const gets = made.store.gets;
+        let go = (): void => undefined;
+        made.store.gate = new Promise((resolve) => (go = resolve));
+        await file();
+        await vi.advanceTimersByTimeAsync(LOOK_LIMIT_MS - 1);
+        expect(app.screen).toBe("start");
+        await vi.advanceTimersByTimeAsync(1);
+        expect(app.screen).toBe("main");
+        go();
+        await drain();
+        vi.useRealTimers();
+        expect(app.opening).toBeUndefined();
+        // The look-up read one, and what goes after the acceptance reads each.
+        expect(made.store.gets - gets).toBeLessThanOrEqual(1 + 3 + 3);
+        expect([...made.store.records.recovery.keys()]).toEqual(["a", "b", "c"]);
+      });
+
+      it("after a list: its button leads to the page, also within the limit, and Escape there ends the open", async () => {
+        vi.useFakeTimers();
+        await keep(["old", U]);
+        let go = (): void => undefined;
+        made.store.gate = new Promise((resolve) => (go = resolve));
+        await file(errors);
+        expect(app.opening?.step).toBe("list");
+        app.acceptOpen();
+        app.acceptOpen();
+        expect(app.opening?.step).toBe("list");
+        go();
+        await drain();
+        expect(offered()).toBe("old");
+        app.cancelOpen();
+        expect(app.opening).toBeUndefined();
+        await untouched();
+
+        // Past the limit, nothing waits.
+        made.store.gate = new Promise((resolve) => (go = resolve));
+        await file(list(1));
+        await vi.advanceTimersByTimeAsync(LOOK_LIMIT_MS);
+        app.acceptOpen();
+        expect(app.screen).toBe("main");
+        go();
+        await drain();
+        expect(app.opening).toBeUndefined();
+        vi.useRealTimers();
+      });
+
+      it("a Cancel of the list while it waits drops the answer", async () => {
+        await keep(["old", U]);
+        let go = (): void => undefined;
+        made.store.gate = new Promise((resolve) => (go = resolve));
+        await file(list(1));
+        app.acceptOpen();
+        app.cancelOpen();
+        go();
+        await drain();
+        expect(app.opening).toBeUndefined();
+        expect(app.screen).toBe("start");
+      });
+
+      it("Cancel ends the open: the plan before stays, and a Don't save before counts no more", async () => {
+        const before = await edited();
+        app.recovery!.dontSave();
+        await keep(["old", { ...U, time: U.time + 5 }]);
+        const worker = await file();
+        expect(offered()).toBe("old");
+        app.cancelOpen();
+        expect(app.opening).toBeUndefined();
+        expect(worker.terminated).toBe(true);
+        expect(before.terminated).toBe(false);
+        app.close();
+        await drain();
+        expect(made.record("copy1")).toMatchObject({ text: "x" });
+      });
+
+      it.each(["the file", "the copy"])("a Don't save before counts with the acceptance of %s", async (which) => {
+        await edited();
+        app.recovery!.dontSave();
+        await keep(["old", U]);
+        await file();
+        await drain();
+        expect(made.record("copy1")).toMatchObject({ text: "x" });
+        if (which === "the file") app.acceptOpen();
+        else {
+          const { worker, restoring } = await pressed();
+          expect(made.record("copy1")).toMatchObject({ text: "x" });
+          answer(worker);
+          await restoring;
+        }
+        await drain();
+        expect([...made.store.records.recovery.keys()]).toEqual(["old"]);
+      });
+
+      it.each(kinds)("restores %s: the copy's plan is on screen, and the file's worker ends", async (_name, copy) => {
+        const kept = { ...copy, fingerprint: B };
+        const first = await page(kept);
+        const { worker, restoring } = await pressed(kept);
+        expect(app.opening).toEqual({ step: "reading", name: "Plan", copy: "page" });
+        expect(first.terminated).toBe(false);
+        answer(worker, kept);
+        await restoring;
+        await drain();
+        expect(app.screen).toBe("main");
+        expect(app.opening).toBeUndefined();
+        expect(app.file).toEqual(copy.neverSaved ? undefined : { name: "Plan" });
+        expect(app.restoredDue).toMatchObject({ kind: "restored" });
+        expect(first.terminated).toBe(true);
+        expect(worker.terminated).toBe(false);
+        expect(made.record("old")).toEqual(kept);
+        expect(made.fakeLocks.names(LOCK)).toEqual([LOCK]);
+      });
+
+      it("a second press does nothing, and neither does one without the page", async () => {
+        await app.restoreOffered();
+        expect(workers()).toEqual([]);
+        await page();
+        const { worker, restoring } = await pressed();
+        await app.restoreOffered();
+        expect(workers()).toHaveLength(2);
+        answer(worker);
+        await restoring;
+        expect(app.screen).toBe("main");
+      });
+
+      it("Cancel while the copy is read, checked or on its list leads back to the page, and the file can be opened", async () => {
+        const first = await page();
+        for (const step of ["read", "checked", "list"]) {
+          const { worker, restoring } = await pressed();
+          if (step === "checked") worker.answer("open", { type: "progress", done: 1, total: 4 });
+          if (step === "list") {
+            answer(worker, U, errors);
+            await restoring;
+            expect(app.opening).toMatchObject({ step: "list", copy: "page" });
+          }
+          app.cancelOpen();
+          await restoring;
+          expect(worker.terminated).toBe(true);
+          expect(app.opening).toMatchObject({ step: "copy", state: "back", row: { copyId: "old" } });
+          expect(first.terminated).toBe(false);
+          await untouched();
+        }
+        app.acceptOpen();
+        expect(app.file?.name).toBe("Plan.rev2.urlaub.json");
+        await untouched();
+      });
+
+      it("a Don't save before still counts after a way back, and no more after Cancel on the page", async () => {
+        await edited();
+        app.recovery!.dontSave();
+        await keep(["old", U]);
+        await file();
+        const { restoring } = await pressed();
+        app.cancelOpen();
+        await restoring;
+        app.acceptOpen();
+        await drain();
+        expect([...made.store.records.recovery.keys()]).toEqual(["old"]);
+      });
+
+      it("a refusal's OK leads back to the page, which doesn't restore any more", async () => {
+        const first = await page();
+        const { worker, restoring } = await pressed();
+        worker.answer("open", { type: "refused", refusal: { code: "notJson" } });
+        await restoring;
+        expect(app.opening).toEqual({ step: "refused", name: "Plan", refusal: { code: "notJson" }, copy: "page" });
+        app.acceptOpen();
+        expect(app.opening).toMatchObject({ step: "copy", state: "refused" });
+        await app.restoreOffered();
+        expect(app.opening).toMatchObject({ step: "copy", state: "refused" });
+        expect(first.terminated).toBe(false);
+        app.acceptOpen();
+        expect(app.screen).toBe("main");
+        await untouched();
+      });
+
+      it("gone leads back to the page, which doesn't restore any more; unavailable can be tried again", async () => {
+        await page();
+        made.store.failGet = true;
+        await app.restoreOffered();
+        expect(app.opening).toMatchObject({ step: "copy", state: "unavailable" });
+        made.store.failGet = false;
+        made.store.records.recovery.set("old", wrap({ ...U, text: "other" }));
+        await app.restoreOffered();
+        expect(app.opening).toMatchObject({ step: "copy", state: "gone" });
+        await app.restoreOffered();
+        expect(app.opening).toMatchObject({ step: "copy", state: "gone" });
+        app.acceptOpen();
+        expect(app.screen).toBe("main");
+      });
+
+      it("the copy's worker dies: refused, and back to the page", async () => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        await page();
+        const { worker, restoring } = await pressed();
+        worker.onerror?.({});
+        await restoring;
+        expect(app.opening).toEqual({ step: "refused", name: "Plan", refusal: other, copy: "page" });
+        app.acceptOpen();
+        expect(app.opening).toMatchObject({ step: "copy", state: "refused" });
+        error.mockRestore();
+      });
+
+      it("the file's worker dies while the page shows: the file's refusal", async () => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        const first = await page();
+        first.onerror?.({});
+        expect(app.opening).toEqual({ step: "refused", name: "Plan.rev2.urlaub.json", refusal: other });
+        await app.restoreOffered();
+        app.acceptOpen();
+        expect(app.opening).toBeUndefined();
+        await untouched();
+        error.mockRestore();
+      });
+
+      it.each(["Cancel", "refused", "restored"])("the file's worker dies while the copy opens: %s", async (way) => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        const first = await page();
+        const { worker, restoring } = await pressed();
+        const { opening } = app;
+        first.onerror?.({});
+        expect(app.opening).toBe(opening);
+        expect(first.terminated).toBe(true);
+        if (way === "Cancel") app.cancelOpen();
+        else if (way === "refused") worker.answer("open", { type: "refused", refusal: { code: "notJson" } });
+        else answer(worker);
+        await restoring;
+        if (way === "refused") {
+          expect(app.opening).toMatchObject({ refusal: { code: "notJson" }, copy: "page" });
+          app.acceptOpen();
+        }
+        if (way === "restored") expect(app.screen).toBe("main");
+        else {
+          expect(app.opening).toEqual({ step: "refused", name: "Plan.rev2.urlaub.json", refusal: other });
+          app.acceptOpen();
+          expect(app.opening).toBeUndefined();
+          await untouched();
+        }
+        error.mockRestore();
+      });
+
+      it("back from the browser's cache, the copy that opened leads back to the page", async () => {
+        await page();
+        app.backFromCache();
+        expect(app.opening).toMatchObject({ step: "copy", state: "offered" });
+        const { restoring } = await pressed();
+        app.backFromCache();
+        await restoring;
+        expect(app.opening).toMatchObject({ step: "copy", state: "back" });
+        await untouched();
+      });
+
+      it("nothing else starts while it shows", async () => {
+        await page();
+        const { opening } = app;
+        await app.openFile(picked("b.urlaub.json"));
+        app.startNew();
+        await app.restore(await row());
+        app.refuse({ code: "notOneFile" });
+        app.close();
+        expect(app.opening).toBe(opening);
+        expect(app.newStage).toBeUndefined();
+        expect(workers()).toHaveLength(1);
+      });
+
+      describe("the copies whose text is the file's", () => {
+        it.each([["a plan", list(0)], ["one without its broken parts", errors]])("go with the acceptance of %s, and no other", async (_name, openList) => {
+          await keep(["old", U], ["same", E], ["sameD", { ...E, downloaded: true, changed: false, fingerprint: B }], ["held", E]);
+          await made.fakeLocks.locks("another").copy("held");
+          await file(openList);
+          if (openList.total > 0) app.acceptOpen();
+          expect(app.opening?.step).toBe("copy");
+          await drain();
+          expect(made.store.records.recovery.size).toBe(4);
+          app.acceptOpen();
+          await drain();
+          expect([...made.store.records.recovery.keys()].sort()).toEqual(["held", "old"]);
+          expect(made.fakeLocks.names("restlos-copy:")).toHaveLength(2);
+        });
+
+        it("stay with Cancel, a restore and a copy that was changed", async () => {
+          await keep(["old", U], ["same", E]);
+          await file();
+          app.cancelOpen();
+          await drain();
+          expect(made.record("same")).toEqual(E);
+          await file();
+          const { worker, restoring } = await pressed();
+          answer(worker);
+          await restoring;
+          await drain();
+          expect(app.screen).toBe("main");
+          expect(made.record("same")).toEqual(E);
+        });
+
+        it("not that of the plan which left for the file", async () => {
+          const worker = await open();
+          await book(worker, "{}");
+          expect(made.record("copy1")).toMatchObject({ text: "{}" });
+          await file();
+          await drain();
+          expect(app.screen).toBe("main");
+          expect(made.record("copy1")).toMatchObject({ text: "{}" });
+        });
+
+        it("tell the other tabs", async () => {
+          const posted: unknown[] = [];
+          made = makeRecovery({ channel: { onmessage: null, postMessage: (message) => void posted.push(message) } });
+          app.recovery = made.recovery;
+          await file();
+          expect(posted).toEqual([]);
+          app.close();
+          await drain();
+          posted.length = 0;
+          await keep(["same", E]);
+          await file();
+          await drain();
+          expect(made.store.records.recovery.size).toBe(0);
+          expect(posted).toEqual(["copies"]);
+        });
+      });
+    });
+
+    it("a dead worker says what the copy holds", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const worker = await edited();
+      const applying = app.apply([change]);
+      worker.onerror?.({});
+      await applying;
+      expect(app.recovery?.afterDeath).toBe("some");
+      app.close();
+      (await edited2()).onerror?.({});
+      expect(app.recovery?.afterDeath).toBe("all");
+      error.mockRestore();
+    });
   });
 });

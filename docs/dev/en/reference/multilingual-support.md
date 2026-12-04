@@ -29,10 +29,10 @@ The formatters are in `src/ui/i18n/format.ts`. German formats with the tag `de`.
 
 ## Language
 
-- The app starts in German when the browser's language (`navigator.language`) is "de" or starts with "de-", in either case. Otherwise it starts in English (`localeForLanguage` in `src/ui/i18n/locale.ts`).
+- Until the user chooses a language, the app is in German when the browser's language (`navigator.language`) is "de" or starts with "de-", in either case. Otherwise it is in English (`localeForLanguage` in `src/ui/i18n/locale.ts`).
 - The language does not depend on the plan's country or region.
-- The main screen's toolbar switches the language with "Sprache" ("Language"): "DE" and "EN". In the [compact toolbar](controls.md#more-menu) the control sits in the "Mehr" ("More") menu. The start screen and step 1 of the [New dialog](new-plan.md#dialog) show the same switch with the visible label "Sprache / Language" (`language.label`) and the icon `languages` before it; the label names the switch (`aria-labelledby`). The switch takes effect at once, without a reload.
-- The app does not store the language.
+- The main screen's toolbar switches the language with "Sprache" ("Language"): "DE" and "EN". In the [compact toolbar](controls.md#more-menu) the control sits in the "Mehr" ("More") menu. The start screen, step 1 of the [New dialog](new-plan.md#dialog) and the [settings dialog](settings.md#controls) show the same switch with the visible label "Sprache / Language" (`language.label`) and the icon `languages` before it; the label names the switch (`aria-labelledby`). The switch takes effect at once, without a reload.
+- The device remembers the language chosen with the switch ([What is stored where](files.md#what-is-stored-where)). The next start shows it once the stored settings are read or the wait for them is over. When the wait ends first, the first content is in the browser's language; a late read may still set the stored one.
 - `src/ui/App.svelte` sets `lang` on `<html>` from the catalog's `meta.lang`.
 
 ## Right-to-left

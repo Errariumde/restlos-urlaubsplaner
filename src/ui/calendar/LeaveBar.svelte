@@ -15,6 +15,7 @@ SPDX-License-Identifier: EUPL-1.2
   import Checkbox from "../controls/Checkbox.svelte";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { app } from "../state/app.svelte.ts";
+  import { pointerGesture } from "../state/pointer-gesture.svelte.ts";
   import type { Hint, LeaveChange } from "../worker/protocol.ts";
   import { amountText, fixedText, partText, percent, switchText, type DaySpan, type OffKind, type SwitchSegment } from "./detail.ts";
   import { dragEdge, leaveSwitch, nearest, reach, withOwnLeave, type LeaveSwitch } from "./leave-switch.ts";
@@ -45,8 +46,11 @@ SPDX-License-Identifier: EUPL-1.2
   let bar = $state<HTMLElement>();
   /** Whether the bar is still shown: a change can take the leave part away while it is being made. */
   let mounted = true;
+  /** Ends the press for what waits for it; the pointer's release ends it by itself. */
+  let endGesture = (): void => {};
   onDestroy(() => {
     mounted = false;
+    endGesture();
   });
 
   /** A pointer pressed on a switch, until it lets go. */
@@ -218,6 +222,7 @@ SPDX-License-Identifier: EUPL-1.2
       inside: true,
       state: "down",
     };
+    endGesture = pointerGesture.begin(event.pointerId);
     capture(event.currentTarget, event.pointerId);
   }
 
@@ -281,6 +286,7 @@ SPDX-License-Identifier: EUPL-1.2
     if (current === undefined || current.state === "released") return;
     if (event instanceof PointerEvent && event.pointerId !== current.pointerId) return;
     drag = undefined;
+    endGesture();
     if (event instanceof PointerEvent) void keepFocus(current.pressed);
     else swallowClick = true;
   }

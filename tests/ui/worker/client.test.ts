@@ -546,7 +546,7 @@ describe("startEngine", () => {
     expect(worker().received.map((r) => r.type)).toEqual(["apply", "save"]);
     expect(worker().received[1]).toMatchObject({ type: "save", mode: "same" });
     const [applyId, saveId] = worker().ids();
-    const written = { text: "{}\n", fileId: "test-plan", revision: 5, token: 1 };
+    const written = { text: "{}\n", fileId: "test-plan", revision: 5, fingerprint: "1:0123456789abcdef", token: 1 };
     worker().answer(saveId!, { type: "written", written });
     await Promise.resolve();
     expect(order).toEqual([]);
@@ -558,6 +558,85 @@ describe("startEngine", () => {
     expect(worker().received.at(-1)).toMatchObject({ type: "saved", token: 1 });
     worker().answer(worker().ids().at(-1)!);
     expect(await committed).toMatchObject({ result: { totals: { planned: worker().ids().at(-1) } } });
+  });
+
+  it("fingerprint is queued like apply", async () => {
+    const { engine, worker } = setUp();
+    const order: string[] = [];
+    const applied = engine.apply([day(2)]).then((value) => (order.push("apply"), value));
+    const asked = engine.fingerprint().then((value) => (order.push("fingerprint"), value));
+    expect(worker().received[1]).toEqual({ id: 2, type: "fingerprint" });
+    const plan = { id: "test-plan", revision: 5, fingerprint: "1:0123456789abcdef" };
+    worker().answer(2, { type: "fingerprint", plan });
+    await Promise.resolve();
+    expect(order).toEqual([]);
+    worker().answer(1);
+    expect(await asked).toEqual(plan);
+    await applied;
+    expect(order).toEqual(["apply", "fingerprint"]);
+  });
+
+  it("rejects a fingerprint the worker can't answer", async () => {
+    const { engine, worker } = setUp();
+    const asked = engine.fingerprint();
+    worker().answer(1, { type: "failed", message: "No plan is open" });
+    await expect(asked).rejects.toThrow("No plan is open");
+  });
+
+  it("snapshot is queued like apply", async () => {
+    const { engine, worker } = setUp();
+    const order: string[] = [];
+    const applied = engine.apply([day(2)]).then((value) => (order.push("apply"), value));
+    const asked = engine.snapshot().then((value) => (order.push("snapshot"), value));
+    expect(worker().received[1]).toEqual({ id: 2, type: "snapshot" });
+    const snapshot = { text: "{}\n", changed: true, base: { id: "test-plan", revision: 5, fingerprint: "1:0123456789abcdef" } };
+    worker().answer(2, { type: "snapshot", snapshot });
+    await Promise.resolve();
+    expect(order).toEqual([]);
+    worker().answer(1);
+    expect(await asked).toEqual(snapshot);
+    await applied;
+    expect(order).toEqual(["apply", "snapshot"]);
+  });
+
+  it("rejects a snapshot the worker can't answer, and one after the engine stopped", async () => {
+    const { engine, worker } = setUp();
+    const asked = engine.snapshot();
+    worker().answer(1, { type: "failed", message: "No plan is open" });
+    await expect(asked).rejects.toThrow("No plan is open");
+    engine.stop();
+    await expect(engine.snapshot()).rejects.toThrow("The engine was stopped");
+  });
+
+  it("a snapshot and a fingerprint leave the previews before them their hints, and a later apply makes them stale", async () => {
+    for (const stale of [false, true]) {
+      const { engine, worker } = setUp();
+      const order: string[] = [];
+      const inFlight = engine.preview([day(1)]);
+      const waiting = engine.preview([day(2)]);
+      const snapshot = { text: "{}\n", changed: true, base: { id: "test-plan", revision: 5, fingerprint: "1:0123456789abcdef" } };
+      const reads = [engine.snapshot().then(() => order.push("snapshot")), engine.fingerprint().then(() => order.push("fingerprint"))];
+      void inFlight.then(() => order.push("preview"));
+      const applied = stale ? engine.apply([day(3)]) : undefined;
+      worker().answer(2, { type: "snapshot", snapshot });
+      worker().answer(3, { type: "fingerprint", plan: snapshot.base });
+      await Promise.resolve();
+      expect(order).toEqual([]);
+      worker().answer(1);
+      if (stale) {
+        worker().answer(4);
+        await applied;
+        expect([await inFlight, await waiting]).toEqual([undefined, undefined]);
+        expect(worker().received.filter(({ type }) => type === "preview")).toHaveLength(1);
+      } else {
+        expect(worker().received.at(-1)).toMatchObject({ id: 4, type: "preview", changes: [day(2)] });
+        worker().answer(4);
+        expect(await inFlight).toBeDefined();
+        expect(await waiting).toBeDefined();
+      }
+      await Promise.all(reads);
+      expect(order).toEqual(["preview", "snapshot", "fingerprint"]);
+    }
   });
 
   it("setupData and create are queued like apply", async () => {

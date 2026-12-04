@@ -4,15 +4,27 @@
 import { untrack } from "svelte";
 
 /**
- * How many `<dialog>` elements opened with `showModal()` are open. The page behind each of them is inert, and a live
- * region there is not announced, so the hint line waits for 0 before it announces the resting text
- * (docs/dev/en/reference/calendar-interaction.md, "First steps"). `Dialog` and `Sheet` count themselves.
+ * How many `<dialog>` elements opened with `showModal()` are open; a `Dialog` counts until it gave the focus
+ * back. The page behind each of them is inert, and a live region there is not announced, so the hint line waits for 0
+ * before it announces the resting text (docs/dev/en/reference/calendar-interaction.md, "First steps"). `Dialog` and
+ * `Sheet` count themselves.
  */
 class Modals {
   #count = $state(0);
+  #shows = 0;
 
   get count(): number {
     return this.#count;
+  }
+
+  /** Counts the dialogs that opened and the other pages they showed, for `DoublePress`. Not reactive; a close doesn't change it. */
+  get shows(): number {
+    return this.#shows;
+  }
+
+  /** A `Dialog` opened or went on to another page. */
+  shown(): void {
+    this.#shows += 1;
   }
 
   /**

@@ -11,6 +11,7 @@ import { expect, test, type FileChooser, type Locator, type Page } from "@playwr
 import { dayFromYmd } from "../src/engine/days.ts";
 import beispiel from "../examples/rules/beispiel-gmbh.regeln.json" with { type: "json" };
 import {
+  afterDoublePress,
   axeViolations,
   editedPlan,
   exampleText,
@@ -701,6 +702,8 @@ test.describe("the rule set's steps", () => {
         await expect(title(page)).toHaveText("Test AG");
         await expect(status(page)).toHaveText(before.status ?? "");
         await expect(page).toHaveTitle(before.title);
+        // The next dialog's button may lie where Cancel was.
+        await afterDoublePress(page);
       }
     }
     // Empty's steps then start without the rule set's answers.

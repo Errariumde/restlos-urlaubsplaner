@@ -9,11 +9,13 @@ SPDX-License-Identifier: EUPL-1.2
   import Icon from "../../controls/Icon.svelte";
   import RadioGroup from "../../controls/RadioGroup.svelte";
   import TextField from "../../controls/TextField.svelte";
+  import HalfDayTimes from "../../half-days/HalfDayTimes.svelte";
+  import type { HalfField } from "../../half-days/half-times.ts";
   import { formatNumber } from "../../i18n/format.ts";
   import { i18n } from "../../i18n/i18n.svelte.ts";
+  import { settings } from "../../state/settings.svelte.ts";
   import ColorSlots from "./ColorSlots.svelte";
   import { ICS_TYPES, type IcsPageState } from "./ics-page.svelte.ts";
-  import HalfDayTimes from "./HalfDayTimes.svelte";
   import IcsGroups from "./IcsGroups.svelte";
   import ReadWindow from "./ReadWindow.svelte";
 
@@ -95,7 +97,16 @@ SPDX-License-Identifier: EUPL-1.2
     <p class="field-hint">{ics.wholeDays}</p>
   {/if}
   {#if ics.halvesShown}
-    <HalfDayTimes {ics} bind:element={halvesElement} />
+    <HalfDayTimes
+      fields={ics.times}
+      errors={ics.timeErrors}
+      line={ics.fullDayLine}
+      hint={i18n.t("sources.ics.halvesHint", { storage: settings.storage })}
+      defaultsShown={ics.defaultsShown}
+      bind:element={halvesElement}
+      onset={(field: HalfField, value: string) => ics.setTime(field, value)}
+      ondefaults={() => ics.defaultTimes()}
+    />
   {/if}
   <div bind:this={groupsElement} class="groups" aria-busy={ics.reading ? "true" : undefined}>
     {#if lists.length === 0}

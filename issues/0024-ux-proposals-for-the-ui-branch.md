@@ -58,6 +58,19 @@ For proposal 2 (show the unsaved state all the time), the UI branch shows the no
 
 ### What the New work did with them
 
-- **Proposal 1, changed for the first save:** New saves nothing at Create, in any browser: in the Firefox ESR a save there would be an empty download, and in Chromium the save picker would have to open before the file exists. Instead the new plan shows a first-save note under the toolbar, "Dieser Plan ist noch nicht gespeichert. Speichere ihn als Datei, damit er nicht verloren geht.", with a "Speichern…" button, until its first save. Its window title is "• Neuer Plan – restlos" and its status line "Noch nicht gespeichert". Stated in [File operations, First-save note](../docs/dev/en/reference/file-operations.md#first-save-note). The text on the recovery copy waits for the work package that builds the recovery copies.
+- **Proposal 1, changed for the first save:** New saves nothing at Create, in any browser: in the Firefox ESR a save there would be an empty download, and in Chromium the save picker would have to open before the file exists. Instead the new plan shows a first-save note under the toolbar, "Dieser Plan ist noch nicht gespeichert. Speichere ihn als Datei, damit er nicht verloren geht.", with a "Speichern…" button, until its first save. Its window title is "• Neuer Plan – restlos" and its status line "Noch nicht gespeichert". Stated in [File operations, First-save note](../docs/dev/en/reference/file-operations.md#first-save-note). The text on the recovery copy is under "What the recovery copies did with them".
 
-The issue stays open for the other proposals.
+### What the settings work did with them
+
+- **Proposal 7, adopted as a hint:** the settings dialog's part "Einstellungen sichern" ("Back up settings") says above "Exportieren" and "Importieren…": "Sichere sie, bevor du restlos aktualisierst oder die HTML-Datei von restlos verschiebst." A hint at the buttons needs no knowledge of updates, which an offline app doesn't have. Stated in [Settings, Export and import](../docs/dev/en/reference/settings.md#export-and-import).
+
+### What the recovery copies did with them
+
+- **Proposal 1, adopted for the recovery copy:** while the browser keeps copies, the first-save note says "Dieser Plan ist noch nicht gespeichert. Speichere ihn als Datei; der Browser behält nur eine Kopie, die er jederzeit löschen kann." Stated in [File operations, First-save note](../docs/dev/en/reference/file-operations.md#first-save-note).
+
+### What the restore did with them
+
+- **Proposal 3, adopted for the recovery copy:** the copy is written when the page is hidden, and at each change while it is hidden. `beforeunload` is there only while there are unsaved changes. Stated in [File operations, Recovery copies](../docs/dev/en/reference/file-operations.md#recovery-copies) and [File operations, Unsaved state](../docs/dev/en/reference/file-operations.md#unsaved-state).
+- **Proposal 4, changed:** "Als Datei sichern" ("Save as file") is only on the rows of copies that can't be read. A readable copy is restored and then saved, which also runs the checks of opening. "Noch nicht als Datei gespeichert" ("Not saved to a file yet") is in the hint line after the restore. Stated in [Start screen, Recovery copies](../docs/dev/en/reference/start-screen.md#recovery-copies) and [Hint line](../docs/dev/en/reference/screen-sizes.md#hint-line).
+
+The issue stays open for proposal 8 (version, build date and a note on newer versions) and proposal 9 (file association of the installed web app), which have no decision.

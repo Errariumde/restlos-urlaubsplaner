@@ -8,6 +8,7 @@ import { expect, test, type Download, type Locator, type Page } from "@playwrigh
 import { dayFromYmd } from "../src/engine/days.ts";
 import {
   axeViolations,
+  downloadedText,
   dropFiles,
   editedPlan,
   exampleText,
@@ -51,29 +52,6 @@ async function book(page: Page): Promise<void> {
   await cell(page, 6, 14).focus();
   await page.keyboard.press(" ");
   await expect(cell(page, 6, 14)).toHaveAttribute("aria-label", /leave full/);
-}
-
-/**
- * The text of a download, read in the page through a file input of its own: the specs run without Node's types.
- * The input is removed again, so the app's file input stays the only one.
- */
-async function downloadedText(page: Page, download: Download): Promise<string> {
-  const path = await download.path();
-  const input = await page.evaluateHandle(() => {
-    const element = document.createElement("input");
-    element.type = "file";
-    element.hidden = true;
-    element.dataset.test = "download";
-    document.body.append(element);
-    return element;
-  });
-  await input.setInputFiles(path);
-  const text = await input.evaluate((element) => {
-    const file = element.files?.[0];
-    element.remove();
-    return file === undefined ? "" : file.text();
-  });
-  return text;
 }
 
 /** Opens the File menu and clicks its Close. */

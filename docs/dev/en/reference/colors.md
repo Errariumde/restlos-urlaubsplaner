@@ -51,7 +51,7 @@ A colour scheme gives every colour role one value for light and one for dark mod
 
 The mode is light, dark or automatic. Automatic follows `prefers-color-scheme`, also when it changes while the app is open.
 
-- The main screen's toolbar sets the mode with "Darstellung" ("Color mode"): "Hell", "Dunkel" and "Automatisch" ("Light", "Dark" and "Auto"). The app starts in automatic and does not store the mode.
+- The main screen's toolbar sets the mode with "Darstellung" ("Color mode"): "Hell", "Dunkel" and "Automatisch" ("Light", "Dark" and "Auto"). It is automatic until the user chooses another. The device remembers the choice ([What is stored where](files.md#what-is-stored-where)), and the next start shows it once the stored settings are read or the wait for them is over. When the wait ends first, the first content is in the automatic mode; a late read may still set the stored one.
 - Each token in the tables under [Colour roles](#colour-roles) is `light-dark(<light>, <dark>)`. The exceptions are `--r-on-primary`, which is `white` in both modes, and `--r-leave-aura`, which is `var(--r-surface)`. The mixed colours below and the fills under [Patterns](#patterns) are built from these tokens.
 - The mode is `color-scheme` on `<html>`: `light`, `dark`, or `light dark` for automatic (`src/ui/App.svelte`). `light dark` is also the default in `src/ui/styles/base.css`. With `light dark` the browser picks each value by `prefers-color-scheme`, without a script.
 - Three colours are `color-mix()` in oklab of other roles and follow the mode with them:

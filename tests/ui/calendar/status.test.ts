@@ -52,6 +52,29 @@ describe("statusText", () => {
     expect(statusText({ kind: "day", day: far }, removed, i18n("en"))).toBe("3 Jan: no leave. 8 days left.");
   });
 
+  it("says that the recovery copy failed after the status before", () => {
+    const failed = { de: "Die Wiederherstellungskopie konnte nicht geschrieben werden. Speichere den Plan als Datei.", en: "The recovery copy couldn't be written. Save the plan as a file." };
+    for (const locale of ["de", "en"] as const) {
+      const before = { kind: "day", day: friday } as const;
+      const status = { kind: "copyFailed", before } as const;
+      expect(statusText(status, planned, i18n(locale))).toBe(`${statusText(before, planned, i18n(locale))} ${failed[locale]}`);
+      expect(statusText({ kind: "copyFailed", before: undefined }, planned, i18n(locale))).toBe(failed[locale]);
+      expect(announces(status)).toBe(true);
+    }
+  });
+
+  it("names the restored plan, and says what its file or its copy holds", () => {
+    const say = (copy: "changed" | "downloaded" | "parts", locale: "de" | "en", name = "Plan"): string => statusText({ kind: "restored", copy, name }, undefined, i18n(locale));
+    expect(say("changed", "de")).toBe("„Plan“ wiederhergestellt. Noch nicht als Datei gespeichert.");
+    expect(say("changed", "en")).toBe("“Plan” restored. Not saved to a file yet.");
+    expect(say("downloaded", "de")).toBe("„Plan“ wiederhergestellt. Fehlt dir die heruntergeladene Datei, speichere den Plan noch einmal.");
+    expect(say("downloaded", "en")).toBe("“Plan” restored. If you don't have the downloaded file, save the plan again.");
+    expect(say("parts", "de")).toBe("„Plan“ ohne die fehlerhaften Teile wiederhergestellt. Noch nicht als Datei gespeichert; die vollständige Kopie bleibt auf dem Startbildschirm.");
+    expect(say("parts", "en")).toBe("“Plan” restored without the broken parts. Not saved to a file yet; the complete copy stays on the start screen.");
+    expect(say("changed", "de", "")).toBe("„Kopie ohne Namen“ wiederhergestellt. Noch nicht als Datei gespeichert.");
+    expect(announces({ kind: "restored", copy: "changed", name: "Plan" })).toBe(true);
+  });
+
   it("names the file the plan was saved or downloaded as", () => {
     const name = "Plan.rev2.urlaub.json";
     expect(statusText({ kind: "saved", name, downloaded: false }, planned, i18n("de"))).toBe("Gespeichert als Plan.rev2.urlaub.json.");

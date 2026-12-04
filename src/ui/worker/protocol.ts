@@ -114,6 +114,13 @@ export const MAX_OFF_UNIT = 4;
 /** Save keeps the file's id and raises its revision; Save as ("copy") gives a new id and revision 1. */
 export type SaveMode = "same" | "copy";
 
+/** Which state of which plan file is open: as opened or last saved. `fingerprint` leaves the revision out. */
+export interface PlanIdentity {
+  readonly id: string;
+  readonly revision: number;
+  readonly fingerprint: string;
+}
+
 /**
  * A file written for saving, not yet committed: the page writes `text`, then sends `saved` with `token`, and only
  * then the written leave becomes the baseline of `changed`.
@@ -122,7 +129,19 @@ export interface Written {
   readonly text: string;
   readonly fileId: string;
   readonly revision: number;
+  /** The written file's. */
+  readonly fingerprint: string;
   readonly token: number;
+}
+
+/**
+ * The plan on screen as the recovery copy keeps it, all of one moment: `text` is the current step's file with the id
+ * and the revision of `base`, `changed` as in `PlanState`, and `base` the file as opened or last saved.
+ */
+export interface Snapshot {
+  readonly text: string;
+  readonly changed: boolean;
+  readonly base: PlanIdentity;
 }
 
 /** What a change would do, for the hint line while a gesture is going on, and for the day detail during a drag. */
@@ -183,7 +202,8 @@ export interface RuleSetMeta {
 
 /** A file that was read and checked. A rule set has no plan to show; the worker keeps it for one `plan`. */
 export type OpenedFile =
-  | { readonly kind: "plan"; readonly state: PlanState; readonly list: OpenList }
+  /** `partSuggested`: the reader suggested a part of the day, with the holiday data, so another version may read another one. */
+  | { readonly kind: "plan"; readonly state: PlanState; readonly list: OpenList; readonly partSuggested?: true }
   | { readonly kind: "ruleSet"; readonly list: OpenList; readonly ruleSet: RuleSetMeta };
 
 export type OpenOutcome = OpenedFile | { readonly kind: "refused"; readonly refusal: OpenRefusal };
@@ -321,13 +341,16 @@ export interface NextFile {
 }
 
 /**
- * The requests that `respond` answers with one response: the change requests, `setupData` with `setupData`,
- * `create`, which builds an Empty plan and opens it, and `plan`, which opens a plan from the rule set read
- * before, each with `opened` or `failed`, and `next` with `nextFile` or `failed`. `next` leaves the open plan as
- * it is; with `include`, next year's file gets the plan as it is on screen as a source.
+ * The requests that `respond` answers with one response: the change requests, `fingerprint` with `fingerprint`,
+ * `snapshot` with `snapshot`, `setupData` with `setupData`, `create`, which builds an Empty plan and opens it, and
+ * `plan`, which opens a plan from the rule set read before, each with `opened` or `failed`, and `next` with
+ * `nextFile` or `failed`. `next` leaves the open plan as it is; with `include`, next year's file gets the plan as it
+ * is on screen as a source.
  */
 export type DirectRequest =
   | ChangeRequest
+  | { readonly id: number; readonly type: "fingerprint" }
+  | { readonly id: number; readonly type: "snapshot" }
   | { readonly id: number; readonly type: "setupData" }
   | { readonly id: number; readonly type: "create"; readonly setup: NewSetup }
   | { readonly id: number; readonly type: "plan"; readonly setup: PersonalSetup }
@@ -347,6 +370,8 @@ export type Response =
   | { readonly id: number; readonly type: "state"; readonly state: PlanState; readonly step?: StepLabel }
   | { readonly id: number; readonly type: "hint"; readonly hint: Hint }
   | { readonly id: number; readonly type: "written"; readonly written: Written }
+  | { readonly id: number; readonly type: "fingerprint"; readonly plan: PlanIdentity }
+  | { readonly id: number; readonly type: "snapshot"; readonly snapshot: Snapshot }
   | { readonly id: number; readonly type: "setupData"; readonly data: SetupData }
   | ({ readonly id: number; readonly type: "settingsCheck" } & SettingsCheck)
   | {

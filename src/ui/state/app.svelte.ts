@@ -7,19 +7,23 @@ import workerSource from "virtual:restlos-worker";
 import type { DayNumber } from "../../engine/days.ts";
 import type { PlanPeriod } from "../../engine/counting/types.ts";
 import type { EditFailure, PlanEdit } from "../../engine/file/edit.ts";
-import { DEFAULT_HALVES, type IcsHalves } from "../../engine/file/ics.ts";
+import type { IcsHalves } from "../../engine/file/ics.ts";
 import type { IcsChoice } from "../../engine/file/ics-source.ts";
 import type { BuildFailure, NewSetup, NextSetup, PersonalSetup } from "../../engine/file/new.ts";
 import { textFor } from "../../engine/file/text.ts";
 import type { Text } from "../../engine/file/types.ts";
 import type { Units } from "../../engine/weight.ts";
-import type { Status } from "../calendar/status.ts";
-import { saveAsName, saveName } from "../files/names.ts";
+import { announces, type Status } from "../calendar/status.ts";
+import { baseName, safeBase, saveAsName, saveName } from "../files/names.ts";
 import { planName, ruleSetSteps } from "../files/new-bases.ts";
 import type { NewAnswers, NewStep } from "../files/new-setup.ts";
-import { tooLargeToRead, type FileHandle, type OpenStage, type PageRefusal, type PickedFile } from "../files/opening.ts";
+import { restorable, tooLargeToRead, type FileHandle, type OfferStage, type OpenStage, type PageRefusal, type PickedFile, type RestorePlace } from "../files/opening.ts";
+import type { RevisionNote, SeenPlan } from "../files/revisions.ts";
 import { i18n } from "../i18n/i18n.svelte.ts";
 import type { SourceResult } from "../plan/sources/results.ts";
+import type { CopyRow } from "../recovery/list.ts";
+import { isDownload } from "../recovery/record.ts";
+import type { HeldCopy, Recovery } from "../recovery/recovery.svelte.ts";
 import { planPeriodText } from "../screens/period.ts";
 import { EngineError, startEngine, type Engine } from "../worker/client.ts";
 import type {
@@ -33,18 +37,87 @@ import type {
   OpenOutcome,
   OtherPlanReadOutcome,
   OtherPlanSetup,
+  PlanIdentity,
   PlanState,
   RuleSetMeta,
   SettingsCheck,
   SettingsEdit,
   SetupData,
   StepLabel,
+  Written,
 } from "../worker/protocol.ts";
 import { resolved, saveTarget, writeOut, type OpenFile } from "./file.ts";
+import type { Revisions } from "./revisions.ts";
+import { settings, type Settings } from "./settings.svelte.ts";
 import { initialFocusDay, today } from "./today.ts";
 
 /** The id of the data block the build embeds the example plan in (scripts/build/vite-restlos.ts). */
 const EXAMPLE_BLOCK_ID = "example-plan";
+
+/** How long the open of a plan waits for its revision record, in milliseconds. */
+export const LOOK_LIMIT_MS = 300;
+
+/** The look-up of a plan that opens. Neither promise rejects. */
+interface Look {
+  /** What was opened is all of the file, and no part of a day was suggested. */
+  readonly whole: boolean;
+  /** The plan, undefined when the worker couldn't tell. */
+  readonly plan: Promise<SeenPlan | undefined>;
+  /** Ends with the record's answer, which is then in `note`. */
+  readonly ended: Promise<void>;
+  note: RevisionNote | undefined;
+}
+
+/** A file's plan, read and checked, until it is the one on screen or its open ends. */
+interface OpenedFile {
+  readonly state: PlanState;
+  readonly picked: PickedFile;
+  readonly text: string;
+  /** Nothing of the file was left out. */
+  readonly keepHandle: boolean;
+  readonly look: Look | undefined;
+  readonly offers: OfferLook | undefined;
+  /** The user accepted its list while its copies are looked up. */
+  accepted: boolean;
+}
+
+/** The look-up of the recovery copies of a file's plan. */
+interface OfferLook {
+  /** When it began, as `performance.now()` gives it. */
+  readonly since: number;
+  /** Doesn't reject. */
+  ended: Promise<void>;
+  isEnded: boolean;
+  /** The file's revision, once known. */
+  own: number | undefined;
+  rows: readonly CopyRow[];
+}
+
+/** A copy that is being restored, until it is the plan on screen or the open dialog closed. */
+interface Restore {
+  readonly copyId: string;
+  readonly place: RestorePlace;
+  /** What the open dialog showed before; undefined when it wasn't open. */
+  back: OpenStage | undefined;
+  /** Held from its look at the record on, until it is refused. */
+  copy: HeldCopy | undefined;
+  /** The worker that opens its text. */
+  engine: Engine | undefined;
+  /** The plan read and checked, waiting for the user to accept its list. */
+  opened: RestoredPlan | undefined;
+}
+
+/** A copy's plan, read and checked. */
+interface RestoredPlan {
+  readonly state: PlanState;
+  readonly copy: HeldCopy;
+  /** Parts of it weren't loaded. */
+  readonly parts: boolean;
+  readonly look: Look;
+}
+
+/** What the open dialog goes back to from a restore: the page that offered the copy, if it was one, with its new state. */
+const backFrom = (stage: OpenStage | undefined, state: OfferStage["state"]): OpenStage | undefined => (stage?.step === "copy" ? { ...stage, state } : stage);
 
 /** The name Save as suggests for a plan: its contract name in the UI language and the first year of its period. */
 const copyName = (meta: PlanState["meta"]): string =>
@@ -80,25 +153,27 @@ export interface NextBasis {
   readonly previousName: Text;
 }
 
+/** Waits for `promise`, for at most `limit` milliseconds. */
+function atMost(promise: Promise<unknown>, limit: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, limit);
+    void promise.then(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
 /** The UI language as a language a file's text has. */
 const fileLanguage = (): "de" | "en" => (i18n.lang === "de" ? "de" : "en");
 
 class App {
   screen = $state<"start" | "main">("start");
+
+  /** Counts the plans accepted and the start screens after them; it isn't reactive. */
+  shows = 0;
   /** The last state from the worker. */
   state = $state.raw<PlanState | undefined>(undefined);
-  /**
-   * The half-day times of the Kalenderquellen dialog's iCal reads: the defaults at start, then the last four valid
-   * times entered, until the page reloads.
-   */
-  halves = $state.raw<IcsHalves>(DEFAULT_HALVES);
-  view = $state<"tiles" | "columns">("tiles");
-  /** Sets `color-scheme` on `<html>` (App.svelte); "auto" is `light dark`, which follows `prefers-color-scheme`. */
-  mode = $state<"light" | "dark" | "auto">("auto");
-  /** Calendar weeks. */
-  weeks = $state(true);
-  /** Align the month columns by weekday. */
-  align = $state(false);
   focusDay = $state<DayNumber | undefined>(undefined);
   selection = $state<{ anchor: DayNumber; head: DayNumber } | undefined>(undefined);
   hint = $state.raw<Hint | undefined>(undefined);
@@ -107,9 +182,58 @@ class App {
    * (status.ts). The next preview or change replaces it; there is no timer, so it stays true.
    */
   status = $state.raw<Status | undefined>(undefined);
+  /** A copy was restored, which the hint line says a frame after the main screen is in place (App.svelte). */
+  restoredDue = $state.raw<Status | undefined>(undefined);
   /** Counts the statuses reported, so the hint line can announce the same text again. */
   statusCount = $state(0);
   #selectMode = $state(false);
+
+  // The settings the device remembers (settings.svelte.ts): setting one is the user's choice and stores it, so the app
+  // never sets one by itself.
+
+  /** The half-day times of the Kalenderquellen dialog's iCal reads: the last four valid times entered. */
+  get halves(): IcsHalves {
+    return settings.values.halves;
+  }
+
+  set halves(halves: IcsHalves) {
+    settings.set("halves", halves);
+  }
+
+  get view(): Settings["view"] {
+    return settings.values.view;
+  }
+
+  set view(view: Settings["view"]) {
+    settings.set("view", view);
+  }
+
+  /** Sets `color-scheme` on `<html>` (App.svelte); "auto" is `light dark`, which follows `prefers-color-scheme`. */
+  get mode(): Settings["mode"] {
+    return settings.values.mode;
+  }
+
+  set mode(mode: Settings["mode"]) {
+    settings.set("mode", mode);
+  }
+
+  /** Calendar weeks. */
+  get weeks(): boolean {
+    return settings.values.weeks;
+  }
+
+  set weeks(weeks: boolean) {
+    settings.set("weeks", weeks);
+  }
+
+  /** Align the month columns by weekday. */
+  get align(): boolean {
+    return settings.values.align;
+  }
+
+  set align(align: boolean) {
+    settings.set("align", align);
+  }
 
   /**
    * The touch selection mode (docs/dev/en/reference/calendar-interaction.md, "Touch"): a drag or two taps select a
@@ -245,6 +369,25 @@ class App {
    */
   downloadNoteClosed = $state(false);
 
+  /** The records of the plans' highest revisions; `main.ts` sets it. Without it none is read or written. */
+  revisions: Revisions | undefined;
+  #revisionNote = $state.raw<RevisionNote | undefined>(undefined);
+  /** What the revision record says about the plan on screen, until the user closes it, a save or another plan. */
+  get revisionNote(): RevisionNote | undefined {
+    return this.#revisionNote;
+  }
+  /** The recovery copy of the plan on screen; `main.ts` sets it. Without it there is none. */
+  recovery: Recovery | undefined;
+  /** The last revision note of the plan that was in front of the user. */
+  #shownNote: RevisionNote | undefined;
+
+  /**
+   * The plan on screen, for the answers about its revision: a new object for every accepted plan, for a Save as, which
+   * makes another plan of it, and for Close. `warned`: a note of it showed, so no save gives another one. `saved`: it was
+   * saved since, so a late answer about the file it was opened from no longer fits.
+   */
+  #watched = { warned: false, saved: false };
+
   /** The engine that holds the plan on screen; set only when the user accepts a file. */
   #engine: Engine | undefined;
   /**
@@ -255,8 +398,15 @@ class App {
   #pending: Engine | undefined;
   /** Raised by every new open and by Cancel; an open whose token is no longer current changes nothing. */
   #token = 0;
-  /** The plan read and checked, waiting for the user to accept its list. */
-  #opened: { readonly state: PlanState; readonly picked: PickedFile } | undefined;
+  /** The plan read and checked, waiting for its look-ups or for the user. */
+  #opened: OpenedFile | undefined;
+  /**
+   * The copy that is being restored, with a worker of its own. Whatever the open dialog held before, also the worker
+   * of a file that opened (`#pending`), stays until the copy is accepted, so a way out goes back to it.
+   */
+  #restoring: Restore | undefined;
+  /** Ends once the copy that was being restored before is taken, and free again unless it became the plan on screen. */
+  #freed: Promise<void> = Promise.resolve();
   /** The rule set read and checked, waiting for the user to create a plan from it; `name` is its file's. */
   #ruleSet: { readonly meta: RuleSetMeta; readonly name: string } | undefined;
   /**
@@ -308,9 +458,15 @@ class App {
     } else if (engine === this.#engine) {
       this.engineError = "dead";
       this.engineErrorCount += 1;
+      this.recovery?.died(this.applying);
       console.error(error);
-    } else if (this.#isPending(engine) && this.opening !== undefined) this.#fail(engine, this.opening.name);
-    else if (this.#isPending(engine) && this.newStage !== undefined) {
+    } else if (engine === this.#restoring?.engine) {
+      this.#refuseRestore(this.#restoring, { code: "failed" });
+      console.error(error);
+    } else if (this.#isPending(engine) && this.opening !== undefined) {
+      this.#fail(engine, (this.#restoring?.back ?? this.opening).name);
+      console.error(error);
+    } else if (this.#isPending(engine) && this.newStage !== undefined) {
       this.#pending = undefined;
       if (this.newStage === "creating") {
         // No worker holds the rule set any more, so its steps can't create; Empty's next Create starts a fresh one.
@@ -322,6 +478,16 @@ class App {
       }
       console.error(error);
     }
+  }
+
+  /** `#occupied`, for the start screen's copies; it isn't reactive. */
+  get occupied(): boolean {
+    return this.#occupied();
+  }
+
+  /** Ends once the copy whose restore ended is free. */
+  get restoreFreed(): Promise<void> {
+    return this.#freed;
   }
 
   /** A file opens, its dialog or New shows, or a save runs: no other open, New or Close starts. */
@@ -349,42 +515,179 @@ class App {
     return true;
   }
 
-  /** Stops the opening engine and shows that opening failed, unless it was already handled. */
+  /**
+   * Stops the opening engine and shows that opening failed, unless it was already handled. While a copy is being
+   * restored over the file, that goes on, and a way out of it leads to the failure.
+   */
   #fail(engine: Engine, name: string): void {
     if (!this.#isPending(engine)) return;
     engine.stop();
     this.#pending = undefined;
     this.#opened = undefined;
     this.#ruleSet = undefined;
-    this.opening = { step: "refused", name, refusal: { code: "failed" } };
+    const stage: OpenStage = { step: "refused", name, refusal: { code: "failed" } };
+    if (this.#restoring === undefined) this.opening = stage;
+    else this.#restoring.back = stage;
   }
 
   /**
-   * The opened plan becomes the one on screen; the worker that held the plan before stops. `keepHandle` is false
-   * after "Open without these parts": writing over the file in place would lose the dropped parts for good.
+   * The opened plan becomes the one on screen, and the one before leaves it (`#leave`). `keepHandle` is false
+   * after "Open without these parts": writing over the file in place would lose the dropped parts for good. `look`
+   * is the look-up of a file's plan. `restored` is the copy's plan: it has a file's name without a handle, or none when
+   * it was never saved.
    */
-  #accept(engine: Engine, state: PlanState, picked: PickedFile | undefined, keepHandle = true): void {
-    if (this.#engine !== engine) this.#engine?.stop();
+  #accept(engine: Engine, state: PlanState, picked: PickedFile | undefined, keepHandle = true, look?: Look, restored?: RestoredPlan): void {
+    this.#leave();
     this.#engine = engine;
+    // A copy opens beside the file that opened before it.
+    if (restored !== undefined) this.#pending?.stop();
     this.#pending = undefined;
     this.#opened = undefined;
     this.#ruleSet = undefined;
     this.newRun = undefined;
     this.state = state;
-    this.isNew = false;
+    const record = restored?.copy.record;
+    this.isNew = record?.neverSaved === true;
     this.restingAnnounced = false;
     this.leaveChanged = false;
     const handle = keepHandle ? picked?.handle : undefined;
     this.file = picked === undefined ? undefined : handle === undefined ? { name: picked.file.name } : { name: picked.file.name, handle };
     if (handle instanceof Promise) this.#follow(handle);
+    if (restored !== undefined && !this.isNew) this.file = { name: safeBase(restored.copy.name) };
     this.focusDay = initialFocusDay(state.meta.period, today());
     this.selectMode = false;
     this.selection = undefined;
     this.hint = undefined;
     this.status = undefined;
+    this.restoredDue = undefined;
+    if (restored !== undefined && record !== undefined) {
+      this.restoredDue = { kind: "restored", copy: restored.parts ? "parts" : isDownload(record) ? "downloaded" : "changed", name: restored.copy.name };
+    }
     this.engineError = undefined;
     this.screen = "main";
+    this.shows += 1;
     this.opening = undefined;
+    this.recovery?.accepted({
+      kind: restored !== undefined ? "restored" : state.meta.example ? "example" : picked === undefined ? "new" : "opened",
+      whole: look?.whole ?? true,
+      plan: state.meta.example ? Promise.resolve(undefined) : (look?.plan ?? this.#seen(engine, true)),
+      ...(restored === undefined ? {} : { restored: { copy: restored.copy, parts: restored.parts } }),
+      name: () => this.#copyRecordName(),
+      snapshot: () => engine.snapshot(),
+    });
+    this.#watch(look?.note);
+    if (look !== undefined) void this.#looked(look, this.#watched, restored === undefined);
+  }
+
+  /**
+   * The plan on screen goes. Its worker stops, at once or once its recovery copy has its last change; no answer of it
+   * changes anything any more.
+   */
+  #leave(): void {
+    const engine = this.#engine;
+    const left = this.recovery?.leave(this.applying);
+    this.#engine = undefined;
+    this.#inFlight = { count: 0 };
+    this.applying = false;
+    if (left === undefined) engine?.stop();
+    else void left.then(() => engine?.stop());
+  }
+
+  /** The name a recovery copy keeps of the plan on screen: its file's, else the one Save as suggests; only the base. */
+  #copyRecordName(): string {
+    if (this.file !== undefined) return baseName(this.file.name);
+    return baseName(this.state === undefined ? "" : copyName(this.state.meta));
+  }
+
+  /** Another plan, or none, is on screen: the note and the warned flag of the one before go. */
+  #watch(note?: RevisionNote): void {
+    this.#watched = { warned: false, saved: false };
+    this.#shownNote = undefined;
+    this.#revisionNote = note;
+  }
+
+  /** The note is in front of the user now: the plan counts as warned. */
+  revisionNoteShown(): void {
+    if (this.#revisionNote === undefined) return;
+    this.#watched.warned = true;
+    this.#shownNote = this.#revisionNote;
+    // Both say that another tab has the plan too.
+    if (this.#revisionNote.kind === "clash") this.recovery?.closeOtherTab();
+  }
+
+  closeRevisionNote(): void {
+    this.#revisionNote = undefined;
+  }
+
+  /**
+   * The plan of `engine` as opened; `whole` is false when parts of its file weren't loaded or a part of a day was
+   * suggested. A failure is logged and no more: the plan itself is fine. A death and a stop are handled where they
+   * happen.
+   */
+  async #seen(engine: Engine, whole: boolean): Promise<SeenPlan | undefined> {
+    try {
+      const { id, revision, fingerprint } = await engine.fingerprint();
+      return { id, revision, fingerprint: whole ? fingerprint : undefined };
+    } catch (error) {
+      if (this.#isPending(engine) || (engine === this.#engine && this.engineError !== "dead")) console.error(error);
+      return undefined;
+    }
+  }
+
+  /** Starts the look-up of a plan that opens, before the user accepts it. */
+  #lookUp(engine: Engine, whole: boolean): Look | undefined {
+    const revisions = this.revisions;
+    if (revisions === undefined && this.recovery === undefined) return undefined;
+    const plan = this.#seen(engine, whole);
+    const ended = plan.then(async (seen) => {
+      if (seen !== undefined) look.note = await revisions?.look(seen);
+    });
+    const look: Look = { whole, plan, ended, note: undefined };
+    return look;
+  }
+
+  /**
+   * After the acceptance: shows an answer that came late, while its plan is the one on screen and as it was opened.
+   * Writes the record after the look-up, which reads it as it stood before; with `raises` false, the plan's next save
+   * does.
+   */
+  async #looked(look: Look, watched: object, raises: boolean): Promise<void> {
+    const seen = await look.plan;
+    await look.ended;
+    // `warned`: a note that showed already, and that the user may have closed, isn't set again.
+    const { warned, saved } = this.#watched;
+    if (look.note !== undefined && watched === this.#watched && !warned && !saved && this.engineError !== "dead") this.#revisionNote = look.note;
+    if (seen !== undefined && raises) await this.revisions?.opened(seen);
+  }
+
+  /**
+   * After a save: raises the record, and says when it has other content at this revision or a higher one. It needs no
+   * worker, so the record is also raised when a Close follows at once.
+   */
+  async #compareSaved({ fileId, revision, fingerprint }: Written, how: "saved" | "downloaded"): Promise<void> {
+    const watched = this.#watched;
+    const note = await this.revisions?.saved({ id: fileId, revision, fingerprint }, how);
+    if (note === undefined || watched !== this.#watched || watched.warned || this.engineError === "dead") return;
+    // At the highest revision every save has the same one.
+    if (revision === Number.MAX_SAFE_INTEGER) return;
+    this.#revisionNote = note;
+  }
+
+  /** Starts the look-up of the copies of a plan that opens; it stops once nothing waits for it any more. */
+  #lookForOthers(look: Look, text: string, wanted: (look: OfferLook) => boolean): OfferLook | undefined {
+    const { recovery } = this;
+    if (recovery === undefined) return undefined;
+    const offers: OfferLook = { since: performance.now(), ended: Promise.resolve(), isEnded: false, own: undefined, rows: [] };
+    const find = async (): Promise<void> => {
+      const seen = await look.plan;
+      if (seen !== undefined) {
+        offers.own = seen.revision;
+        offers.rows = await recovery.others(seen, text, () => wanted(offers));
+      }
+      offers.isEnded = true;
+    };
+    offers.ended = find();
+    return offers;
   }
 
   /** A drop's handle replaces its promise once it resolves, while that file is still the one on screen. */
@@ -432,9 +735,11 @@ class App {
 
   /**
    * Opens a picked or dropped file in a fresh worker: reading, checking, then the list or the refusal in the open
-   * dialog. The plan on screen stays until the user accepts the new file. One open at a time: nothing starts while
-   * another runs or its dialog shows, while New is open, nor while a save runs. During a New run (`newRun`) a plan
-   * file never opens: its worker stops, and the dialog says that it is no rule set (`notRuleSet`).
+   * dialog. The look-ups of a plan's revision record and of its recovery copies run before the acceptance; a plan
+   * without a list waits for both for at most `LOOK_LIMIT_MS`. The plan on screen stays until the user accepts the new
+   * file. One open at a time: nothing starts while another runs or its dialog shows, while New is open, nor while a save
+   * runs. During a New run (`newRun`) a plan file never opens: its worker stops, and the dialog says that it is no rule
+   * set (`notRuleSet`).
    */
   async openFile(picked: PickedFile): Promise<void> {
     if (this.#occupied()) return;
@@ -461,8 +766,8 @@ class App {
         if (token === this.#token && this.#isPending(engine)) this.opening = { step: "checking", name, done, total };
       });
     } catch (error) {
-      // A rejection after Cancel is the stop itself.
-      if (token !== this.#token) return;
+      // A rejection after Cancel is the stop itself, and `#died` handles a death.
+      if (token !== this.#token || !this.#isPending(engine)) return;
       this.#fail(engine, name);
       console.error(error);
       return;
@@ -472,13 +777,221 @@ class App {
       engine.stop();
       this.#pending = undefined;
       this.opening = outcome.kind === "refused" ? { step: "refused", name, refusal: outcome.refusal } : { step: "notRuleSet", name };
-    } else if (outcome.kind === "plan" && outcome.list.total === 0) {
-      this.#accept(engine, outcome.state, picked);
+    } else if (outcome.kind === "plan") {
+      const { state, list } = outcome;
+      const whole = list.counts.error === 0;
+      const look = this.#lookUp(engine, whole && outcome.partSuggested !== true);
+      const offers = look === undefined ? undefined : this.#lookForOthers(look, text, (own) => this.#opened?.offers === own);
+      const opened: OpenedFile = { state, picked, text, keepHandle: whole, look, offers, accepted: false };
+      this.#opened = opened;
+      if (list.total > 0) {
+        this.opening = { step: "list", name, kind: "plan", list };
+        return;
+      }
+      if (look !== undefined) {
+        await atMost(Promise.all([look.ended, offers?.ended]), LOOK_LIMIT_MS);
+        if (token !== this.#token || !this.#isPending(engine)) return;
+      }
+      this.#offerOrAccept(engine, opened);
     } else {
-      if (outcome.kind === "plan") this.#opened = { state: outcome.state, picked };
-      else this.#ruleSet = { meta: outcome.ruleSet, name };
+      this.#ruleSet = { meta: outcome.ruleSet, name };
       this.opening = { step: "list", name, kind: outcome.kind, list: outcome.list };
     }
+  }
+
+  /** The page that offers a copy of the file's plan, if one was found in time; else the plan is accepted. */
+  #offerOrAccept(engine: Engine, opened: OpenedFile): void {
+    const { offers, picked } = opened;
+    const row = offers?.isEnded === true ? offers.rows[0] : undefined;
+    if (offers?.own === undefined || row?.revision === undefined) {
+      this.#acceptFile(engine, opened);
+      return;
+    }
+    this.opening = { step: "copy", name: picked.file.name, row, base: row.revision, own: offers.own, more: offers.rows.length - 1, state: "offered" };
+  }
+
+  /** The file's plan becomes the one on screen; the copies that hold nothing but its text go. */
+  #acceptFile(engine: Engine, { state, picked, text, keepHandle, look }: OpenedFile): void {
+    this.#accept(engine, state, picked, keepHandle, look);
+    this.recovery?.removeSame(text);
+  }
+
+  /** The user accepted the list: waits for the copies' look-up, for what is left of `LOOK_LIMIT_MS`. */
+  #acceptList(engine: Engine, opened: OpenedFile): void {
+    if (opened.accepted) return;
+    const { offers } = opened;
+    const left = offers === undefined || offers.isEnded ? 0 : offers.since + LOOK_LIMIT_MS - performance.now();
+    if (offers === undefined || left <= 0) {
+      this.#offerOrAccept(engine, opened);
+      return;
+    }
+    opened.accepted = true;
+    void atMost(offers.ended, left).then(() => {
+      if (opened === this.#opened && this.#isPending(engine)) this.#offerOrAccept(engine, opened);
+    });
+  }
+
+  /**
+   * "Restore" on the page that offers a copy: as on the start screen, but every way out leads back to the page, and the
+   * file's worker stays for it.
+   */
+  async restoreOffered(): Promise<void> {
+    const stage = this.opening;
+    if (stage?.step === "copy" && restorable(stage)) await this.#restore(stage.row, "page");
+  }
+
+  /**
+   * Restores the recovery copy of `row`: takes its lock, reads its record again and opens its text in a fresh worker,
+   * as a file that nobody vouches for. The plan on screen stays until the copy is accepted; every other way out leaves
+   * the copy as it is, frees its lock and goes back to what the open dialog showed before. "gone" and "unavailable" are
+   * those of `Recovery.take`; undefined in every other case, also while something else opens.
+   */
+  async restore(row: CopyRow): Promise<"gone" | "unavailable" | undefined> {
+    return this.#occupied() ? undefined : this.#restore(row, "start");
+  }
+
+  async #restore(row: CopyRow, place: RestorePlace): Promise<"gone" | "unavailable" | undefined> {
+    const { recovery } = this;
+    if (recovery === undefined) return undefined;
+    const restore: Restore = { copyId: row.copyId, place, back: backFrom(this.opening, "back"), copy: undefined, engine: undefined, opened: undefined };
+    this.#restoring = restore;
+    this.opening = { step: "reading", name: row.name, copy: place };
+    const taking = this.#freed.then(() => this.#take(restore, row, recovery));
+    this.#freed = taking.then(() => undefined);
+    const copy = await taking;
+    if (copy === undefined || !this.#isRestoring(restore)) return undefined;
+    if (typeof copy === "string") {
+      restore.back = backFrom(restore.back, copy);
+      this.#closeRestore(restore);
+      return copy;
+    }
+    await this.#openCopy(restore, copy);
+    return undefined;
+  }
+
+  /** Takes the copy of `row`; undefined, and the copy free, when its restore ended meanwhile. */
+  async #take(restore: Restore, row: CopyRow, recovery: Recovery): Promise<HeldCopy | "gone" | "unavailable" | undefined> {
+    if (!this.#isRestoring(restore)) return undefined;
+    const copy = await recovery.take(row);
+    if (this.#isRestoring(restore)) {
+      if (typeof copy === "object") restore.copy = copy;
+      return copy;
+    }
+    if (typeof copy === "object") {
+      copy.release();
+      await copy.free;
+    }
+    return undefined;
+  }
+
+  /** Whether this restore still runs; a method for the same reason as `#isPending`. */
+  #isRestoring(restore: Restore, engine?: Engine): boolean {
+    return restore === this.#restoring && engine === restore.engine;
+  }
+
+  /** Opens the copy's text: the same limits, checks and list as a file's. */
+  async #openCopy(restore: Restore, copy: HeldCopy): Promise<void> {
+    const { place } = restore;
+    const { record, name } = copy;
+    const engine = this.#start();
+    restore.engine = engine;
+    let outcome: OpenOutcome;
+    let identity: PlanIdentity | undefined;
+    try {
+      outcome = await engine.open(
+        record.text,
+        false,
+        (done, total) => {
+          if (this.#isRestoring(restore, engine)) this.opening = { step: "checking", name, done, total, copy: place };
+        },
+        !isDownload(record),
+      );
+      if (outcome.kind === "plan") identity = await engine.fingerprint();
+    } catch (error) {
+      // A rejection after Cancel is the stop itself, and `#died` handles a death.
+      if (!this.#isRestoring(restore, engine)) return;
+      this.#refuseRestore(restore, { code: "failed" });
+      console.error(error);
+      return;
+    }
+    if (!this.#isRestoring(restore, engine)) return;
+    if (outcome.kind === "refused") {
+      this.#refuseRestore(restore, outcome.refusal);
+      return;
+    }
+    // A copy is a plan's, and its base must be that of its record.
+    if (outcome.kind === "ruleSet" || identity === undefined || identity.id !== record.id || identity.revision !== record.revision) {
+      this.#refuseRestore(restore, { code: "damagedCopy" });
+      return;
+    }
+    const parts = outcome.list.counts.error > 0;
+    const look = this.#lookUpCopy(copy, identity, parts, outcome.partSuggested === true);
+    const opened: RestoredPlan = { state: outcome.state, copy, parts, look };
+    if (outcome.list.total > 0) {
+      restore.opened = opened;
+      this.opening = { step: "list", name, kind: "plan", list: outcome.list, copy: place };
+      return;
+    }
+    await atMost(look.ended, LOOK_LIMIT_MS);
+    if (this.#isRestoring(restore, engine)) this.#acceptCopy(engine, opened);
+  }
+
+  /** Starts the look-up of a copy's base: its record's, or a download's own text. A plan never saved has none. */
+  #lookUpCopy({ record }: HeldCopy, identity: PlanIdentity, parts: boolean, partSuggested: boolean): Look {
+    const { id, revision } = record;
+    const download = isDownload(record);
+    // A changed copy keeps its record's base, whatever the worker made of its text.
+    const whole = !parts && !(download && partSuggested);
+    const base: SeenPlan = { id, revision, fingerprint: whole ? (download ? identity.fingerprint : record.fingerprint) : undefined };
+    const note = record.neverSaved ? undefined : this.revisions?.restored(base);
+    const ended = Promise.resolve(note).then((found) => {
+      look.note = found;
+    });
+    const look: Look = { whole, plan: Promise.resolve(base), ended, note: undefined };
+    return look;
+  }
+
+  /** The copy's plan becomes the one on screen, and its lock the plan's. */
+  #acceptCopy(engine: Engine, opened: RestoredPlan): void {
+    this.#restoring = undefined;
+    this.#accept(engine, opened.state, undefined, false, opened.look, opened);
+  }
+
+  /** The copy can't be restored: its worker stops, its lock is free, and the open dialog says why. */
+  #refuseRestore(restore: Restore, refusal: PageRefusal): void {
+    const name = this.opening?.name ?? "";
+    this.#endRestore(restore);
+    restore.back = backFrom(restore.back, "refused");
+    this.recovery?.refuse(restore.copyId, refusal.code === "newerSchema" ? "newer" : "damaged");
+    this.opening = { step: "refused", name, refusal, copy: restore.place };
+  }
+
+  /** Stops the copy's worker and frees its lock. */
+  #endRestore(restore: Restore): void {
+    restore.engine?.stop();
+    restore.engine = undefined;
+    if (restore.copy !== undefined) {
+      restore.copy.release();
+      this.#freed = restore.copy.free;
+    }
+    restore.copy = undefined;
+    restore.opened = undefined;
+  }
+
+  /** Ends the restore, and the open dialog goes back to what it showed before. */
+  #closeRestore(restore: Restore): void {
+    this.#endRestore(restore);
+    this.#restoring = undefined;
+    this.opening = restore.back;
+    if (restore.back === undefined) this.recovery?.keep();
+  }
+
+  /**
+   * The page is back from the browser's cache, which can have taken the lock of a copy that is being restored; one that
+   * was refused has none any more.
+   */
+  backFromCache(): void {
+    if (this.#restoring !== undefined && this.opening?.step !== "refused") this.#closeRestore(this.#restoring);
   }
 
   /**
@@ -492,19 +1005,30 @@ class App {
 
   /** Skips the rest of the check of the file that opens. */
   skipCheck(): void {
-    this.#pending?.skip();
+    (this.#restoring?.engine ?? this.#pending)?.skip();
   }
 
   /**
-   * The dialog's OK: a plan's list opens the plan. A rule set's list opens the New dialog on the rule set's worker,
-   * which keeps the rule set and is asked for the setup data; the New run ends. A refusal and a plan file within a
-   * New run close the dialog, and during a New run the ways-in page opens again.
+   * The dialog's OK, and "Open file" on the page that offers a copy: a plan's list leads to that page or opens the plan,
+   * and the page opens it. A rule set's list opens the New dialog on the rule set's worker, which keeps the rule set and
+   * is asked for the setup data; the New run ends. A refusal and a plan file within a New run close the dialog, and
+   * during a New run the ways-in page opens again. A copy's list restores it, and its refusal goes back to what the
+   * dialog showed before.
    */
   acceptOpen(): void {
     const stage = this.opening;
     if (stage === undefined) return;
-    if (stage.step === "list" && stage.kind === "plan" && this.#opened !== undefined && this.#pending !== undefined) {
-      this.#accept(this.#pending, this.#opened.state, this.#opened.picked, stage.list.counts.error === 0);
+    const restore = this.#restoring;
+    if (restore !== undefined) {
+      if (restore.opened !== undefined && restore.engine !== undefined) this.#acceptCopy(restore.engine, restore.opened);
+      else if (stage.step === "refused") this.#closeRestore(restore);
+      return;
+    }
+    const opened = this.#opened;
+    if (stage.step === "copy" && opened !== undefined && this.#pending !== undefined) {
+      this.#acceptFile(this.#pending, opened);
+    } else if (stage.step === "list" && stage.kind === "plan" && opened !== undefined && this.#pending !== undefined) {
+      this.#acceptList(this.#pending, opened);
     } else if (stage.step === "list" && stage.kind === "ruleSet" && this.#ruleSet !== undefined && this.#pending !== undefined) {
       const engine = this.#pending;
       const { meta, name } = this.#ruleSet;
@@ -520,8 +1044,15 @@ class App {
     }
   }
 
-  /** Cancel at any step: the new worker stops, and the plan on screen stays. During a New run the ways-in page opens again. */
+  /**
+   * Cancel at any step: the new worker stops, and the plan on screen stays. During a New run the ways-in page opens
+   * again. A copy's goes back to what the dialog showed before.
+   */
   cancelOpen(): void {
+    if (this.#restoring !== undefined) {
+      this.#closeRestore(this.#restoring);
+      return;
+    }
     this.#token += 1;
     this.#closeOpen();
   }
@@ -529,6 +1060,7 @@ class App {
   /** Stops the worker of the file that opened and closes the open dialog; during a New run, back to the ways-in page. */
   #closeOpen(): void {
     const run = this.newRun;
+    this.recovery?.keep();
     this.#pending?.stop();
     this.#pending = undefined;
     this.#opened = undefined;
@@ -542,7 +1074,9 @@ class App {
    * New run stays, so the next file is again taken as a rule set.
    */
   closeNotRuleSet(): void {
-    if (this.opening?.step === "notRuleSet") this.opening = undefined;
+    if (this.opening?.step !== "notRuleSet") return;
+    this.recovery?.keep();
+    this.opening = undefined;
   }
 
   /**
@@ -816,6 +1350,7 @@ class App {
    * ends with the box (`newSources`).
    */
   cancelNew(answers?: NewAnswers): void {
+    this.recovery?.keep();
     this.newSources = false;
     this.#stopNew(answers);
   }
@@ -850,7 +1385,20 @@ class App {
    * computed from the state before the change (a second click wouldn't take the first one back).
    */
   applying = $state(false);
-  #inFlight = 0;
+  /** The changes and saves of the plan on screen; another plan has another count. */
+  #inFlight = { count: 0 };
+
+  /** A change or a save of the plan on screen begins; returns the function that ends it. */
+  #begin(): () => void {
+    const flight = this.#inFlight;
+    flight.count += 1;
+    this.applying = true;
+    this.recovery?.keep();
+    return () => {
+      flight.count -= 1;
+      if (flight === this.#inFlight) this.applying = flight.count > 0;
+    };
+  }
 
   /**
    * Waits for a new state from the worker, with `applying` set meanwhile, and reports `status` in the same step:
@@ -867,8 +1415,7 @@ class App {
     status: Status | ((step: StepLabel | undefined) => Status) | undefined,
     clearsHint = false,
   ): Promise<boolean | EditFailure> {
-    this.#inFlight += 1;
-    this.applying = true;
+    const end = this.#begin();
     let engine: Engine | undefined;
     try {
       engine = this.#current();
@@ -878,6 +1425,7 @@ class App {
       this.state = state;
       if (clearsHint) this.hint = undefined;
       if (this.engineError === "failed") this.engineError = undefined;
+      this.recovery?.changed(state.changed);
       this.report(typeof status === "function" ? status(step) : status);
       return true;
     } catch (error) {
@@ -885,8 +1433,7 @@ class App {
       this.#failed(engine, error);
       return false;
     } finally {
-      this.#inFlight -= 1;
-      this.applying = this.#inFlight > 0;
+      end();
     }
   }
 
@@ -908,8 +1455,7 @@ class App {
     const nameFor = (revision: number): string => (copy || file === undefined ? copyName(state.meta) : saveName(file.name, revision));
     const target = saveTarget(copy ? undefined : resolved(file?.handle), nameFor(Math.min(state.revision + 1, Number.MAX_SAFE_INTEGER)));
     this.#saving = true;
-    this.#inFlight += 1;
-    this.applying = true;
+    const end = this.#begin();
     try {
       // A worker that dies while the save picker is open rejects this at once: the user's later pick is dropped,
       // nothing is written there, and the alert asks for a reload.
@@ -928,16 +1474,23 @@ class App {
       if (handle === undefined) this.file = { name: out.name, saved };
       else this.file = { name: resolved(handle)?.name ?? this.file?.name ?? out.name, handle, saved };
       this.isNew = false;
+      // Nothing is awaited since the commit: a snapshot in between would have a base the copy doesn't know.
+      this.recovery?.saved(written, { downloaded: out.downloaded, changed: committed.changed });
       if (this.engineError === "failed") this.engineError = undefined;
       this.report({ kind: "saved", name: out.name, downloaded: out.downloaded });
+      if (copy) this.#watch();
+      this.#watched.saved = true;
+      // A clash the user hasn't seen yet still holds.
+      const held = this.#revisionNote?.kind === "clash" && this.#revisionNote !== this.#shownNote;
+      if (!held) this.#revisionNote = undefined;
+      void this.#compareSaved(written, out.downloaded ? "downloaded" : "saved");
       return true;
     } catch (error) {
       this.#failed(engine, error);
       return false;
     } finally {
       this.#saving = false;
-      this.#inFlight -= 1;
-      this.applying = this.#inFlight > 0;
+      end();
     }
   }
 
@@ -949,8 +1502,7 @@ class App {
    */
   close(): void {
     if (this.#occupied()) return;
-    this.#engine?.stop();
-    this.#engine = undefined;
+    this.#leave();
     this.state = undefined;
     this.file = undefined;
     this.isNew = false;
@@ -958,15 +1510,24 @@ class App {
     this.selection = undefined;
     this.hint = undefined;
     this.status = undefined;
+    this.restoredDue = undefined;
     this.engineError = undefined;
     this.focusDay = undefined;
+    this.#watch();
     this.screen = "start";
+    this.shows += 1;
   }
 
   /** Shows a status in the hint line in place of the last one, announced also when its text is the same. */
   report(status: Status | undefined): void {
     this.status = status;
+    this.restoredDue = undefined;
     this.statusCount += 1;
+  }
+
+  /** Says that a copy was restored, if that is due. */
+  tellRestored(): void {
+    if (this.restoredDue !== undefined) this.report(this.restoredDue);
   }
 
   /**
@@ -975,6 +1536,13 @@ class App {
    */
   sourceResult(result: SourceResult): void {
     this.report({ kind: "source", result });
+  }
+
+  /** Says after the status that shows that a recovery copy failed; one that the line doesn't announce is left out. */
+  reportCopyFailed(): void {
+    const { status } = this;
+    const before = status?.kind === "copyFailed" ? status.before : status;
+    this.report({ kind: "copyFailed", before: before !== undefined && announces(before) ? before : undefined });
   }
 
   /** Sets the plan's own leave and then says what changed; no worker call when nothing changes. */
@@ -1141,7 +1709,8 @@ class App {
     let engine: Engine | undefined;
     try {
       engine = this.#current();
-      return await engine.preview([$state.snapshot(change)]);
+      const hint = await engine.preview([$state.snapshot(change)]);
+      return engine === this.#engine ? hint : undefined;
     } catch (error) {
       if (this.#failed(engine, error)) throw error;
       return undefined;

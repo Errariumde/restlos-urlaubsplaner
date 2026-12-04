@@ -8,9 +8,11 @@ import { readFile } from "../../../src/engine/file/read.ts";
 import { LIMITS, utf8Length } from "../../../src/engine/file/limits.ts";
 import { writeFile } from "../../../src/engine/file/write.ts";
 import { newPlanFile, type NewSetup, type NextSetup, type PersonalSetup } from "../../../src/engine/file/new.ts";
+import { fingerprint } from "../../../src/engine/file/fingerprint.ts";
 import { EditError } from "../../../src/engine/file/edit.ts";
 import { DEFAULT_HALVES } from "../../../src/engine/file/ics.ts";
 import { readIcs } from "../../../src/import/ical/read.ts";
+import type * as Fingerprint from "../../../src/engine/file/fingerprint.ts";
 import type * as Model from "../../../src/engine/file/model.ts";
 import type { FileSource, PlanFile } from "../../../src/engine/file/types.ts";
 import { SEVERITY } from "../../../src/engine/file/severity.ts";
@@ -30,6 +32,19 @@ vi.mock("../../../src/engine/file/model.ts", async (importOriginal) => {
     planInput: (file: Parameters<typeof original.planInput>[0]) => {
       inputBuilds.count++;
       return original.planInput(file);
+    },
+  };
+});
+
+/** How often the fingerprint of a plan file was computed. */
+const fingerprints = vi.hoisted(() => ({ count: 0 }));
+vi.mock("../../../src/engine/file/fingerprint.ts", async (importOriginal) => {
+  const original = await importOriginal<typeof Fingerprint>();
+  return {
+    ...original,
+    fingerprint: (file: PlanFile) => {
+      fingerprints.count++;
+      return original.fingerprint(file);
     },
   };
 });
@@ -396,6 +411,306 @@ describe("saving", () => {
   });
 });
 
+describe("fingerprint", () => {
+  /** A plan at revision 4 with a half day of leave. */
+  const text = planFile({ days: [{ date: "2027-06-15", take: "1/2", part: "end" }] }, { revision: 4 });
+  /** The fingerprint of a file as the engine reads it. */
+  const fingerprintOf = (written: string): string => {
+    const read = readFile(written);
+    if (!read.ok || read.file.kind !== "plan") throw new Error("Not a plan file");
+    return fingerprint(read.file);
+  };
+  const reopened = (written: string) => {
+    const session = new Session();
+    openPlan(session, written, false);
+    return session.fingerprint();
+  };
+  const open = () => {
+    const session = new Session();
+    openPlan(session, text, false);
+    return session;
+  };
+
+  it("answers the id, the revision and the fingerprint of the opened file", () => {
+    expect(open().fingerprint()).toEqual({ id: "test-plan", revision: 4, fingerprint: fingerprintOf(text) });
+  });
+
+  it("stays the opened file's after an edit, an undo and a save that isn't confirmed", () => {
+    const session = open();
+    const before = session.fingerprint();
+    session.apply([{ day: june(14), take: 480 }]);
+    expect(session.fingerprint()).toEqual(before);
+    session.undo();
+    expect(session.fingerprint()).toEqual(before);
+    session.redo();
+    session.save("same");
+    expect(session.fingerprint()).toEqual(before);
+    session.save("copy");
+    expect(session.fingerprint()).toEqual(before);
+  });
+
+  it("is the written file's after saved, equal to that after opening the written text", () => {
+    const session = open();
+    const before = session.fingerprint();
+    session.apply([{ day: june(14), take: 480 }]);
+    const written = session.save("same");
+    // An edit between the write and the commit isn't in the file.
+    session.apply([{ day: june(16), take: 480 }]);
+    session.saved(written.token);
+    const after = session.fingerprint();
+    expect(after).toEqual({ id: "test-plan", revision: 5, fingerprint: fingerprintOf(written.text) });
+    expect(after.fingerprint).not.toBe(before.fingerprint);
+    expect(reopened(written.text)).toEqual(after);
+  });
+
+  it("is what the save says of the file it writes", () => {
+    const session = open();
+    session.apply([{ day: june(14), take: 480 }]);
+    for (const mode of ["same", "copy"] as const) {
+      const written = session.save(mode);
+      expect(written.fingerprint).toBe(fingerprintOf(written.text));
+      session.saved(written.token);
+      expect(session.fingerprint()).toEqual({ id: written.fileId, revision: written.revision, fingerprint: written.fingerprint });
+    }
+  });
+
+  it.each([
+    ["a leave change", (session: Session) => session.apply([{ day: june(14), take: 480 }])],
+    ["a leave day's removal", (session: Session) => session.apply([{ day: june(15), take: 0 }])],
+    [
+      "a settings edit",
+      (session: Session) =>
+        session.edit(
+          { kind: "settings", name: "Neu", state: "BE", options: {}, week: { ...SETUP.week, fri: 240 }, minUnit: 480, range: { from: { year: 2027, month: 2 }, to: { year: 2028, month: 1 } }, allowance: 25 * 480 },
+          { de: "", en: "" },
+        ),
+    ],
+    ["a source's name", (session: Session) => session.edit({ kind: "sourceRename", id: "club", name: "Verein" }, { de: "Verein", en: "Verein" })],
+    ["a source's removal", (session: Session) => session.edit({ kind: "sourceRemove", id: "club" }, { de: "Club", en: "Club" })],
+  ])("is the opened file's after undo and redo of %s, a save and a reopen", (_what, edit) => {
+    const club = { id: "club", name: "Club", type: "info", color: { slot: "accent-1" }, visible: true, entries: [{ date: "2027-05-03", name: "Fest" }] };
+    const school = { ...club, id: "school", name: "School" };
+    const source = planFile(
+      { days: [{ date: "2027-06-15", take: "1/2", part: "end" }] },
+      { revision: 4, contract: { ...BAVARIA_CONTRACT, name: { de: "Name", en: "Name" } }, sources: [club, school] },
+    );
+    const session = new Session();
+    openPlan(session, source, false);
+    const before = session.fingerprint();
+    edit(session);
+    session.undo();
+    const undone = session.save("same");
+    session.saved(undone.token);
+    expect(reopened(undone.text)).toEqual({ ...before, revision: 5 });
+
+    // Redone, it is the same content as the edit without the detour.
+    session.redo();
+    const redone = session.save("same");
+    session.saved(redone.token);
+    expect(reopened(redone.text)).toEqual({ id: before.id, revision: 6, fingerprint: redone.fingerprint });
+    const straight = new Session();
+    openPlan(straight, source, false);
+    edit(straight);
+    expect(straight.save("same").fingerprint).toBe(redone.fingerprint);
+    expect(redone.fingerprint).not.toBe(before.fingerprint);
+  });
+
+  it("is the same after a save that changes only the revision", () => {
+    const session = open();
+    const before = session.fingerprint();
+    session.saved(session.save("same").token);
+    expect(session.fingerprint()).toEqual({ ...before, revision: 5 });
+  });
+
+  it("has the new id and revision 1 after a Save as", () => {
+    const session = open();
+    const before = session.fingerprint();
+    const copy = session.save("copy");
+    session.saved(copy.token);
+    expect(session.fingerprint()).toEqual({ id: copy.fileId, revision: 1, fingerprint: fingerprintOf(copy.text) });
+    expect(session.fingerprint().fingerprint).not.toBe(before.fingerprint);
+  });
+
+  it("the open says whether a part was suggested, also when the list is cut", () => {
+    const half = { date: "2027-06-15", take: "1/2" };
+    const outcome = (text: string) => new Session().open(text, false);
+    expect(outcome(planFile({ days: [half] }))).toMatchObject({ kind: "plan", partSuggested: true });
+    expect(outcome(text)).not.toHaveProperty("partSuggested");
+    // Each override is a Warning before the suggestion: a third isn't a multiple of the smallest leave unit.
+    const overrides = Array.from({ length: 500 }, (_unused, i) => ({ date: isoFromDay(dayFromYmd(2030, 1, 1) + i), required: "1/3" }));
+    const cut = outcome(planFile({ days: [half], overrides }));
+    expect(listOf(cut).entries.some(({ code }) => code === "partSuggested")).toBe(false);
+    expect(cut).toMatchObject({ kind: "plan", partSuggested: true });
+  });
+
+  it("is the same for a suggested part after a save and a reopen", () => {
+    // The day before the half day is leave, so the reader suggests the first half.
+    const session = new Session();
+    openPlan(session, planFile({ days: [{ date: "2027-06-14", take: "1" }, { date: "2027-06-15", take: "1/2" }] }, { revision: 4 }), false);
+    const before = session.fingerprint();
+    const written = session.save("same");
+    expect(written.text).toContain('"part": "start"');
+    session.saved(written.token);
+    expect(session.fingerprint()).toEqual({ ...before, revision: 5 });
+    expect(reopened(written.text)).toEqual({ ...before, revision: 5 });
+  });
+
+  it("respond answers fingerprint, and failed without an open plan", () => {
+    const session = open();
+    expect(respond(session, { id: 1, type: "fingerprint" })).toEqual({ id: 1, type: "fingerprint", plan: session.fingerprint() });
+    expect(respond(new Session(), { id: 2, type: "fingerprint" })).toMatchObject({ id: 2, type: "failed" });
+    const ruleSet = new Session();
+    expect(ruleSet.open(minimal(), false).kind).toBe("ruleSet");
+    expect(respond(ruleSet, { id: 3, type: "fingerprint" })).toMatchObject({ id: 3, type: "failed" });
+  });
+});
+
+describe("snapshot", () => {
+  /** A plan at revision 4 with a half day of leave. */
+  const text = planFile({ days: [{ date: "2027-06-15", take: "1/2", part: "end" }] }, { revision: 4 });
+  const open = () => {
+    const session = new Session();
+    openPlan(session, text, false);
+    return session;
+  };
+  const leave = [{ day: june(14), take: 480 }];
+  /** The days of leave in a written plan. */
+  const daysOf = (written: string) => planOf(written).plan.days.map(({ day }) => day);
+  /** The snapshot, whose base is always the session's and whose text has the base's id and revision. */
+  const snapshotOf = (session: Session) => {
+    const snapshot = session.snapshot();
+    expect(snapshot.base).toEqual(session.fingerprint());
+    // An empty apply changes nothing and gives the current state.
+    expect(snapshot.changed).toBe(session.apply([]).changed);
+    const { id, revision } = planOf(snapshot.text);
+    expect({ id, revision }).toEqual({ id: snapshot.base.id, revision: snapshot.base.revision });
+    return snapshot;
+  };
+
+  it("after an open is the opened file", () => {
+    const session = open();
+    const snapshot = snapshotOf(session);
+    expect(snapshot).toEqual({ text: writeFile(planOf(text)), changed: false, base: { id: "test-plan", revision: 4, fingerprint: fingerprint(planOf(text)) } });
+  });
+
+  it("has the edits, and after an undo to the base the base's text", () => {
+    const session = open();
+    const before = snapshotOf(session);
+    session.apply(leave);
+    const edited = snapshotOf(session);
+    expect(edited).toMatchObject({ changed: true, base: before.base });
+    expect(daysOf(edited.text)).toEqual([june(14), june(15)]);
+    session.edit({ kind: "settings", allowance: 25 * 480 }, { de: "", en: "" });
+    expect(planOf(snapshotOf(session).text).plan.allowance).toBe(25 * 480);
+    session.undo();
+    expect(snapshotOf(session)).toEqual(edited);
+    session.undo();
+    expect(snapshotOf(session)).toEqual(before);
+  });
+
+  it("its text opened again is the plan on screen", () => {
+    const session = open();
+    const { result } = session.apply(leave);
+    const reopened = new Session();
+    expect(openPlan(reopened, session.snapshot().text, false).result).toEqual(result);
+  });
+
+  it.each(["same", "copy"] as const)("after a save without saved (%s) keeps the base", (mode) => {
+    const session = open();
+    session.apply(leave);
+    const before = snapshotOf(session);
+    session.save(mode);
+    expect(snapshotOf(session)).toEqual(before);
+  });
+
+  it.each(["same", "copy"] as const)("after saved (%s) is the written file, and undo is a change of it", (mode) => {
+    const session = open();
+    session.apply(leave);
+    const written = session.save(mode);
+    session.saved(written.token);
+    const base = { id: written.fileId, revision: written.revision, fingerprint: written.fingerprint };
+    expect(snapshotOf(session)).toEqual({ text: written.text, changed: false, base });
+    session.undo();
+    const undone = snapshotOf(session);
+    expect(undone).toMatchObject({ changed: true, base });
+    expect(daysOf(undone.text)).toEqual([june(15)]);
+  });
+
+  it("an edit between the write and the commit is a change of the written file", () => {
+    const session = open();
+    const written = session.save("same");
+    session.apply(leave);
+    session.saved(written.token);
+    expect(snapshotOf(session)).toMatchObject({ changed: true, base: { revision: 5, fingerprint: written.fingerprint } });
+  });
+
+  it("is changed for a created plan and for a file opened with an Error, until their first save", () => {
+    const created = new Session();
+    created.create(SETUP);
+    const broken = new Session();
+    expect(broken.open(planFile({}, { extra: 1 }), false).kind).toBe("plan");
+    for (const session of [created, broken]) {
+      expect(snapshotOf(session).changed).toBe(true);
+      session.saved(session.save("same").token);
+      expect(snapshotOf(session).changed).toBe(false);
+    }
+  });
+
+  it("of the example, also after its Save as, counts as changed as the state does", () => {
+    const session = new Session();
+    expect(openPlan(session, example, true).changed).toBe(snapshotOf(session).changed);
+    const edited = session.apply([{ day: dayFromYmd(2027, 3, 1), take: 480 }]);
+    expect([edited.changed, snapshotOf(session).changed]).toEqual([true, true]);
+    const written = session.save("copy");
+    const saved = session.saved(written.token);
+    expect(saved).toMatchObject({ changed: false, meta: { example: false } });
+    expect(snapshotOf(session)).toMatchObject({ text: written.text, changed: false, base: { id: written.fileId, revision: 1 } });
+  });
+
+  it("commits nothing: a pending save, the redo and a merging rename go on", () => {
+    const club = { id: "club", name: "Club", type: "info", color: { slot: "accent-1" }, visible: true, entries: [{ date: "2027-05-03", name: "Fest" }] };
+    const session = new Session();
+    openPlan(session, planFile({}, { revision: 4, sources: [club] }), false);
+    const rename = (name: string) => session.edit({ kind: "sourceRename", id: "club", name }, { de: name, en: name });
+    rename("A");
+    session.snapshot();
+    rename("B");
+    expect(session.undo().state.canUndo).toBe(false);
+    const before = session.apply([]);
+    session.snapshot();
+    expect(session.apply([])).toEqual(before);
+    expect(session.redo().step).toMatchObject({ kind: "sourceRename" });
+    const written = session.save("same");
+    session.snapshot();
+    expect(session.saved(written.token)).toMatchObject({ changed: false, revision: 5 });
+  });
+
+  it("computes the base's fingerprint once, and takes a committed save's from the save", () => {
+    const session = open();
+    fingerprints.count = 0;
+    session.snapshot();
+    session.apply(leave);
+    session.snapshot();
+    session.fingerprint();
+    expect(fingerprints.count).toBe(1);
+    const written = session.save("same");
+    expect(fingerprints.count).toBe(2);
+    session.saved(written.token);
+    session.snapshot();
+    session.fingerprint();
+    expect(fingerprints.count).toBe(2);
+  });
+
+  it("respond answers snapshot, and failed without an open plan", () => {
+    const session = open();
+    expect(respond(session, { id: 1, type: "snapshot" })).toEqual({ id: 1, type: "snapshot", snapshot: session.snapshot() });
+    expect(respond(new Session(), { id: 2, type: "snapshot" })).toMatchObject({ id: 2, type: "failed" });
+    const ruleSet = new Session();
+    expect(ruleSet.open(minimal(), false).kind).toBe("ruleSet");
+    expect(respond(ruleSet, { id: 3, type: "snapshot" })).toMatchObject({ id: 3, type: "failed" });
+  });
+});
+
 describe("respond", () => {
   it("answers apply, preview and undo", () => {
     const session = new Session();
@@ -559,8 +874,8 @@ const planOf = (text: string): PlanFile => {
 };
 
 /**
- * The text of the plan `planFile()` with 20 templates whose code fills it to `margin` bytes under the file size
- * limit.
+ * The compact text of the plan `planFile()` with 20 templates whose code fills it to `margin` bytes under the file
+ * size limit.
  */
 function nearLimit(margin: number): string {
   const read = readFile(planFile());
@@ -571,9 +886,10 @@ function nearLimit(margin: number): string {
     ...file,
     templates: Array.from({ length: 20 }, (_, index) => template(index, "x".repeat(index === 19 ? last : each))),
   });
-  const need = LIMITS.fileBytes - margin - utf8Length(writeFile(withTemplates(0, 0)));
+  const compact = (plan: PlanFile): string => `${JSON.stringify(JSON.parse(writeFile(plan)))}\n`;
+  const need = LIMITS.fileBytes - margin - utf8Length(compact(withTemplates(0, 0)));
   const each = Math.floor(need / 20);
-  const text = writeFile(withTemplates(each, need - 19 * each));
+  const text = compact(withTemplates(each, need - 19 * each));
   expect(utf8Length(text)).toBe(LIMITS.fileBytes - margin);
   return text;
 }

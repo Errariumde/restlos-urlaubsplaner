@@ -92,10 +92,10 @@ SPDX-License-Identifier: EUPL-1.2
     </legend>
     {#if unsaved}
       <div class="note" role="note">
-        <p>{i18n.t("new.unsaved.text")}</p>
+        <p>{i18n.t("new.unsaved.text", { restored: app.recovery?.promised === true ? "yes" : "no" })}</p>
         {#if saveFailed !== undefined}
           <p class="alert" role="alert">
-            <Icon name="warning" /><span>{saveFailed === "dead" ? i18n.t("main.engineDead") : i18n.t("main.engineFailed")}</span>
+            <Icon name="warning" /><span>{saveFailed === "dead" ? i18n.t("main.engineDead", { copy: app.recovery?.afterDeath ?? "none" }) : i18n.t("main.engineFailed")}</span>
           </p>
         {/if}
         <Button icon="save" onclick={save}>{i18n.t("new.unsaved.save")}</Button>
@@ -121,7 +121,7 @@ SPDX-License-Identifier: EUPL-1.2
     </ul>
   </fieldset>
   <!-- Polite, as `role="status"` is by itself: the focus moves to way 1 at the same time. No `aria-live`: the closed
-       dialog keeps this page in the DOM, and the main screen's hint line is the page's one `aria-live` region.
+       dialog keeps this page in the DOM, and the main screen has its own `aria-live` regions.
        Outside the fieldset's grid, so its gap shows only with a text. -->
   <p class="saved" role="status">{saved ? i18n.t("new.unsaved.saved") : ""}</p>
 </form>

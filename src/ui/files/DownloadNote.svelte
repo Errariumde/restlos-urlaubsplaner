@@ -20,7 +20,7 @@ SPDX-License-Identifier: EUPL-1.2
 -->
 <div class="download-note" role="note">
   <p>{i18n.t("save.downloadNote")}</p>
-  <IconButton icon="close" label={i18n.t("save.downloadNoteClose")} onclick={onclose} />
+  <IconButton icon="close" label={i18n.t("note.close")} onclick={onclose} />
 </div>
 
 <style>

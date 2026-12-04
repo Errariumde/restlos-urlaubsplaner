@@ -10,6 +10,8 @@ SPDX-License-Identifier: EUPL-1.2
     mixed?: boolean;
     onchange: (checked: boolean) => void;
     disabled?: boolean;
+    /** Unavailable for a reason that `describedby` gives (`aria-disabled`): the box can have the focus, looks disabled and ignores presses. */
+    ariaDisabled?: boolean;
     /** The ids of the texts that describe the box, such as an explanation below it, for `aria-describedby`. */
     describedby?: string | undefined;
     /** The `<input>`, for the owner's focus. */
@@ -18,7 +20,7 @@ SPDX-License-Identifier: EUPL-1.2
     labelId?: string | undefined;
   }
 
-  let { label, checked, mixed = false, onchange, disabled = false, describedby, element = $bindable(), labelId }: Props = $props();
+  let { label, checked, mixed = false, onchange, disabled = false, ariaDisabled = false, describedby, element = $bindable(), labelId }: Props = $props();
 
   /**
    * Fully controlled: a click only asks the owner. The box then shows `checked` as the owner left it (a
@@ -31,11 +33,16 @@ SPDX-License-Identifier: EUPL-1.2
     box.checked = checked;
     box.indeterminate = mixed;
   }
+
+  /** While `ariaDisabled`, a press by pointer or key changes nothing. */
+  function click(event: MouseEvent): void {
+    if (ariaDisabled) event.preventDefault();
+  }
 </script>
 
 <!-- A native checkbox (docs/dev/en/reference/controls.md, "Settings switches"): the browser draws the check mark, the label makes the whole text clickable. -->
 <label class="checkbox">
-  <input bind:this={element} type="checkbox" {checked} indeterminate={mixed} {disabled} aria-describedby={describedby} onchange={change} />
+  <input bind:this={element} type="checkbox" {checked} indeterminate={mixed} {disabled} aria-disabled={ariaDisabled ? "true" : undefined} aria-describedby={describedby} onclick={click} onchange={change} />
   <span id={labelId}>{label}</span>
 </label>
 
@@ -64,12 +71,12 @@ SPDX-License-Identifier: EUPL-1.2
       cursor: inherit;
     }
 
-    input:disabled,
-    input:disabled + span {
+    input:is(:disabled, [aria-disabled="true"]),
+    input:is(:disabled, [aria-disabled="true"]) + span {
       opacity: 0.5;
     }
 
-    .checkbox:has(input:disabled) {
+    .checkbox:has(input:is(:disabled, [aria-disabled="true"])) {
       cursor: not-allowed;
     }
 

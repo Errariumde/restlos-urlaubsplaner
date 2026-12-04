@@ -14,7 +14,7 @@ SPDX-License-Identifier: EUPL-1.2
 </script>
 
 <Dialog open={fileCommands.prompt !== undefined} title={i18n.t("prompt.unsaved.title")} onescape={() => fileCommands.cancelPrompt()} opener={fileCommands.opener}>
-  <p>{i18n.t("prompt.unsaved.text", { next: fileCommands.prompt?.next ?? "open" })}</p>
+  <p>{fileCommands.prompt?.restored ? i18n.t("prompt.restored.text", { next: fileCommands.prompt.next }) : i18n.t("prompt.unsaved.text", { next: fileCommands.prompt?.next ?? "open" })}</p>
   {#snippet actions()}
     <Button onclick={() => fileCommands.cancelPrompt()}>{i18n.t("dialog.cancel")}</Button>
     <Button onclick={() => fileCommands.dontSave()}>{i18n.t("prompt.dontSave")}</Button>

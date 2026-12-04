@@ -15,6 +15,7 @@ import type { LeaveDay, PlanInput } from "../../engine/counting/types.ts";
 import { WEEKDAYS, type DayNumber, type Weekday } from "../../engine/days.ts";
 import { checkCount, checkSteps, type CheckEntry } from "../../engine/file/check.ts";
 import { applyEdit, EditError, type PlanEdit } from "../../engine/file/edit.ts";
+import { fingerprint } from "../../engine/file/fingerprint.ts";
 import type { IcsGroup, IcsRead } from "../../engine/file/ics.ts";
 import { sourceFromIcs, type IcsChoice } from "../../engine/file/ics-source.ts";
 import { LIMITS, utf8Length } from "../../engine/file/limits.ts";
@@ -60,6 +61,7 @@ import {
   type OpenRefusal,
   type OtherPlanReadOutcome,
   type OtherPlanSetup,
+  type PlanIdentity,
   type PlanMeta,
   type PlanState,
   type Response,
@@ -68,6 +70,7 @@ import {
   type SettingsCheck,
   type SettingsEdit,
   type SetupData,
+  type Snapshot,
   type StepLabel,
   type Written,
 } from "./protocol.ts";
@@ -396,6 +399,8 @@ interface Opened {
    * history's files keep the id and revision they were opened with.
    */
   file: PlanFile;
+  /** The fingerprint of `file`, once it was asked for or a save gave it. */
+  fingerprint: string | undefined;
   /** The file the counting input and the meta were built from. */
   built: PlanFile;
   input: PlanInput;
@@ -406,7 +411,7 @@ interface Opened {
    */
   unsaved: boolean;
   /** The newest file written and not yet committed; an older token commits nothing. */
-  saving: { readonly token: number; readonly file: PlanFile; readonly copy: boolean } | undefined;
+  saving: { readonly token: number; readonly file: PlanFile; readonly fingerprint: string; readonly copy: boolean } | undefined;
   /** Plan files from the oldest kept to the newest; `at` is the current one. */
   readonly history: Step[];
   at: number;
@@ -502,7 +507,8 @@ export class Session {
     }
     // Every Error of the report is in the list's counts; the check's hints are only Warnings.
     this.#openModel(file, reading.example, reading.unsaved || list.counts.error > 0);
-    return { kind: "plan", state: this.#state(), list };
+    const partSuggested = reading.report.some(({ code }) => code === "partSuggested");
+    return { kind: "plan", state: this.#state(), list, ...(partSuggested ? { partSuggested } : {}) };
   }
 
   /** Reads, checks and opens a file at once: for the tests and the bundled example. */
@@ -597,6 +603,7 @@ export class Session {
     const input = planInput(file);
     const opened: Opened = {
       file,
+      fingerprint: undefined,
       built: file,
       input,
       meta: metaOf(file, example),
@@ -834,8 +841,9 @@ export class Session {
     const file = prepareSave(this.#currentFile(), copy ? crypto.randomUUID() : undefined) as PlanFile;
     const text = writeFile(file);
     const token = ++this.#tokens;
-    open.saving = { token, file, copy };
-    return { text, fileId: file.id, revision: file.revision, token };
+    const written = fingerprint(file);
+    open.saving = { token, file, fingerprint: written, copy };
+    return { text, fileId: file.id, revision: file.revision, fingerprint: written, token };
   }
 
   /**
@@ -851,9 +859,24 @@ export class Session {
     // An edit after the save is a step of its own: a merge never crosses a save.
     open.fresh = undefined;
     open.file = saving.file;
+    open.fingerprint = saving.fingerprint;
     open.unsaved = false;
     if (saving.copy && open.meta.example) open.meta = { ...open.meta, example: false };
     return this.#state();
+  }
+
+  /** The id, revision and fingerprint of the file as opened or last saved; edits and unconfirmed saves don't change them. */
+  fingerprint(): PlanIdentity {
+    const open = this.#current();
+    const { file } = open;
+    open.fingerprint ??= fingerprint(file);
+    return { id: file.id, revision: file.revision, fingerprint: open.fingerprint };
+  }
+
+  /** The current step's file with the id and revision of the base, whether it is changed, and the base; commits nothing. */
+  snapshot(): Snapshot {
+    const base = this.fingerprint();
+    return { text: writeFile(this.#currentFile()), changed: this.#changed(), base };
   }
 
   /**
@@ -945,9 +968,10 @@ export class Session {
     return computePlan({ ...this.#current().input, leave });
   }
 
-  /** Whether the current step's file differs from the file as opened or last saved. */
+  /** Whether the plan counts as changed: unsaved, or the current step's file differs from the file as opened or last saved. */
   #changed(): boolean {
     const open = this.#current();
+    if (open.unsaved) return true;
     const { file } = this.#step();
     if (!sameLeave(file.plan.days, open.file.plan.days)) return true;
     const memo = open.terms;
@@ -969,7 +993,7 @@ export class Session {
       result: open.result,
       canUndo: open.at > 0,
       canRedo: open.at < open.history.length - 1,
-      changed: open.unsaved || this.#changed(),
+      changed: this.#changed(),
       revision: open.file.revision,
     };
   }
@@ -1021,6 +1045,10 @@ export function respond(session: Session, request: DirectRequest): Response {
         return { id, type: "written", written: session.save(request.mode) };
       case "saved":
         return { id, type: "state", state: session.saved(request.token) };
+      case "fingerprint":
+        return { id, type: "fingerprint", plan: session.fingerprint() };
+      case "snapshot":
+        return { id, type: "snapshot", snapshot: session.snapshot() };
       case "setupData":
         return { id, type: "setupData", data: session.setupData() };
       case "create":

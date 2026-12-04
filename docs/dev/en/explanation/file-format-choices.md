@@ -17,7 +17,7 @@ This page explains the choices behind the format of plan files and rule sets, an
 - **Nothing else of the other plan:** its notes, contract and allowance are not stored, for privacy and size. So nothing of it has to be migrated either.
 - **A required `color` for a source:** no single default is right, since every source would get the same color.
 - **A required `name` for a source and a template, an optional `label` for a rule:** the user tells sources and templates apart by their names, and the app has no neutral text to show instead. A rule is also described by its match and its effect.
-- **A required `revision`:** it belongs to the file's identity together with `id`, and the revision warnings planned for version 1 rely on it.
+- **A required `revision`:** it belongs to the file's identity together with `id`, and the [revision notes](../reference/file-operations.md#revision-notes) rely on it.
 - **A required `contract.week` in rule sets too:** making it optional would add a question to "New → From rule set", which is UI work. The choice can be revisited once that dialog exists.
 - **A required `url` and `checked` for a reference:** a reference exists so that the basis can be checked.
 

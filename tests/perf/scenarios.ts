@@ -15,6 +15,7 @@ import { planInput } from "../../src/engine/file/model";
 import { nextPlanFile, planFromRuleSet, type NextSetup, type PersonalSetup } from "../../src/engine/file/new";
 import { readFile } from "../../src/engine/file/read";
 import type { AnyFile, FileSource, PlanFile, RuleSetFile } from "../../src/engine/file/types";
+import { fingerprint } from "../../src/engine/file/fingerprint";
 import { DEFAULT_HALVES, type IcsGroup, type IcsOptions } from "../../src/engine/file/ics";
 import { sourceFromIcs } from "../../src/engine/file/ics-source";
 import { toRuleSet, writeFile } from "../../src/engine/file/write";
@@ -347,6 +348,23 @@ export const SCENARIOS: readonly Scenario[] = [
     input: (n) => modelJson(limitsPlan(n)),
     run: (text) => {
       writeFile(JSON.parse(text) as AnyFile);
+    },
+  },
+  {
+    name: "write:compactPlan",
+    base: 125,
+    input: (n) => modelJson(limitsPlan(n)).replaceAll('"text":"n"', `"text":"${"€".repeat(4000)}"`),
+    run: (text) => {
+      // Over the size limit with its long notes: written with indentation first, then without.
+      if (!writeFile(JSON.parse(text) as AnyFile).startsWith('{"schema"')) throw new Error("perf scenario input is not written compact");
+    },
+  },
+  {
+    name: "fingerprint:limitsPlan",
+    base: 125,
+    input: (n) => modelJson(limitsPlan(n)),
+    run: (text) => {
+      fingerprint(JSON.parse(text) as PlanFile);
     },
   },
   {

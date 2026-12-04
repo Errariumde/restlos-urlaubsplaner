@@ -5,10 +5,10 @@
 // dragging. The example plan runs from January to December 2027 and has leave from 2 to 13 August.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayFromYmd } from "../src/engine/days.ts";
-import { expectNoPageProblems, laneCounts, numbersOverLanes, openApp, openExampleFromStart, openExampleWithLanes, openGallery } from "./helpers.ts";
+import { expectNoPageProblems, hintLive, laneCounts, numbersOverLanes, openApp, openExampleFromStart, openExampleWithLanes, openGallery } from "./helpers.ts";
 
 const cell = (page: Page, month: number, day: number): Locator => page.locator(`[data-day="${String(dayFromYmd(2027, month, day))}"]`);
-const hint = (page: Page): Locator => page.locator('[aria-live="polite"]');
+const hint = hintLive;
 
 async function centre(locator: Locator): Promise<{ x: number; y: number }> {
   const box = await locator.boundingBox();

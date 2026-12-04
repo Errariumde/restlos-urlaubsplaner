@@ -5,9 +5,9 @@ SPDX-License-Identifier: CC-BY-4.0
 
 # Plan files and rule sets
 
-Reference for people who write plan files (`.urlaub.json`) and rule sets (`.regeln.json`) by hand, or who want to check what the app wrote. The TypeScript shape of a checked file is `AnyFile` in `src/engine/file/types.ts`. `readFile` in `src/engine/file/read.ts` reads untrusted text and returns either a refusal or the file with a report of everything it dropped, changed or noticed; `writeFile` in `src/engine/file/write.ts` writes a file in the canonical form described here. `npm run plan -- <file>` prints what the engine reads and computes for a plan file or rule set. Day rules have their own reference, [Day rules](day-rules-format.md). To write a file by hand, start from the [minimal examples](#minimal-examples).
+Reference for people who write plan files (`.urlaub.json`) and rule sets (`.regeln.json`) by hand, or who want to check what the app wrote. The TypeScript shape of a checked file is `AnyFile` in `src/engine/file/types.ts`. `readFile` in `src/engine/file/read.ts` reads untrusted text and returns either a refusal or the file with a report of everything it dropped, changed or noticed; `writeFile` in `src/engine/file/write.ts` writes a file in the canonical form described here. `npm run plan -- <file>` prints what the engine reads and computes for a plan file or rule set. Day rules have their own reference, [Day rules](day-rules-format.md). The settings file is under [Device settings](#device-settings). To write a file by hand, start from the [minimal examples](#minimal-examples).
 
-A file holds only language-neutral values (IDs, ISO dates, weights with a slash or a decimal point) and is self-contained: it never refers to another file. [Files](files.md) says what each file is for and what is stored where. It carries no timestamp, no time zone, no working hours and nothing about the device or the person that saved it. The reasons are in [File format choices](../explanation/file-format-choices.md).
+A plan file or rule set holds only language-neutral values (IDs, ISO dates, weights with a slash or a decimal point) and is self-contained: it never refers to another file. [Files](files.md) says what each file is for and what is stored where. It carries no timestamp, no time zone, no working hours and nothing about the device or the person that saved it. The reasons are in [File format choices](../explanation/file-format-choices.md).
 
 ## Kinds and versions
 
@@ -15,7 +15,7 @@ A file holds only language-neutral values (IDs, ISO dates, weights with a slash 
 | --- | --- | --- |
 | `"plan"` | `Name.urlaub.json` | a contract, calendar sources, templates and a color scheme, plus exactly one plan |
 | `"ruleSet"` | `Name.regeln.json` | the same without the plan and without anything personal, see [Rule sets](#rule-sets) |
-| `"settings"` | `restlos.einstellungen.json` | device settings; not described here yet, and refused by the reader (`settingsNotSupported`) until the UI exists |
+| `"settings"` | `restlos.einstellungen.json` | the device settings, see [Device settings](#device-settings); `readFile` refuses it (`settingsFile`) |
 
 The app recognizes a file by `schema` and `kind`, not by its name.
 
@@ -317,6 +317,68 @@ A rule set alone can't be computed: it has no period. "Save as rule set" writes 
 
 A plan file may change every part it copied from a rule set, for example the work week for part-time work, and may add its own calendar sources. A day rule, calendar source or template without `origin` was added in the plan file.
 
+## Device settings
+
+A settings file holds the [device settings](files.md#what-is-stored-where) and nothing of a plan. `src/ui/settings/file.ts` writes it (`writeSettings`) and reads it (`readSettings`). The [settings dialog](settings.md#export-and-import) calls them. The sections on reading and writing below are about plan files and rule sets.
+
+```json
+{
+  "schema": "restlos/1",
+  "kind": "settings",
+  "settings": {
+    "language": "de",
+    "mode": "auto",
+    "view": "tiles",
+    "weeks": true,
+    "align": false,
+    "shortcuts": true,
+    "recovery": true,
+    "halves": {
+      "morning": {
+        "from": "08:00",
+        "to": "12:00"
+      },
+      "afternoon": {
+        "from": "12:30",
+        "to": "16:30"
+      }
+    }
+  }
+}
+```
+
+| Key of `settings` | Values |
+| --- | --- |
+| `language` | `"de"`, `"en"` |
+| `mode` | `"light"`, `"dark"`, `"auto"` |
+| `view` | `"tiles"`, `"columns"` |
+| `weeks` | `true`, `false` |
+| `align` | `true`, `false` |
+| `shortcuts` | `true`, `false` |
+| `recovery` | `true`, `false` |
+| `halves` | `morning` and `afternoon`, each with `from` and `to`: strings `HH:MM` from `"00:00"` to `"23:59"`. Each `to` is after its `from`, and the morning ends no later than the afternoon starts. |
+
+- **Written:** canonical JSON with all eight fields, in the order above, with the values that apply. Only `recovery` is left out while no recovery copies are [possible](settings.md#recovery). `language` is the language that shows, also when the user never chose one.
+- **Missing field:** no value is read for it, and an import leaves the setting as it is.
+- **Invalid value:** no value is read for the field, and the field is named in `invalid`, in the order above. `halves` is read or invalid as a whole.
+- **Unknown field:** the key of `settings` is named in `unknown`, in the order `JSON.parse` gives the keys. Its value is not looked at.
+- **Ignored without a name:** other keys of the file, and other keys inside `halves`.
+- **Repeated key:** the last one counts.
+- **Own keys:** only the object's own keys are fields; `__proto__` and `constructor` are unknown fields like any other.
+- **Names from a file:** `shownNames` prepares them, and the name of the file itself, for display. It removes control and bidirectional characters, cuts a name after 60 code points with "…" and shows an empty name as "…". It gives the first five names and the number of the others, or all six of six.
+
+`readSettings` never throws. It checks in this order and stops at the first refusal:
+
+| Refusal | When |
+| --- | --- |
+| `tooLarge` | The text is larger than 64 KiB (65,536 bytes) in UTF-8, a byte-order mark included. |
+| `other` | The text, without a leading byte-order mark, is not a JSON object. |
+| `plan` | `kind` is `"plan"` or `"ruleSet"`, whatever the schema. |
+| `other` | `kind` is anything else than `"settings"`. |
+| `newer` | `schema` is `"restlos/N"`, N a whole number over 1 without leading zeros. |
+| `other` | `schema` is anything else than `"restlos/1"`. |
+| `other` | `settings` is not a JSON object. |
+
 ## Reading
 
 `readFile(text)` checks the size (the UTF-8 length; a leading byte-order mark is skipped), parses the JSON, checks `schema` and `kind`, migrates older schemas (there are none yet) and then validates every value. It returns one of three outcomes:
@@ -353,7 +415,7 @@ Each value is in `subject` only when it is valid itself: an `id` that is a valid
 | `unknownSchema` | The text is not a JSON object with a `schema` `"restlos/N"`, N a whole number from 1 without leading zeros. |
 | `newerSchema` | N is higher than 1, the only schema `readFile` reads: the file was made with a newer version of restlos. |
 | `unknownKind` | `kind` is not `"plan"`, `"ruleSet"` or `"settings"`. |
-| `settingsNotSupported` | `kind` is `"settings"`. |
+| `settingsFile` | `kind` is `"settings"`. |
 | `kindMismatch` | A rule set has `plan` or `ruleSet`. |
 | `invalidCore` | A required part of the file itself is missing or invalid (the Required column says which). The refusal comes with every Error reading found, each at its key; the file's own parts have `dropped: ""`. |
 | `limitExceeded` | A list is longer than its limit, the plan period is longer than 36 months, or the sources of a plan give more than 50,000 days. `data.limit` names the limit: `rules`, `sources`, `templates`, `weekEntries`, `references`, `planDays`, `overrides`, `notes`, `periodMonths` or `sourceDays`. |
@@ -441,6 +503,7 @@ Steps: `checkSteps(file, positions)` gives the same hints in steps, one step per
 | One image / all images of a template | 1 MB / 2 MB decoded | that template dropped (`templateTooLarge`) |
 | Names, labels, reference titles and versions / descriptions, notes | 200 / 2000 characters | the text dropped, or the entry when the text is required (`textTooLong`) |
 | IDs and reference keys / URLs | 200 / 2000 characters | invalid: that entry dropped (`invalidValue`), an over-long file `id` refused (`invalidCore`) |
+| Settings file | 64 KiB (UTF-8), checked before parsing | refused (`tooLarge` of `readSettings`) |
 | Files inside files | none: another plan is stored as entries, never embedded | |
 
 KB and MB are binary: 1 MB is 1,048,576 bytes. Reading and checking grow at most linearly with the file; the `read:` and `check:` scenarios in `tests/perf/scenarios.ts` hold them to the "Performance" [hard rule](../../../../AGENTS.md#hard-rules). Target: the largest file within the limits reads and checks in under 2 s together in the Firefox ESR on the reference machine, an Intel Core i7-8650U. The [release checklist](../howto/release.md) measures it at each release.
@@ -463,6 +526,8 @@ KB and MB are binary: 1 MB is 1,048,576 bytes. Reading and checking grow at most
 | entry | `date` or `match`, `validFrom`, `validUntil`, `except`, `name`, `required` or `take`, `part`; other-plan entries `date`, `name`, `from`, `to`, `kind` |
 | template | `id`, `origin`, `name`, `api`, `typst`, `typ`, `images` (`name`, `type`, `data`) |
 | plan | `range` (`from`, `to`), `allowance`, `days` (`date`, `take`, `part`), `overrides` (`date`, `required`, `part`), `notes` (`date`, `text`) |
+
+When that text is larger than the [10 MB the reader accepts](#limits), `writeFile` writes the same JSON without indentation, with the final line break. A text that is larger even so is written all the same, and the reader refuses it.
 
 Weights are written as reduced fractions (`"1/2"`, never `"0.5"`), the allowance too (`"61/2"` for 30½ days), other-plan spans with a shared denominator. `days`, `overrides` and `notes` are written sorted by date and source entries as described under [Entries](#entries), whatever the order in the model. The lists `rules`, `sources`, `entries`, `templates`, `days`, `overrides` and `notes` are always written, also when empty, and so is `theme`; `references` only when it has entries. Reading a file the app wrote gives the same file again; its report then holds only notices that still apply, such as leave outside the period.
 

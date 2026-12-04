@@ -12,14 +12,17 @@ SPDX-License-Identifier: EUPL-1.2
     id?: string | undefined;
     /** Shown as the dialog's heading, and its accessible name. */
     title: string;
-    /** The id of an element inside the dialog that describes it (`aria-describedby`), read when the dialog opens. */
+    /** The ids of the elements inside the dialog that describe it (`aria-describedby`), read when the dialog opens. */
     describedby?: string | undefined;
     /**
      * Called on Escape. The dialog stays open until the owner sets `open` to false: Escape is Cancel, or OK
      * where OK is the only choice.
      */
     onescape: () => void;
-    /** Where the focus goes on close. Unset: the element that had the focus when the dialog opened, if it is still there. */
+    /**
+     * Where the focus goes on close. Unset or gone: the element that had the focus when the dialog opened; when that is
+     * gone too and nothing has the focus, the screen's heading.
+     */
     opener?: HTMLElement | undefined;
     /**
      * Whether the close gives the focus back, read when the dialog closes. False when the owner moves the focus
@@ -41,9 +44,18 @@ SPDX-License-Identifier: EUPL-1.2
     titleFocus?: boolean;
     /** A shadow at the content's top and bottom edge while more content lies beyond it, for content that often scrolls. */
     scrollCue?: boolean;
+    /** Opens again after a close by the browser that the owner answers by staying open, such as with another page. */
+    stays?: boolean;
+    /**
+     * Names the page of a dialog with several: when it changes, the content is scrolled to its top before the focus moves,
+     * and the second press of a double one does nothing (`DoublePress`).
+     */
+    page?: unknown;
+    /** False: the page names the dialog's buttons to `DoublePress` itself, so a change of `page` doesn't count there. */
+    pageCounts?: boolean;
   }
 
-  let { open, id, title, describedby, onescape, opener, returnFocus = true, children, footer, actions, initialFocus, titleFocus = false, scrollCue = false }: Props = $props();
+  let { open, id, title, describedby, onescape, opener, returnFocus = true, children, footer, actions, initialFocus, titleFocus = false, scrollCue = false, stays = false, page, pageCounts = true }: Props = $props();
 
   const uid = $props.id();
 
@@ -59,10 +71,13 @@ SPDX-License-Identifier: EUPL-1.2
   let byKey = false;
   /** Whether this component closed the dialog, because `open` turned false: then the close is not the owner's to answer. */
   let closing = false;
-  /** Lowers the count of open modal dialogs (`modals`) once this one closes; set while it is open. */
+  /**
+   * Lowers the count of open modal dialogs (`modals`); set until the close event gave the focus back, since focusing
+   * an element scrolls the page to it.
+   */
   let uncount: (() => void) | undefined;
 
-  /** The dialog is no longer open, or no longer on the page: it leaves the count of open modal dialogs. */
+  /** The dialog gave the focus back, or is no longer on the page: it leaves the count of open modal dialogs. */
   function closed(): void {
     uncount?.();
     uncount = undefined;
@@ -84,14 +99,22 @@ SPDX-License-Identifier: EUPL-1.2
       dialog.showModal();
       closed();
       uncount = modals.opened();
+      modals.shown();
       // showModal() focuses the first focusable element in the content; the choice belongs on the first action, on
       // the title, or on the element the owner names.
       (initialFocus ?? (titleFocus ? titleElement : undefined) ?? actionsElement?.querySelector<HTMLElement>("button:not(:disabled)"))?.focus();
     } else if (!open && dialog.open) {
       closing = true;
       dialog.close();
-      closed();
     }
+  });
+
+  let shownPage: unknown;
+  // Another page's content begins at its top. An effect of the owner runs after this one, so its focus comes later.
+  $effect(() => {
+    if (content) content.scrollTop = 0;
+    if (page !== shownPage && dialog?.open && pageCounts) modals.shown();
+    shownPage = page;
   });
 
   /**
@@ -139,7 +162,16 @@ SPDX-License-Identifier: EUPL-1.2
     // An opener the owner named but that left the page gives way to the element that had the focus.
     const target = [opener, previous].find((element) => element?.isConnected);
     previous = undefined;
-    if (!target || !returnFocus) return;
+    if (!returnFocus) return;
+    if (!target) {
+      // A window that got narrower may have taken both away with their toolbar: then the screen's heading takes the
+      // focus. Only while nothing on the page has it, as a screen that replaced another focused its heading itself;
+      // the closed dialog may still hold it until the browser's next layout.
+      const active = document.activeElement;
+      const lost = active === null || active === document.body || dialog?.contains(active) === true;
+      if (lost) document.querySelector<HTMLElement>("h1[tabindex='-1']")?.focus({ focusVisible: byKey });
+      return;
+    }
     if (document.activeElement === target) target.blur();
     target.focus({ focusVisible: byKey });
   }
@@ -164,9 +196,16 @@ SPDX-License-Identifier: EUPL-1.2
     closing = false;
     // Opened again before the close event came: the focus stays in the dialog.
     if (dialog?.open) return;
-    closed();
-    if (!ours && open) onescape();
+    if (!ours && open) {
+      onescape();
+      if (stays && open) {
+        // The owner moves the focus, as after Escape.
+        dialog?.showModal();
+        return;
+      }
+    }
     restoreFocus();
+    closed();
   }
 </script>
 

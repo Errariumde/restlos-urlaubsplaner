@@ -154,6 +154,7 @@ test.describe("on the compact toolbar", () => {
       "Datei schließen",
       "Planeinstellungen…",
       "Kalenderquellen…",
+      "Einstellungen…",
     ]);
     // The plan's command is set apart from the file commands by a gap wider than theirs.
     const box = async (name: string) => (await menu.getByRole("button", { name, exact: true }).boundingBox()) ?? { y: 0, height: 0 };

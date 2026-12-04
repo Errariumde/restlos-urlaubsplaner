@@ -5,6 +5,7 @@ import type { DayMatch, LeaveDay, PlanPeriod, RangeMatch, RequiredOverride, Work
 import { WEEKDAYS, isoFromDay } from "../days";
 import type { DateRule } from "../holidays/types";
 import { formatAmount, formatSpan, formatWeight } from "../weight";
+import { LIMITS, utf8Length } from "./limits";
 import { sortEntries } from "./read-sources";
 import type {
   AnyFile,
@@ -199,15 +200,11 @@ function writePlan(plan: FilePlan): Json {
 /** Rule sets hold neither personal sources nor `origin`s, whatever the model contains. */
 const isPersonal = (source: FileSource): boolean => source.type === "otherPlan" || source.type === "needed";
 
-/**
- * Writes a plan file or rule set as JSON text: keys in canonical order, 2-space indentation, one final line break.
- * `days`, `overrides` and `notes` are written by date and source entries in the reader's order (`sortEntries`);
- * everything else is written as it is, and `revision` is not touched.
- */
-export function writeFile(file: AnyFile): string {
+/** The file as a JSON value, with its keys in canonical order. */
+function fileJson(file: AnyFile): Json {
   const plan = file.kind === "plan";
   const sources = plan ? file.sources : file.sources.filter((source) => !isPersonal(source));
-  const json = ordered([
+  return ordered([
     ["schema", "restlos/1"],
     ["kind", file.kind],
     ["id", file.id],
@@ -219,7 +216,28 @@ export function writeFile(file: AnyFile): string {
     ["theme", file.theme],
     ["plan", plan ? writePlan(file.plan) : undefined],
   ]);
-  return `${JSON.stringify(json, null, 2)}\n`;
+}
+
+const indentedText = (json: Json): string => `${JSON.stringify(json, null, 2)}\n`;
+
+/** A UTF-16 unit has at most 3 bytes, so the bytes of most texts needn't be counted. */
+const isTooLarge = (text: string): boolean => text.length * 3 > LIMITS.fileBytes && utf8Length(text) > LIMITS.fileBytes;
+
+/** The text with indentation, whatever its size. */
+export function writeIndented(file: AnyFile): string {
+  return indentedText(fileJson(file));
+}
+
+/**
+ * Writes a plan file or rule set as JSON text: keys in canonical order, 2-space indentation, one final line break;
+ * without indentation when the indented text is larger than the reader takes. `days`, `overrides` and `notes` are
+ * written by date and source entries in the reader's order (`sortEntries`); everything else is written as it is, and
+ * `revision` is not touched.
+ */
+export function writeFile(file: AnyFile): string {
+  const json = fileJson(file);
+  const text = indentedText(json);
+  return isTooLarge(text) ? `${JSON.stringify(json)}\n` : text;
 }
 
 /**

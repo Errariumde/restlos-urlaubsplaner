@@ -6,7 +6,7 @@
 // offers no half day anywhere, and H says so in the hint line instead of doing nothing silently.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayFromYmd } from "../src/engine/days.ts";
-import { expectNoPageProblems, openEditedExample } from "./helpers.ts";
+import { expectNoPageProblems, hintLive, openEditedExample } from "./helpers.ts";
 
 const cell = (page: Page, month: number, day: number): Locator => page.locator(`[data-day="${String(dayFromYmd(2027, month, day))}"]`);
 
@@ -25,7 +25,7 @@ test.describe("a plan in whole days, in English", () => {
     await expect(monday).toHaveAttribute("aria-label", /no leave/);
     // H again: the same words, but a new text for the live region (a trailing no-break space), so screen
     // readers announce it again.
-    const live = page.locator('[aria-live="polite"]');
+    const live = hintLive(page);
     const first = await live.textContent();
     await page.keyboard.press("h");
     await expect.poll(() => live.textContent()).not.toBe(first);

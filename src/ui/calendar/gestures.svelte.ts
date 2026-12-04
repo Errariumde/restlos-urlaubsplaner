@@ -10,6 +10,7 @@
 import type { PlanResult } from "../../engine/counting/plan.ts";
 import type { DayNumber } from "../../engine/days.ts";
 import type { app as appState } from "../state/app.svelte.ts";
+import { pointerGesture } from "../state/pointer-gesture.svelte.ts";
 import type { LeaveChange } from "../worker/protocol.ts";
 import { POINTER_SLOP_PX } from "./pointer.ts";
 import { actionForDrag, rangeChanges, toggleDay } from "./range.ts";
@@ -115,6 +116,8 @@ function isMac(): boolean {
 export function calendarGestures(node: HTMLElement, initial: GestureOptions): { update(options: GestureOptions): void; destroy(): void } {
   let options = initial;
   let press: MousePress | TouchPress | SelectPress | undefined;
+  /** Ends the press for what waits for it (`pointerGesture`). */
+  let endGesture = (): void => {};
   let lastClicked: DayNumber | undefined;
   /**
    * The selection a first tap in the selection mode made (as `app.selection` returns it). While it is still
@@ -259,6 +262,7 @@ export function calendarGestures(node: HTMLElement, initial: GestureOptions): { 
     const ended = press;
     if (ended === undefined) return;
     press = undefined;
+    endGesture();
     generation += 1;
     window.removeEventListener("keydown", onKeyDown, true);
     window.removeEventListener("scroll", onScroll, true);
@@ -294,6 +298,7 @@ export function calendarGestures(node: HTMLElement, initial: GestureOptions): { 
       moved: false,
       done: false,
     };
+    endGesture = pointerGesture.begin(event.pointerId);
     generation += 1;
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("scroll", onScroll, { capture: true, passive: true });
@@ -322,6 +327,7 @@ export function calendarGestures(node: HTMLElement, initial: GestureOptions): { 
       // No capture and no preventDefault: moving the finger scrolls the page (touch-action: auto).
       const timer = setTimeout(onLongPress, LONG_PRESS_MS);
       press = { kind: "touch", id: event.pointerId, start: day, x: event.clientX, y: event.clientY, timer, done: false };
+      endGesture = pointerGesture.begin(event.pointerId);
       return;
     }
     if (event.button !== 0) return;
@@ -349,6 +355,7 @@ export function calendarGestures(node: HTMLElement, initial: GestureOptions): { 
       current: day,
       moved: false,
     };
+    endGesture = pointerGesture.begin(event.pointerId);
     generation += 1;
     node.setPointerCapture(event.pointerId);
     window.addEventListener("keydown", onKeyDown, true);

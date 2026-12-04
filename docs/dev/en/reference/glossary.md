@@ -17,11 +17,16 @@ Where space is tight, a short UI label may stand for its term. For example, the 
 | Kontingent | Allowance | available leave days of a plan; see [Plan](file-format.md#plan) |
 | Resturlaub | Remaining leave | days of a period's allowance that are not planned and may carry over into the next period |
 | Plan | Plan | period, allowance and selected days; see [Plan](file-format.md#plan) |
+| Revision | Revision | the number in a file, which Save raises and Save as sets to 1; see [Top level](file-format.md#top-level) |
+| Prüfsumme | Fingerprint | a short value computed from all of a plan file's content except its revision; what counts as the same content is under [Worker](architecture.md#worker) |
 | Vertrag | Contract | rules of the employment; see [Contract](file-format.md#contract) |
 | Plandatei | Plan file | file with one plan and its rules; see [Files](files.md) |
 | Regelwerk | Rule set | file with the rules of a company or collective agreement, without a plan; see [Files](files.md) and [Rule sets](file-format.md#rule-sets) |
-| Geräte-Einstellungen | Device settings | personal settings of one device: language, display options and own color schemes; see [Kinds and versions](file-format.md#kinds-and-versions) |
-| Halbtagszeiten | Half-day times | clock times of a morning and an afternoon half day that the iCal import uses; the full day runs from the morning's start to the afternoon's end; the plan stores no times. The iCal import page of the Kalenderquellen dialog shows them in a fieldset of that name, suggests a full or a half day for a timed event from them, reads the file again when they change and keeps them until the page reloads; they are planned as a device setting that the iCal import and export share; see [Half-day times](calendar-sources.md#half-day-times) |
+| Geräte-Einstellungen; short "Einstellungen" as the dialog's name | Device settings; short "Settings" | personal settings of one device, which the browser remembers: language, mode, view, calendar weeks, alignment by weekday, the switches for the single-letter shortcuts and the recovery copies, and half-day times; own color schemes are planned; the [settings dialog](settings.md) changes them; see [What is stored where](files.md#what-is-stored-where) and [Kinds and versions](file-format.md#kinds-and-versions) |
+| wiederherstellen | Restore | to open the plan of a recovery copy again ([Restoring a copy](file-operations.md#restoring-a-copy)) |
+| verwerfen | Discard | to delete a recovery copy ([Discarding](start-screen.md#discarding)) |
+| Wiederherstellungskopie | Recovery copy | the content of a plan with unsaved changes, or of one saved by download, kept in this browser |
+| Halbtagszeiten | Half-day times | clock times of a morning and an afternoon half day that the iCal import uses; the full day runs from the morning's start to the afternoon's end; the plan stores no times. The iCal import page of the Kalenderquellen dialog shows them in a fieldset of that name, suggests a full or a half day for a timed event from them, reads the file again when they change and keeps them as a device setting, which the [settings dialog](settings.md#half-day-times) changes too; the planned iCal export is to share it; see [Half-day times](calendar-sources.md#half-day-times) and [What is stored where](files.md#what-is-stored-where) |
 | Arbeitswoche | Work week | required work per weekday, with validity; see [Work week](file-format.md#work-week) |
 | Tagesregel | Day rule | own rule that lowers or fixes the required work or marks mandatory leave; see [Day rules](day-rules-format.md) |
 | Kalenderquelle | Calendar source | named list of days (dates or repeating matches) with type and color; see [Calendar sources](file-format.md#calendar-sources) |

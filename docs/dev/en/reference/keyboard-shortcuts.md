@@ -41,6 +41,7 @@ In the day detail, the leave bar takes the arrow keys, Home, End, Space and Ente
 - They do nothing in fields that take text input (text fields, select elements and editable content) and while a bottom sheet is open.
 - With Ctrl, Cmd, Alt or Shift they do nothing.
 - A held key acts once.
+- **Switch:** with the device setting `shortcuts` off, which the [settings dialog](settings.md#controls) switches ([What is stored where](files.md#what-is-stored-where)), they do nothing. H and the other keys of the [calendar](#calendar) and the shortcuts with Ctrl or Cmd aren't affected.
 
 ## File
 

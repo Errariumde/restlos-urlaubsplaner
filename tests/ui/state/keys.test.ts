@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import { shortcut } from "../../../src/ui/state/keys";
 
 const NONE = { key: "", code: "", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false };
-const press = (event: Partial<typeof NONE>) => shortcut({ ...NONE, ...event });
+const press = (event: Partial<typeof NONE>) => shortcut({ ...NONE, ...event }, true);
+const pressWithoutLetters = (event: Partial<typeof NONE>) => shortcut({ ...NONE, ...event }, false);
 
 describe("shortcut", () => {
   it("maps Ctrl or Cmd with Z to undo, and with Shift to redo", () => {
@@ -62,6 +63,20 @@ describe("shortcut", () => {
     expect(press({ key: "v", code: "KeyV", altKey: true })).toBeUndefined();
     expect(press({ key: "V", code: "KeyV", shiftKey: true })).toBeUndefined();
     expect(press({ key: "z", code: "KeyZ", ctrlKey: true, altKey: true })).toBeUndefined();
+  });
+
+  it("gives nothing for V, W and K while the letters are off", () => {
+    expect(pressWithoutLetters({ key: "v", code: "KeyV" })).toBeUndefined();
+    expect(pressWithoutLetters({ key: "w", code: "KeyW" })).toBeUndefined();
+    expect(pressWithoutLetters({ key: "k", code: "KeyK" })).toBeUndefined();
+  });
+
+  it.each([{ ctrlKey: true }, { metaKey: true }])("keeps the keys with %j while the letters are off", (modifier) => {
+    expect(pressWithoutLetters({ key: "z", code: "KeyZ", ...modifier })).toBe("undo");
+    expect(pressWithoutLetters({ key: "Z", code: "KeyZ", shiftKey: true, ...modifier })).toBe("redo");
+    expect(pressWithoutLetters({ key: "y", code: "KeyY", ...modifier })).toBe("redo");
+    expect(pressWithoutLetters({ key: "o", code: "KeyO", ...modifier })).toBe("open");
+    expect(pressWithoutLetters({ key: "s", code: "KeyS", ...modifier })).toBe("save");
   });
 
   it("ignores everything else", () => {

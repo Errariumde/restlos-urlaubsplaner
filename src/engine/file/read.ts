@@ -55,7 +55,7 @@ function readEnvelope(json: unknown): ReadResult {
   checkSchema(json["schema"]);
 
   const kind = json["kind"];
-  if (kind === "settings") throw new Refused({ code: "settingsNotSupported", path: "kind" });
+  if (kind === "settings") throw new Refused({ code: "settingsFile", path: "kind" });
   if (kind !== "ruleSet" && kind !== "plan") throw new Refused({ code: "unknownKind", path: "kind" });
   if (kind === "ruleSet") {
     for (const key of ["plan", "ruleSet"]) {

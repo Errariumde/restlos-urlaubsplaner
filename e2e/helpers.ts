@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Download, type Locator, type Page } from "@playwright/test";
 
 /** The file URL of the built app (npm run build). */
 export const APP_URL: string = new URL("../dist/restlos-urlaubsplaner.html", import.meta.url).href;
@@ -18,6 +18,8 @@ declare global {
     __savePickerCalls?: unknown[];
     /** What the stubbed handles wrote, one entry per closed write, with the handle's name. */
     __writes?: { name: string; text: string }[];
+    /** The time stamp of every event of the page (`stopEventTime`). */
+    __eventTime?: number;
   }
 }
 
@@ -49,6 +51,9 @@ const BENIGN_WEBKIT_ERRORS = new Set(["ResizeObserver loop completed with undeli
 /** The uncaught errors of each page opened with `openApp` or `openGallery`. */
 const pageErrors = new WeakMap<Page, string[]>();
 
+/** The warnings on the console of each page opened with `openApp` or `openGallery`. */
+const pageWarnings = new WeakMap<Page, string[]>();
+
 /** The file URL of the built component gallery (npm run build:gallery). */
 export const GALLERY_URL: string = new URL("../dist-gallery/gallery.html", import.meta.url).href;
 
@@ -63,6 +68,11 @@ async function open(page: Page, url: string): Promise<void> {
   });
   const errors: string[] = [];
   pageErrors.set(page, errors);
+  const warnings: string[] = [];
+  pageWarnings.set(page, warnings);
+  page.on("console", (message) => {
+    if (message.type() === "warning") warnings.push(message.text());
+  });
   // Only in WebKit: elsewhere the same message would point at a real resize loop of the app.
   const webkit = page.context().browser()?.browserType().name() === "webkit";
   page.on("pageerror", (error) => {
@@ -81,10 +91,50 @@ async function open(page: Page, url: string): Promise<void> {
 /**
  * Opens the built app. Every request that isn't `file:` or `blob:` fails the test: the app makes no network
  * request (docs/dev/en/reference/security.md, "Network access"). CSP violations and uncaught page errors are recorded
- * for `expectNoPageProblems`.
+ * for `expectNoPageProblems`. Waits for the app: it starts once the stored settings are read.
  */
 export async function openApp(page: Page): Promise<void> {
   await open(page, APP_URL);
+  await expect(page.locator("#app > *").first()).toBeAttached();
+}
+
+/**
+ * Puts recovery copies of the example as a plan into the browser's storage and reloads: with changes ("Crash"), never
+ * saved, downloaded and unchanged twice, and damaged. Their times are on 3 November 2026, in this order from 12:00 back.
+ */
+export async function openWithCopies(page: Page): Promise<void> {
+  await openApp(page);
+  const text = editedPlan(await exampleText(page), (file) => {
+    file.id = "11111111-2222-4333-8444-555555555555";
+    file.revision = 2;
+  });
+  await page.evaluate(async (plan) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("urlaubsplaner");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(new Error(request.error?.message));
+    });
+    const time = new Date(2026, 10, 3, 12, 0).getTime();
+    const copy = (name: string, minutes: number, extra: object): object => ({
+      app: "0",
+      schema: 1,
+      value: { id: "11111111-2222-4333-8444-555555555555", text: plan, revision: 2, neverSaved: false, downloaded: false, changed: true, name, time: time - minutes * 60_000, ...extra },
+    });
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction("recovery", "readwrite");
+      const store = transaction.objectStore("recovery");
+      store.put(copy("Crash", 0, {}), "a");
+      store.put(copy("New", 1, { neverSaved: true }), "b");
+      store.put(copy("Download", 2, { downloaded: true, changed: false }), "c");
+      store.put(copy("Other download", 3, { downloaded: true, changed: false }), "d");
+      store.put(copy("Broken", 4, { revision: "two" }), "e");
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(new Error(transaction.error?.message));
+    });
+    db.close();
+  }, text);
+  await page.reload();
+  await expect(page.locator("[data-copy]").first()).toBeVisible();
 }
 
 /** Clicks the start screen's "View example", which opens the built-in example, and waits for the main screen. */
@@ -189,6 +239,11 @@ export async function numbersOverLanes(page: Page): Promise<string[]> {
   });
 }
 
+/** The hint line's own live region; the main screen has another one for its revision notes. */
+export function hintLive(page: Page): Locator {
+  return page.getByTestId("hint-line").locator("[aria-live]");
+}
+
 /** Records every text the element gets from now on, as the page's `texts`, with its white space normalized as toHaveText does. */
 export async function recordTexts(locator: Locator): Promise<void> {
   await locator.evaluate((element) => {
@@ -254,6 +309,40 @@ export async function expectNoPageProblems(page: Page): Promise<void> {
   expect(violations, "CSP violations").toEqual([]);
   expect(pageErrors.get(page) ?? ["the page wasn't opened with openApp"], "page errors").toEqual([]);
 }
+
+/** Checks that the page, opened with `openApp` or `openGallery`, wrote no warning to the console. */
+export function expectNoWarnings(page: Page): void {
+  expect(pageWarnings.get(page) ?? [], "console warnings").toEqual([]);
+}
+
+/**
+ * The limit of 300 ms for the look-ups at an open and at the start becomes 20 s: it is for a person, and a busy machine
+ * may be slower. For every page load from now on. An open with a list counts its limit from the look-up's start, which
+ * this doesn't stretch.
+ */
+export async function patientLookUps(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const wait = window.setTimeout.bind(window);
+    window.setTimeout = ((run: () => void, ms?: number, ...rest: unknown[]) => wait(run, ms === 300 ? 20_000 : ms, ...rest)) as typeof window.setTimeout;
+  });
+}
+
+/** The time stamps of all events stand still, for every page load from now on; `passEventTime` moves them on. */
+export async function stopEventTime(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.__eventTime = 1000;
+    Object.defineProperty(Event.prototype, "timeStamp", { configurable: true, get: () => window.__eventTime });
+  });
+}
+
+export async function passEventTime(page: Page, ms: number): Promise<void> {
+  await page.evaluate((passed) => {
+    window.__eventTime = (window.__eventTime ?? 0) + passed;
+  }, ms);
+}
+
+/** Waits until the next press can't be the second one of a double press (docs/dev/en/reference/calendar-interaction.md, "Double press"). */
+export const afterDoublePress = (page: Page): Promise<void> => page.waitForTimeout(550);
 
 // The specs run in Node; the project has no @types/node.
 declare const Buffer: { from(text: string): unknown };
@@ -438,4 +527,27 @@ export async function dropFiles(page: Page, files: { name: string; text: string 
     },
     { dropped: files, plain: text },
   );
+}
+
+/**
+ * The text of a download, read in the page through a file input of its own: the specs run without Node's types.
+ * The input is removed again, so the app's file input stays the only one.
+ */
+export async function downloadedText(page: Page, download: Download): Promise<string> {
+  const path = await download.path();
+  const input = await page.evaluateHandle(() => {
+    const element = document.createElement("input");
+    element.type = "file";
+    element.hidden = true;
+    element.dataset.test = "download";
+    document.body.append(element);
+    return element;
+  });
+  await input.setInputFiles(path);
+  const text = await input.evaluate((element) => {
+    const file = element.files?.[0];
+    element.remove();
+    return file === undefined ? "" : file.text();
+  });
+  return text;
 }

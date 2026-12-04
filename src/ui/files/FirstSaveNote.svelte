@@ -5,6 +5,7 @@ SPDX-License-Identifier: EUPL-1.2
 <script lang="ts">
   import Button from "../controls/Button.svelte";
   import { i18n } from "../i18n/i18n.svelte.ts";
+  import { app } from "../state/app.svelte.ts";
 
   interface Props {
     /**
@@ -23,7 +24,7 @@ SPDX-License-Identifier: EUPL-1.2
   says the save.
 -->
 <div class="first-save-note" role="note">
-  <p>{i18n.t("save.firstSaveNote")}</p>
+  <p>{i18n.t("save.firstSaveNote", { copy: app.recovery?.keepsCopies === true ? "yes" : "no" })}</p>
   <Button icon="save" onclick={(event: MouseEvent) => onsave(event.currentTarget as HTMLElement)}>{i18n.t("save.firstSave")}</Button>
 </div>
 

@@ -51,9 +51,21 @@ The allowance and the hint line stay in view while the page scrolls:
 
 The toolbar's status line ([File operations, Unsaved state](file-operations.md#unsaved-state)) follows the plan's title and period in the toolbar's title block. The title block wraps: on a wide toolbar the line usually fits on the title's row; on the compact toolbar it moves to its own row under the title. A file's name breaks anywhere when it is wider than the toolbar. The toolbar scrolls with the page, so the status line is not always in view.
 
+## Notes
+
+One note at a time shows under the toolbar, in the flow, not in the sticky region of [Always in view](#always-in-view) (`src/ui/files/NoteSlot.svelte`). The order is the revision note, the other-tab note, the download note, the first-save note: the first one that is due shows, and a lower one waits until it goes. While a revision or other-tab note that is due [waits to show](file-operations.md#revision-notes), a lower note shows or keeps showing. The note that waited then takes its place. Between a revision note that goes and the other-tab note after it, no lower note shows.
+
+## Revision note
+
+The [revision note](file-operations.md#revision-notes) pushes the calendar down while it shows. The icon `warning` starts its text, and the text wraps, the date at its spaces too. A word that fits a line is not broken. The close button is at the inline end, beside the text while the text keeps 15rem, else below it, and the text then takes the note's whole width. The text goes below the icon when it would have less than 10rem beside it. The icon and the close button keep their size. Without a note its live region takes no space.
+
+## Other-tab note
+
+The [other-tab note](file-operations.md#other-tab-note) has the revision note's place and look.
+
 ## Download note
 
-The [download note](file-operations.md#download-note) sits under the toolbar at every width, in the flow, not in the sticky region of [Always in view](#always-in-view). When it appears it pushes the calendar down once; it appears only once in a page session, after the first download. Its text wraps, and its close button stays at the inline end.
+The [download note](file-operations.md#download-note) sits under the toolbar at every width, in the flow, not in the sticky region of [Always in view](#always-in-view). It pushes the calendar down while it shows: from the first download of a page session until its close button, except while a note above it in the order or a new plan's first-save note shows. Its text wraps, and its close button stays at the inline end.
 
 ## First-save note
 
@@ -113,9 +125,13 @@ When H changes nothing because the plan's smallest leave unit has no half days (
 
 After a save, the hint line names the saved file: "Gespeichert als {name}." or "Saved as {name}.", and after a download "Heruntergeladen als {name}." or "Downloaded as {name}." (`saved` in `src/ui/calendar/status.ts`, catalog keys `status.saved` and `status.downloaded`; [File operations, Save](file-operations.md#save)).
 
+After a [restore](file-operations.md#restoring-a-copy), the hint line says that the plan is restored and not saved to a file yet; for a downloaded plan, to save it again if the file is missing; and without its broken parts, that the complete copy stays on the start screen (`restored` in `src/ui/calendar/status.ts`, catalog key `status.restored`). It shows a frame after the main screen is in place and the last modal dialog has closed (`app.restoredDue`).
+
+After a [recovery copy](file-operations.md#recovery-copies) failed, the hint line adds to the text that shows, unless that wasn't announced, "Die Wiederherstellungskopie konnte nicht geschrieben werden. Speichere den Plan als Datei." or "The recovery copy couldn't be written. Save the plan as a file." (`copyFailed` in `src/ui/calendar/status.ts`, catalog key `status.copyFailed`). Both are one text of the live region. It waits while a preview shows, a selection is there, a pointer is pressed on the calendar or the leave bar, a change or save runs or a modal dialog is open, and shows a frame after that (`tellsCopyFailed` in `src/ui/calendar/hint-line.ts`). A bottom sheet is a modal dialog here.
+
 - The result stays until the next preview or change replaces it. No timer removes it.
 - A language switch renders the result again in the new language.
-- Outside the bottom sheets and the engine error's alert line, the hint line is the main screen's one [live region](accessibility.md#live-regions). Screen readers announce every result but a calendar source edit's, also the same text twice in a row.
+- Outside the bottom sheets, the revision and other-tab notes and the engine error's alert line, the hint line is the main screen's one [live region](accessibility.md#live-regions). Screen readers announce every result but a calendar source edit's, also the same text twice in a row.
 - A bottom sheet makes the rest of the page inert ([Dialogs and popovers](controls.md#dialogs-and-popovers)). The bottom sheets of the allowance details and the day detail each have a [live line](accessibility.md#live-regions) of their own. The line is empty when the sheet opens and states the result of each change made while the sheet is open.
 
 ## Tap targets

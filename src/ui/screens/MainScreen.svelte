@@ -18,14 +18,14 @@ SPDX-License-Identifier: EUPL-1.2
   import SheetStatus from "../calendar/SheetStatus.svelte";
   import Button from "../controls/Button.svelte";
   import Sheet from "../controls/Sheet.svelte";
-  import DownloadNote from "../files/DownloadNote.svelte";
   import { fileCommands } from "../files/commands.svelte.ts";
-  import FirstSaveNote from "../files/FirstSaveNote.svelte";
+  import NoteSlot from "../files/NoteSlot.svelte";
   import { pluralCount, formatDays } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { planCommands } from "../plan/commands.svelte.ts";
   import { app } from "../state/app.svelte.ts";
   import { shortcut } from "../state/keys.ts";
+  import { settings } from "../state/settings.svelte.ts";
   import { today as todayNow } from "../state/today.ts";
   import { belowRem } from "../state/width.ts";
   import Toolbar from "./Toolbar.svelte";
@@ -54,16 +54,7 @@ SPDX-License-Identifier: EUPL-1.2
   let saveButton = $state<HTMLButtonElement>();
   let moreButton = $state<HTMLButtonElement>();
 
-  /**
-   * After the first download of the page session, until its close button (docs/dev/en/reference/file-operations.md,
-   * "Download note"), but not over a new plan's first-save note: a download from before New waits for the new plan's
-   * first save.
-   */
-  const downloadNote = $derived(app.downloads > 0 && !app.downloadNoteClosed && !app.isNew);
-
-  function closeDownloadNote(): void {
-    app.downloadNoteClosed = true;
-    // Save, or More on the compact bar, where Save as and the other file commands are.
+  function focusSave(): void {
     (compact ? moreButton : saveButton)?.focus();
   }
 
@@ -75,7 +66,7 @@ SPDX-License-Identifier: EUPL-1.2
     fileCommands.opener = opener;
     if (!(await app.save("save"))) return;
     await tick();
-    (compact ? moreButton : saveButton)?.focus();
+    focusSave();
   }
 
   // The main screen has just replaced the start screen: the focus would otherwise be lost with the old button.
@@ -269,7 +260,7 @@ SPDX-License-Identifier: EUPL-1.2
     if (event.defaultPrevented || takesText(event.target)) return;
     // A modal dialog (the sheet) owns the keyboard while it is open.
     if (document.querySelector("dialog[open]")) return;
-    const action = shortcut(event);
+    const action = shortcut(event, settings.values.shortcuts);
     // Holding a toggle key must not flip it back and forth; undo and redo may repeat.
     if (event.repeat && action !== "undo" && action !== "redo") return;
     switch (action) {
@@ -308,20 +299,12 @@ SPDX-License-Identifier: EUPL-1.2
 
 <div class="screen" bind:clientWidth={width} style:--stuck-block-start={stuckBlockStart} style:--stuck-block-end={stuckBlockEnd}>
   <Toolbar bind:saveButton bind:moreButton {compact} {selectable} onview={(view: "tiles" | "columns") => void switchView(view)} bind:heading />
-  <!--
-    In the flow under the toolbar, not in the sticky region: it shows once in a page session, after a click on Save,
-    and may push the calendar down that once (docs/dev/en/reference/screen-sizes.md, "Download note"). The first-save
-    note takes the same place while a new plan was never saved ("First-save note").
-  -->
-  {#if downloadNote}
-    <DownloadNote onclose={closeDownloadNote} />
-  {:else if app.isNew}
-    <FirstSaveNote onsave={(opener: HTMLElement) => void saveFromNote(opener)} />
-  {/if}
+  <!-- In the flow under the toolbar, not in the sticky region (docs/dev/en/reference/screen-sizes.md, "Notes"). -->
+  <NoteSlot onsave={(opener: HTMLElement) => void saveFromNote(opener)} {focusSave} />
   <!--
     The hint line is the drag's feedback (docs/dev/en/reference/calendar-interaction.md, "Mouse"), so it sticks
     with the allowance: under the compact bar here, at the top of the calendar area beside the sidebar. It is
-    rendered in one place only, so there is one live region. In the selection mode it moves into the selection bar.
+    rendered in one place only, so its live region is there once. In the selection mode it moves into the selection bar.
   -->
   {#if app.state && barShown}
     {@const { meta, result } = app.state}

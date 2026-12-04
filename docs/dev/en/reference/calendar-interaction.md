@@ -56,6 +56,18 @@ Nothing changes until an action applies the selection. "Ganzer Tag", "Halber Tag
 
 Escape clears the selection. With nothing selected, Escape leaves the mode. While a day detail is open, Escape goes to the detail.
 
+## Double press
+
+In the whole app, a press of the mouse, a finger or a pen does nothing when all of this holds (`src/ui/controls/double-press.ts`, `src/ui/App.svelte`):
+
+- it comes at most 500 ms after the last press that counted, and at most 16 px from it, with no key pressed between them;
+- since that press one of these happened:
+  - another screen or another plan showed;
+  - a [dialog](controls.md#dialogs-and-popovers) opened (`Dialog.svelte`), or the settings dialog went to another page;
+  - the [open dialog](file-operations.md#opening) went on to a step with other buttons.
+
+Reading and checking count as one step, since Cancel stays in place. A dialog that closes doesn't count. The press's pointer events, its click and its context menu reach nothing, it doesn't move the focus, and the browser's own menu doesn't come. A press elsewhere or later, a key, and a click that assistive technology makes without a pointer count. Two clicks on one day are two clicks.
+
 ## Keyboard
 
 The calendar grid is one Tab stop (ARIA grid, roving tabindex). Week numbers are buttons for the pointer only and take no Tab stop.
@@ -110,7 +122,7 @@ A new plan ([File operations, Unsaved state](file-operations.md#unsaved-state)) 
 | Keyboard | "Mit Tab kommst du in den Kalender. Dort trägst du mit der Leertaste am markierten Tag Urlaub ein, mit Shift und den Pfeiltasten wählst du mehrere Tage aus." | "Press Tab to reach the calendar. There, Space books leave on the focused day; Shift with the arrow keys selects several days." |
 
 - **The variant** follows the last input on the page (`app.lastInput`, set in `src/ui/App.svelte`): a key press other than a modifier alone gives the keyboard variant, a touch or a pen the touch variant, a mouse the pointer variant. Before any input, a touch screen (`pointer: coarse`, as for the selection mode's button in [Touch](#touch)) gives the touch variant, else the pointer variant.
-- **Announced once:** the text goes into the hint line's live region a frame after the main screen's layout is known and no modal dialog is open, so screen readers announce it once per new plan (`app.restingAnnounced`). While a dialog opened with `showModal()` is open, the page behind it is inert and its live region isn't announced: the text waits and goes in a frame after the last such dialog closes. `Dialog` and `Sheet` count themselves in `modals` (`src/ui/controls/modals.svelte.ts`). The focus stays on the toolbar's heading, which takes it after Create ([File operations, New](file-operations.md#new)). Once the live region has held anything else, a preview, a result, another variant or another language, the resting text shows beside the live region and is not announced again, also after a preview that ends without a change.
+- **Announced once:** the text goes into the hint line's live region a frame after the main screen's layout is known and no modal dialog is open, so screen readers announce it once per new plan (`app.restingAnnounced`). While a dialog opened with `showModal()` is open, the page behind it is inert and its live region isn't announced: the text waits and goes in a frame after the last such dialog closes. `Dialog` and `Sheet` count themselves in `modals` (`src/ui/controls/modals.svelte.ts`), `Dialog` until it gave the focus back. The focus stays on the toolbar's heading, which takes it after Create ([File operations, New](file-operations.md#new)). Once the live region has held anything else, a preview, a result, another variant or another language, the resting text shows beside the live region and is not announced again, also after a preview that ends without a change.
 
 ## Range rules
 

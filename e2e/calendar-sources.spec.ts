@@ -681,7 +681,7 @@ test.describe("re-reads of the iCal import", () => {
     await expect(halves).toHaveCount(0);
     await meaning(page, "Freizeit nötig").check();
     await expect(halves).toHaveAccessibleDescription(
-      "Ganzer Tag: 08:00–16:30 Termine mit Uhrzeit werden danach als ganzer oder halber Tag vorgeschlagen. Die App merkt sich die Zeiten, bis du die Seite neu lädst.",
+      "Ganzer Tag: 08:00–16:30 Termine mit Uhrzeit werden danach als ganzer oder halber Tag vorgeschlagen. Die App merkt sich die Zeiten auf diesem Gerät.",
     );
     await expect(button(page, "Standardzeiten")).toHaveCount(0);
     // Hours and minutes, without seconds, in every engine.

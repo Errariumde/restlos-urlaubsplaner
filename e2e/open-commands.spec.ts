@@ -9,6 +9,7 @@ import { dayFromYmd } from "../src/engine/days.ts";
 import { BAVARIA_CONTRACT, planFile } from "../tests/engine/file/helpers.ts";
 import {
   APP_URL,
+  afterDoublePress,
   axeViolations,
   dropFiles,
   editedPlan,
@@ -138,6 +139,8 @@ test.describe("in English", () => {
         await dialog(page).getByRole("button", { name: "OK" }).click();
         await expect(dialog(page)).toHaveCount(0);
         expect(page.url()).toBe(APP_URL);
+        // The next OK lies where this one was.
+        await afterDoublePress(page);
       }
       await expect(title(page)).toHaveText(before ?? "");
       await expectAppStays(page);
@@ -291,7 +294,9 @@ test.describe("in German", () => {
     await expect(cell(page, 6, 14)).toBeFocused();
 
     await page.keyboard.press("Control+o");
-    await prompt.getByRole("button", { name: "Nicht speichern" }).click();
+    // By key: the button can lie where "Beispiel ansehen" was, and the test is here within 500 ms of its press
+    // (docs/dev/en/reference/calendar-interaction.md, "Double press").
+    await prompt.getByRole("button", { name: "Nicht speichern" }).press("Enter");
     await expect(page.getByRole("dialog", { name: "Datei öffnen" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Datei wählen…" })).toBeFocused();
     await page.keyboard.press("Escape");

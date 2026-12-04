@@ -6,10 +6,10 @@
 // mouse in this file.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayFromYmd } from "../src/engine/days.ts";
-import { expectNoPageProblems, openApp } from "./helpers.ts";
+import { expectNoPageProblems, hintLive, openApp } from "./helpers.ts";
 
 const cell = (page: Page, month: number, day: number): Locator => page.locator(`[data-day="${String(dayFromYmd(2027, month, day))}"]`);
-const hint = (page: Page): Locator => page.locator('[aria-live="polite"]');
+const hint = hintLive;
 const selected = (page: Page): Locator => page.locator('[role="gridcell"][aria-selected="true"]');
 
 async function expectLeave(page: Page, month: number, days: readonly number[], leave: RegExp): Promise<void> {

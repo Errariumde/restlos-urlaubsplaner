@@ -18,6 +18,16 @@ describe("modals", () => {
     expect(modals.count).toBe(0);
   });
 
+  it("counts what dialogs show, which a close doesn't change", () => {
+    const before = modals.shows;
+    const close = modals.opened();
+    expect(modals.shows).toBe(before);
+    modals.shown();
+    expect(modals.shows).toBe(before + 1);
+    close();
+    expect(modals.shows).toBe(before + 1);
+  });
+
   it("a returned function lowers only once", () => {
     const close = modals.opened();
     close();

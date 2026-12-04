@@ -4,7 +4,7 @@
 // The allowance panel: figures, the bar with its overdraft, the stretches and the compact layout.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayFromYmd } from "../src/engine/days.ts";
-import { expectNoPageProblems, openApp, openExampleFromStart } from "./helpers.ts";
+import { expectNoPageProblems, hintLive, openApp, openExampleFromStart } from "./helpers.ts";
 
 import { EXAMPLE_PLANNED_DAYS as PLANNED } from "../tests/fixtures/example-planned.ts";
 
@@ -198,7 +198,7 @@ test.describe("the hint line stays in view during a drag", () => {
         // Further down than the hint line's place in the page flow (below the toolbar).
         expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(150);
         const start = await centre(from);
-        const hint = page.locator('[aria-live="polite"]');
+        const hint = hintLive(page);
         await page.mouse.move(start.x, start.y);
         await page.mouse.down();
         const next = await centre(cell(page, 12, 21));
@@ -213,7 +213,8 @@ test.describe("the hint line stays in view during a drag", () => {
         await page.mouse.up();
         // After the release the line says the result.
         await expect(hint).toHaveText("3 days changed. 5 days left.");
-        await expect(page.locator('[aria-live="polite"]')).toHaveCount(1);
+        // The hint line's, and the empty one of the revision notes.
+        await expect(page.locator('[aria-live="polite"]')).toHaveCount(2);
         await expectNoPageProblems(page);
       });
 

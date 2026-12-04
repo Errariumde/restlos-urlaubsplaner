@@ -15,9 +15,11 @@ SPDX-License-Identifier: CC-BY-4.0
 
 ## Problem
 
-The perf gate (`npm run perf`) checks a scenario against `tests/perf/baseline.json` only when the baseline has an entry for it. Without one, only the growth check applies, and a change that makes the work 5 % or more slower passes unnoticed. Two scenarios have no baseline:
+The perf gate (`npm run perf`) checks a scenario against `tests/perf/baseline.json` only when the baseline has an entry for it. Without one, only the growth check applies, and a change that makes the work 5 % or more slower passes unnoticed. Four scenarios have no baseline:
 - `session:sourceMoveLimits`, the worker's move of a source through the undo history, on a plan at its limits whose 50 sources hold 1000 dated entries each;
-- `settingsCheck:limitsPlan`, the worker's check of a settings edit that shortens the period, takes whole days only and frees Fridays, on a plan at its limits.
+- `settingsCheck:limitsPlan`, the worker's check of a settings edit that shortens the period, takes whole days only and frees Fridays, on a plan at its limits;
+- `fingerprint:limitsPlan`, the fingerprint of a plan at its limits, on the input of `write:limitsPlan`;
+- `write:compactPlan`, a plan whose indented text is over the size limit, so it is written with indentation and then without.
 
 Five scenarios of the calendar sources package have their entries since 2026-11-23, written with the maintainer's approval, with every existing entry unchanged:
 - `edit:settingsLimitsPlan`, a settings edit of the period on a plan at its limits;
@@ -31,14 +33,14 @@ Raising or writing the baseline is the maintainer's decision.
 ## Context
 
 - The scenarios are in `tests/perf/scenarios.ts`.
-- The edits are `applyEdit` in `src/engine/file/edit.ts`; the iCal read is `readIcs` in `src/import/ical/read.ts`, and the source built from it is `sourceFromIcs` in `src/engine/file/ics-source.ts`; the other plan's read is `Session.otherPlanRead`, the move `Session.edit` and the settings check `Session.settingsCheck`, all in `src/ui/worker/session.ts`.
+- The edits are `applyEdit` in `src/engine/file/edit.ts`; the iCal read is `readIcs` in `src/import/ical/read.ts`, and the source built from it is `sourceFromIcs` in `src/engine/file/ics-source.ts`; the other plan's read is `Session.otherPlanRead`, the move `Session.edit` and the settings check `Session.settingsCheck`, all in `src/ui/worker/session.ts`; the fingerprint is `fingerprint` in `src/engine/file/fingerprint.ts`.
 - The gate is described in `AGENTS.md` ("Performance").
 
 ## Acceptance criteria
 
 - [x] The five entries `edit:settingsLimitsPlan`, `edit:sourceAddLimits`, `ics:readLimits`, `icsSource:readLimits` and `otherPlanRead:limitsPlan` are written, and the existing entries are unchanged.
-- [ ] The maintainer has approved writing the entries of `session:sourceMoveLimits` and `settingsCheck:limitsPlan`.
-- [ ] `npm run perf -- --update` has written only these two new entries, and the existing entries are unchanged.
+- [ ] The maintainer has approved writing the entries of `session:sourceMoveLimits`, `settingsCheck:limitsPlan`, `fingerprint:limitsPlan` and `write:compactPlan`.
+- [ ] `npm run perf -- --update` has written only these four new entries, and the existing entries are unchanged.
 
 ## Notes
 
@@ -47,7 +49,7 @@ The worker's paths that grow with their input and had no scenario of their own, 
 The input of `ics:readLimits`, and with it of `icsSource:readLimits`, covers timed repeats, `EXDATE`, `RDATE`, `RECURRENCE-ID` overrides that share a UID with their repeats, a file `VTIMEZONE`, simple weekly series that reach past the read window, which the reader walks whole, and simple yearly repeats with an `EXDATE` in a year after the window.
 
 Options:
-- write the two entries at once;
+- write the four entries at once;
 - or wait for further scenarios of the next package.
 
-Recommendation: write the two entries at once.
+Recommendation: write the four entries at once.

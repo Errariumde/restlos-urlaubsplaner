@@ -13,7 +13,7 @@ Status: moved to `docs/dev/en/explanation/goals-and-scope.md`.
 
 ## Delivery format
 
-Status: partly implemented; the downloadable HTML file is built, the GitHub Pages version (the landing page, the app with manifest and service worker, the documentation website and their layout), the help's note on the Firefox download setting, saving through the phone's share menu, browser storage (IndexedDB), the message for a missing browser feature, the help's pointers for Safari and iPhone users and the embedded font are not, planned for version 1; WASM with the Pro HTML, planned for version 2.
+Status: partly implemented; the downloadable HTML file is built, the GitHub Pages version (the landing page, the app with manifest and service worker, the documentation website and their layout), the help's note on the Firefox download setting, saving through the phone's share menu, the message for a missing browser feature, the help's pointers for Safari and iPhone users and the embedded font are not, planned for version 1; WASM with the Pro HTML, planned for version 2.
 
 | Variant | Size | Role |
 | --- | --- | --- |
@@ -29,10 +29,7 @@ Status: partly implemented; the downloadable HTML file is built, the GitHub Page
 
 - No `fetch()` on local files: fonts and WASM are embedded inline.
 - Saving: for Firefox, the help explains the setting "Always ask you where to save files": a save dialog then appears in which the original file can be overwritten, instead of collecting copies like "(1)" in the download folder. On the phone via download or the share menu.
-- **Browser storage is a cache; the plan file is the only real record.** The app works fully when storage is empty, missing or throws, and checks everything it reads back like an imported file (size limits, schema, values).
-- **Where storage is kept:** Firefox keeps one storage area per file path. A reload keeps it, and so do `?query` and `#hash`; a copy under a new name or the same name in another folder starts empty, and so does, according to the research, a renamed or moved file, while replacing the file under the same name keeps it (from the research, not tested). Chromium (Chrome, Edge) has one storage area for every HTML file opened from disk. It survives renaming, and every local HTML file can read and overwrite it. The GitHub Pages version has its own, stable storage (its own origin), separate from the downloaded file.
-- **Empty storage is normal, not an error:** a fresh copy of restlos under a new name, another browser, Safari, a private window (not tested). The start screen then offers "Open plan file" and "Import device settings (`.einstellungen.json`)", which also brings the settings into a renamed copy.
-- **IndexedDB, not localStorage:** localStorage refuses 10 MB in every tested browser, and after the browser was killed it lost values written 5 s earlier (Firefox) or 1 s earlier (Chromium). IndexedDB kept 10 MB, and kept both values written 1 s and 5 s before the kill (one trial each, `kill -9` of the browser, not a power loss). All records live in one IndexedDB database `urlaubsplaner` (object stores per record type). Every record carries the app version and the schema that wrote it. An older copy of restlos never overwrites a record that a newer one wrote, because in Chromium all local copies share storage.
+- **Where storage is kept:** the GitHub Pages version has its own, stable storage (its own origin), separate from the downloaded file.
 - The service worker of the Pages version only loads the app's own files.
 
 ## Holiday sources and work week
@@ -55,7 +52,7 @@ Status: moved to `docs/dev/en/reference/new-plan.md`.
 
 ### Multiple calendar sources (iCal)
 
-Status: partly implemented; built are the reader of single events and repeats, building the source (`sourceFromIcs`) and the worker requests `icsRead` and `icsAdd` (`docs/dev/en/reference/ical-import.md`, "The source", and `docs/dev/en/reference/architecture.md`, "Worker"), and the Kalenderquellen dialog's list with its row actions: show and hide, rename, colour, order by up and down buttons, and remove, and the iCal import page with its first read, the meaning, the groups by name with their extents, the name, the colour and the skipped events, and its re-reads for the half-day times of the session, the months and the time zone (`docs/dev/en/reference/calendar-sources.md`, "iCal import"), and the page for leave from another plan's `.urlaub.json`, with its add and its "Ersetzen" of the source that shows that plan, which reports an older `revision` and an older copy of the current plan in the file (`docs/dev/en/reference/calendar-sources.md`, "Leave from another plan"); leave from another plan from an `.ics` file, marking the same day with the same name from several sources or the built-in set as a duplicate, the preview saying when a group's repeats are expanded to dates for the read window, the help naming the sources, the preview of differences of "Update source", the half-day times as a device setting, the update, the editing of entries, changing the type and the export are not built, planned for version 1.
+Status: partly implemented; built are the reader of single events and repeats, building the source (`sourceFromIcs`) and the worker requests `icsRead` and `icsAdd` (`docs/dev/en/reference/ical-import.md`, "The source", and `docs/dev/en/reference/architecture.md`, "Worker"), and the Kalenderquellen dialog's list with its row actions: show and hide, rename, colour, order by up and down buttons, and remove, and the iCal import page with its first read, the meaning, the groups by name with their extents, the name, the colour and the skipped events, and its re-reads for the half-day times the device remembers, the months and the time zone (`docs/dev/en/reference/calendar-sources.md`, "iCal import"), and the page for leave from another plan's `.urlaub.json`, with its add and its "Ersetzen" of the source that shows that plan, which reports an older `revision` and an older copy of the current plan in the file (`docs/dev/en/reference/calendar-sources.md`, "Leave from another plan"); leave from another plan from an `.ics` file, marking the same day with the same name from several sources or the built-in set as a duplicate, the preview saying when a group's repeats are expanded to dates for the read window, the help naming the sources, the preview of differences of "Update source", the update, the editing of entries, changing the type and the export are not built, planned for version 1.
 
 | Type | Effect on cost |
 | --- | --- |
@@ -65,7 +62,6 @@ The same day with the same name from several sources or the built-in set is show
 
 **Import:** update, editing and export are issue 0010 (iCal import and export of calendar sources).
 
-- The half-day times are a device setting that the import dialog shows and can change. Changed times are remembered on the device as the new defaults, never in the plan.
 - The preview says when a group's repeats are expanded to dates for the read window.
 
 **Update source** imports again. Its preview shows the differences with checkboxes, marks entries the user changed and doesn't preselect those for replacement. For a source from another `.urlaub.json` it reports when the newer file has a different `id` or a lower `revision`, and when that plan itself contains an older copy of the current plan ("plan 2028 contains an older copy of this plan; update it there").
@@ -124,11 +120,9 @@ Status: moved to `docs/dev/en/reference/architecture.md`.
 
 ## Files: plan file, rule set and settings
 
-Status: planned for version 1.
+Status: partly implemented; built is the device settings export without own color schemes, the rest of this section is not, planned for version 1.
 
-| File | Kind | Content | Typical use |
-| --- | --- | --- | --- |
-| `restlos.einstellungen.json` | device settings export | language, display options and own color schemes | moving personal settings to another browser or device |
+The device settings export also holds the own color schemes.
 
 The plan file is operated like a document in a normal desktop editor: New, Open, Save, Save as, Close. For the next year you create a new plan file based on the old one. Changes to a rule set are pulled in explicitly with "Update rules from rule set". Color schemes live in the device settings.
 
@@ -140,7 +134,7 @@ Status: planned for version 1.
 
 ### File operations (editor behavior)
 
-Status: partly implemented; the rule set commands (also opening a rule set for editing and Save as for a rule set), the double-click of the installed web app, restore, the revision warning and the list of notes and manual changes are not built, planned for version 1.
+Status: partly implemented; the rule set commands (also opening a rule set for editing and Save as for a rule set), the double-click of the installed web app and the list of notes and manual changes are not built, planned for version 1.
 
 | Command | Behavior |
 | --- | --- |
@@ -149,27 +143,17 @@ Status: partly implemented; the rule set commands (also opening a rule set for e
 | **Save as rule set** | in a plan file: writes contract, calendar sources (without "Leave from another plan" and "Time off needed"), templates and color scheme as a new `.regeln.json` with a new `id`; the plan is never included |
 | **Update rules from rule set** | in a plan file: choose a `.regeln.json`; a preview lists every difference with a checkbox (like the iCal import). Parts copied from this rule set are updated, added or removed; parts added in the plan file itself are kept. The work week is not preselected, because it is often personal (part-time). The plan is never changed. |
 
-- Unsaved changes: when the tab is closed, the recovery copy catches what the browser's warning doesn't.
-- **Restore (crash recovery, like LibreOffice):** while a plan has unsaved changes, a recovery copy is written to IndexedDB after each change, and again when the page is hidden (only an extra: in Chromium the IndexedDB write on `pagehide` didn't arrive in the test). It holds the plan file's content, the revision it is based on, the time and the app version. Saving and the app's own "Don't save" delete it; that is a clean end. Closing the tab with unsaved changes counts as an unclean end, because the page can't tell the browser's "Leave page" apart from a crash. There is no info bar while working.
-  - Each open tab holds a Web Lock on its plan's `id`, so a plan open in another tab isn't offered for restore. Web Locks reach exactly the tabs that share storage: within one file in Firefox, across all local files in Chromium.
-  - At start, if there are recovery copies of plans that no tab holds, a restore page lists them. For each it shows the plan's name (the name of the file it was opened from or last saved as, without `.revN` and the extension; for a plan never saved, the "Save as" suggestion), the time of the last change, the revision it is based on, and a warning when a newer revision was saved since (from the revision record). The page offers Restore or Discard, and a checkbox "Don't keep recovery copies anymore (you can change this in the settings)". On `file://` in Chromium, one more line says: "In Chrome and Edge, other HTML files you open from your computer can read these copies."
-  - A restored plan is open with unsaved changes and is saved as usual. No file handle is kept for it, because whether a permission granted to one local file covers others was not tested. So in Chrome/Edge, too, Save after a restore asks where to save. Opening a file whose recovery copy is newer still offers the restore, as a second chance.
-  - How several copies are restored at once (one tab per file) is left to the UI branch.
-- **Revision warning:** the browser remembers per `id` the highest revision, the local date of saving it and a fingerprint of its content. Opening an older revision warns that a newer one was saved on that date; opening a file with the same `id` and revision but a different content warns that it is a different file. The file itself carries no date.
 - **Notes and manual changes:** a list shows all notes and all manual changes of the required work of the plan, each to jump to or delete, so they can be cleaned up.
 - There is no list of recently opened files: browsers don't allow access to file paths.
 
 ### What is stored where
 
-Status: planned for version 1.
+Status: partly implemented; the stored language, mode, view, alignment, calendar weeks, single-letter shortcuts, recovery copies switch with its control and half-day times with their export and import, the revision record and the recovery copy are built, the rest of this section is not, planned for version 1.
 
 | Content | Location |
 | --- | --- |
-| Language, light/dark/automatic, active color scheme, own color schemes, view, "Align by weekday", show calendar weeks, "Recovery copies: on / off" | device settings (IndexedDB); exportable and importable as `.einstellungen.json` |
-| Recovery copy of a plan with unsaved changes (see File operations, Restore) | IndexedDB, deleted on Save and "Don't save" |
-| Revision record per `id` (highest revision, date, fingerprint) | IndexedDB |
-
-"Recovery copies: off" writes no copies and shows no restore page; the browser's warning when closing a tab with unsaved changes stays. In Chromium on `file://`, the setting carries the same sentence as the restore page: other local HTML files can read these copies.
+| Active color scheme, own color schemes | device settings (IndexedDB) |
+| Color schemes in the exported and imported settings | `.einstellungen.json` |
 
 If a plan file or rule set contains a color scheme, the app asks on first opening "Use colors from file?"; on "Yes" the scheme is added to the own color schemes in the device settings and activated. The answer is remembered via the file's `id`.
 
@@ -179,15 +163,13 @@ Status: planned for version 1.
 
 - "Update rules from rule set" uses `origin` to tell copied parts from parts added in the plan file.
 - Files too old for this version are refused with the way out ("open it once with restlos 1.x and save it").
-- The device settings export (`.einstellungen.json`) has `"kind": "settings"` and contains only the device settings listed above.
 
 ### Sharing and validation
 
-Status: partly implemented; the contract data rules for .ics and PDF, and the restore offer and the revision warning on loading are not built, planned for version 1; the HTML self-copy, planned for version 3.
+Status: partly implemented; the contract data rules for .ics and PDF are not built, planned for version 1; the HTML self-copy, planned for version 3.
 
 - **HTML self-copy** (version 3, after feasibility test): a copy of the app with an embedded rule set and without personal settings; opens directly in "New → From rule set".
 - **No contract data in .ics.** In the PDF only on explicit request, and only the contract part without plan and notes.
-- **Loading:** if the recovery copy of the same `id` is newer, the app offers to restore it (see File operations); then the revision warning applies.
 
 ## Operation (UI/UX)
 
@@ -201,9 +183,9 @@ Status: moved to `docs/dev/en/reference/calendar-views.md`.
 
 Status: planned for version 1.
 
-**Option "Align by weekday":** The setting is a personal display preference and is stored in the **device settings**, not in the plan file; the year band template gets the same switch as a template parameter.
+**Option "Align by weekday":** the year band template gets the same switch as a template parameter.
 
-**Calendar weeks:** Stored in the device settings; the print templates have the same switch as a parameter.
+**Calendar weeks:** the print templates have the same switch as a parameter.
 
 ### Day cell: what is shown how
 
@@ -389,7 +371,7 @@ All outputs (.ics, PDF, JSON) read the same computed state; no output recalculat
 | Plans | sources "Leave from another plan" (.ics) are displayed and never count | Vitest |
 | Date arithmetic | daylight saving time changes | Vitest |
 | iCal | round trip export → ical.js → same days; mandatory fields; UTF-8-safe folding; real example files (Google, Outlook, Thunderbird) | Vitest + ical.js |
-| Files | migration, `revision` warning | Vitest + fast-check |
+| Files | migration | Vitest + fast-check |
 | Colors | contrast of the schemes | small check scripts |
 | PDF/Typst | every template × DE/EN with example data, pinned Typst version | Typst CLI |
 | End-to-end | Pro HTML via `file://` in Firefox (Playwright build), Chromium, WebKit | Playwright |
@@ -435,7 +417,7 @@ Status: planned for version 1.
 
 Status: planned for version 1.
 
-- Fuzzing of the parsers (iCal, settings export, template metadata) with fast-check: random and broken inputs may only lead to error messages, never to crashes or wrong data.
+- Fuzzing of the parsers (iCal, template metadata) with fast-check: random and broken inputs may only lead to error messages, never to crashes or wrong data.
 - CI test: the end-to-end test of the CSP and network access in `docs/dev/en/reference/security.md` runs in CI (issue 0029 (run the build and the end-to-end tests in CI) is open).
 
 ## Build and CI (GitHub Free and local)
@@ -544,7 +526,7 @@ Status: planned for version 1.
 
 Status: planned for version 1.
 
-In the help and README: no accounts, no tracking, no network access; all data stays in the browser or in the files you save yourself. The browser keeps the device settings, the revision record and, while a plan has unsaved changes, a recovery copy of it (it can be switched off in the settings). In Chrome and Edge, other HTML files opened from the computer can read them. The Pages version is served by GitHub; GitHub's terms apply to retrieving the page, but planning data doesn't leave the device.
+In the help and README: no accounts, no tracking, no network access; all data stays in the browser or in the files you save yourself. The browser keeps the device settings, the revision record and, while a plan has unsaved changes and after it was saved by download, a recovery copy of it (the copies can be switched off in the settings). In Chrome and Edge, other HTML files opened from the computer can read them. The Pages version is served by GitHub; GitHub's terms apply to retrieving the page, but planning data doesn't leave the device.
 
 ## Stages, risks, decisions
 

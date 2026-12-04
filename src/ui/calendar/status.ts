@@ -4,9 +4,10 @@
 // What the hint line says after a change (docs/dev/en/reference/screen-sizes.md, "Hint line"): the changed day's
 // leave, the number of changed days, an edit of the plan settings, the result of a calendar source edit, or undo
 // and redo with the step they moved over, then the allowance left or how far it is exceeded; why a key did
-// nothing; or the name the plan was saved or downloaded as. The status is kept structured and turned into words
-// from the current plan, so a language switch re-renders it and it stays true until the next preview or change
-// replaces it.
+// nothing; the name the plan was saved or downloaded as; that a copy was restored; or that a recovery copy failed,
+// after the status before.
+// The status is kept structured and turned into words from the current plan, so a language switch re-renders it and
+// it stays true until the next preview or change replaces it.
 import type { DayNumber } from "../../engine/days.ts";
 import { textFor } from "../../engine/file/text.ts";
 import { formatDate, formatDays, pluralCount } from "../i18n/format.ts";
@@ -24,7 +25,10 @@ export type Status =
   | { readonly kind: "undo"; readonly step?: StepLabel | undefined } // `step`: the step undone, as the worker labels it
   | { readonly kind: "redo"; readonly step?: StepLabel | undefined }
   | { readonly kind: "source"; readonly result: SourceResult } // the last result the Kalenderquellen dialog stated
-  | { readonly kind: "saved"; readonly name: string; readonly downloaded: boolean }; // the plan was saved as this file
+  | { readonly kind: "saved"; readonly name: string; readonly downloaded: boolean } // the plan was saved as this file
+  /** A copy was restored; `name` is cleaned, "" without one. `copy`: with changes, a download, or without its broken parts. */
+  | { readonly kind: "restored"; readonly copy: "changed" | "downloaded" | "parts"; readonly name: string }
+  | { readonly kind: "copyFailed"; readonly before: Status | undefined }; // a recovery copy failed; `before` was announced until then
 
 /** A date or an amount without a line break inside: Intl separates its parts with a normal space. */
 const unbroken = (text: string): string => text.replaceAll(" ", " ");
@@ -37,6 +41,11 @@ export function statusText(status: Status, state: PlanState | undefined, i18n: {
   const { t, locale } = i18n;
   if (status.kind === "noHalfDays") return t("hint.noHalfDays");
   if (status.kind === "saved") return status.downloaded ? t("status.downloaded", { name: status.name }) : t("status.saved", { name: status.name });
+  if (status.kind === "restored") return t("status.restored", { kind: status.copy, name: status.name === "" ? t("restore.noName") : status.name });
+  if (status.kind === "copyFailed") {
+    const result = status.before === undefined ? "" : statusText(status.before, state, i18n);
+    return t("status.copyFailed", { has: result === "" ? "no" : "yes", result });
+  }
   if (state === undefined) return "";
   const { result } = state;
   const remaining = result.totals.remaining;

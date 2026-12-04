@@ -49,8 +49,9 @@ test.describe("in English", () => {
     await page.keyboard.press("Space");
     await expect(alert).toHaveText("That didn't work because of an error in restlos.");
     await expect(cell(page, 6, 14)).toHaveAttribute("aria-label", /no leave/);
-    // The alert is a second live region beside the hint line while it shows.
-    await expect(page.locator('[aria-live], [role="alert"]')).toHaveCount(2);
+    // The alert is a third live region beside the hint line and the empty one of the revision notes while it shows.
+    await expect(page.locator('[aria-live], [role="alert"]')).toHaveCount(3);
+    await expect(page.getByTestId("revision-note").locator("[aria-live]")).toHaveText("");
     await page.evaluate(() => (window.__failApply = false));
     await page.keyboard.press("Space");
     await expect(cell(page, 6, 14)).toHaveAttribute("aria-label", /leave full/);

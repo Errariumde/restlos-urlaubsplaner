@@ -100,7 +100,7 @@ describe("readFile envelope", () => {
     ["unknownSchema", minimal({ schema: "urlaubsplaner/1" })],
     ["newerSchema", minimal({ schema: "restlos/2" })],
     ["unknownKind", minimal({ kind: "calendar" })],
-    ["settingsNotSupported", minimal({ kind: "settings" })],
+    ["settingsFile", minimal({ kind: "settings" })],
     ["kindMismatch", minimal({ plan: {} })],
     ["kindMismatch", minimal({ ruleSet: { id: "x", name: "x", revision: 1 } })],
   ])("refuses with %s", (code, text) => expect(readFile(text)).toMatchObject({ ok: false, refusal: { code } }));

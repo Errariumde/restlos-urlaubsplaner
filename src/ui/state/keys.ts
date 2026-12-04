@@ -25,9 +25,9 @@ function letterOf(event: KeyEvent): string | undefined {
 
 /**
  * The app shortcut for a key press, or undefined. Ctrl/Cmd+Z undoes, Ctrl/Cmd+Y and Ctrl/Cmd+Shift+Z redo,
- * Ctrl/Cmd+O opens, Ctrl/Cmd+S saves; V, W and K stand alone.
+ * Ctrl/Cmd+O opens, Ctrl/Cmd+S saves; V, W and K stand alone, and only with `letters`.
  */
-export function shortcut(event: KeyEvent): Shortcut | undefined {
+export function shortcut(event: KeyEvent, letters: boolean): Shortcut | undefined {
   const letter = letterOf(event);
   if (letter === undefined || event.altKey) return undefined;
   if (event.ctrlKey || event.metaKey) {
@@ -37,7 +37,7 @@ export function shortcut(event: KeyEvent): Shortcut | undefined {
     if (letter === "s" && !event.shiftKey) return "save";
     return undefined;
   }
-  if (event.shiftKey) return undefined;
+  if (event.shiftKey || !letters) return undefined;
   if (letter === "v") return "view";
   if (letter === "w") return "align";
   if (letter === "k") return "weeks";

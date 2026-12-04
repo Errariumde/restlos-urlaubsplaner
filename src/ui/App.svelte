@@ -3,8 +3,13 @@ SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
+  import { onDestroy, untrack } from "svelte";
   import { textFor } from "../engine/file/text.ts";
+  import { tellsCopyFailed } from "./calendar/hint-line.ts";
+  import { DoublePress, type PressEvent } from "./controls/double-press.ts";
+  import { modals } from "./controls/modals.svelte.ts";
   import { fileCommands } from "./files/commands.svelte.ts";
+  import { buttonsOf } from "./files/opening.ts";
   import FileLayer from "./files/FileLayer.svelte";
   import NewDialog from "./files/NewDialog.svelte";
   import { i18n } from "./i18n/i18n.svelte.ts";
@@ -13,18 +18,31 @@ SPDX-License-Identifier: EUPL-1.2
   import SourcesDialog from "./plan/sources/SourcesDialog.svelte";
   import MainScreen from "./screens/MainScreen.svelte";
   import StartScreen from "./screens/StartScreen.svelte";
+  import { settingsCommands } from "./settings/commands.svelte.ts";
+  import SettingsDialog from "./settings/SettingsDialog.svelte";
   import { app } from "./state/app.svelte.ts";
+  import { pointerGesture } from "./state/pointer-gesture.svelte.ts";
+  import { settings } from "./state/settings.svelte.ts";
 
   // The mode is color-scheme on <html> (docs/dev/en/reference/colors.md, "Mode"); with "light dark" the
   // light-dark() tokens follow prefers-color-scheme, also when it changes.
   const COLOR_SCHEME = { light: "light", dark: "dark", auto: "light dark" } as const;
 
-  $effect(() => {
+  // The second press of a double one, before any other listener of the page sees it.
+  const presses = new DoublePress(() => ({ shows: app.shows, dialogs: modals.shows, dialog: buttonsOf(app.opening) }));
+  const onpress = (event: PressEvent): void => presses.event(event);
+  for (const type of DoublePress.EVENTS) window.addEventListener(type, onpress, true);
+  onDestroy(() => {
+    for (const type of DoublePress.EVENTS) window.removeEventListener(type, onpress, true);
+  });
+
+  // Before the content, so the first one shows in the stored language and mode.
+  $effect.pre(() => {
     document.documentElement.lang = i18n.lang;
     document.documentElement.dir = i18n.dir;
   });
 
-  $effect(() => {
+  $effect.pre(() => {
     document.documentElement.style.colorScheme = COLOR_SCHEME[app.mode];
   });
 
@@ -50,10 +68,13 @@ SPDX-License-Identifier: EUPL-1.2
 
   /** The kind of the last input, for the hint line's resting text (docs/dev/en/reference/calendar-interaction.md, "First steps"). */
   function onkeydown(event: KeyboardEvent): void {
+    settings.noteInput();
+    presses.key();
     if (!MODIFIERS.has(event.key)) app.lastInput = "keyboard";
   }
 
   function onpointerdown(event: PointerEvent): void {
+    settings.noteInput();
     app.lastInput = event.pointerType === "touch" || event.pointerType === "pen" ? "touch" : "mouse";
   }
 
@@ -67,9 +88,61 @@ SPDX-License-Identifier: EUPL-1.2
     window.addEventListener("beforeunload", ask);
     return () => window.removeEventListener("beforeunload", ask);
   });
+
+  // The text of the recovery copy waits for a gesture and a change; a selection that rests doesn't hold it.
+  $effect(() => {
+    const busy = app.applying || pointerGesture.active;
+    // A write it lets go reads the plan's name.
+    untrack(() => app.recovery?.hold(busy));
+  });
+
+  // The hint line says that a recovery copy failed; a frame later, so a dialog that closed has given the focus back.
+  $effect(() => {
+    const tells = tellsCopyFailed({
+      due: app.recovery?.failureDue ?? false,
+      preview: app.hint !== undefined,
+      selection: app.selection !== undefined,
+      pointer: pointerGesture.active,
+      applying: app.applying,
+      openModals: modals.count,
+    });
+    if (!tells) return;
+    const frame = requestAnimationFrame(() => {
+      app.recovery?.failureTold();
+      app.reportCopyFailed();
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+
+  // The hint line says that a copy was restored; a frame later, so that its live region and the heading are there first.
+  $effect(() => {
+    if (app.restoredDue === undefined || modals.count > 0) return;
+    const frame = requestAnimationFrame(() => app.tellRestored());
+    return () => cancelAnimationFrame(frame);
+  });
+
+  /** Back from the browser's cache, the page may have lost its locks. */
+  function onpageshow(event: PageTransitionEvent): void {
+    if (event.persisted) app.backFromCache();
+    app.recovery?.shown(event.persisted);
+  }
+
+  /** A hidden page may never come back: the recovery copy doesn't wait. */
+  function onhidden(): void {
+    if (document.hidden) app.recovery?.hidden();
+  }
 </script>
 
-<svelte:window onkeydowncapture={onkeydown} onpointerdowncapture={onpointerdown} />
+<!-- A click of assistive technology and a drop come without a key or a pointer. -->
+<svelte:window
+  onkeydowncapture={onkeydown}
+  onpointerdowncapture={onpointerdown}
+  onclickcapture={() => settings.noteInput()}
+  ondropcapture={() => settings.noteInput()}
+  onpagehide={() => app.recovery?.hidden()}
+  {onpageshow}
+/>
+<svelte:document onvisibilitychange={onhidden} />
 
 {#if app.screen === "start"}
   <StartScreen />
@@ -85,3 +158,4 @@ SPDX-License-Identifier: EUPL-1.2
   created={planCommands.sourcesCreated}
   onclose={() => planCommands.closeSources()}
 />
+<SettingsDialog open={settingsCommands.open} opener={settingsCommands.opener} onclose={() => settingsCommands.close()} />

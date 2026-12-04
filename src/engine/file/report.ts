@@ -11,7 +11,7 @@ export type RefusalCode =
   | "unknownSchema"
   | "newerSchema"
   | "unknownKind"
-  | "settingsNotSupported"
+  | "settingsFile"
   | "kindMismatch"
   | "invalidCore";
 /** Codes of what is not loaded; every such report entry says in `dropped` what. */

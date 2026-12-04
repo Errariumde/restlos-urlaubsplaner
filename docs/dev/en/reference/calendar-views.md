@@ -57,4 +57,4 @@ Both views show ISO 8601 calendar weeks. A week has the number of its Thursday, 
 
 Each week number has the accessible name "Kalenderwoche n" or "Week n". The checkbox "Kalenderwochen" ("Calendar weeks") in the toolbar shows and hides them in both views, as does a key ([Keyboard shortcuts](keyboard-shortcuts.md#views)). In the [compact toolbar](controls.md#more-menu) the checkbox sits in the "Mehr" ("More") menu. It is on by default.
 
-Both checkboxes keep their setting while the page is open. A new page starts with the defaults.
+The device remembers the view and both checkboxes' settings; the plan file doesn't hold them ([What is stored where](files.md#what-is-stored-where)).

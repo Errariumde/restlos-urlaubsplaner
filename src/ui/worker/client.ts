@@ -4,8 +4,9 @@
 // The page's side of the engine worker. Every request resolves in the order it was sent. Previews are
 // coalesced: at most one is in flight, and only the newest waiting one is sent after it. A hint that is
 // older than the newest request of another type resolves with `undefined`, so it never overwrites a newer
-// state. An open is answered with progress and then one outcome; one engine serves one open,
-// so the page starts a fresh engine for every file (docs/dev/en/reference/architecture.md, "Worker").
+// state; a `snapshot` and a `fingerprint` only read the plan, so they make no hint stale. An open is answered with
+// progress and then one outcome; one engine serves one open, so the page starts a fresh engine for every file
+// (docs/dev/en/reference/architecture.md, "Worker").
 import type { EditFailure, PlanEdit } from "../../engine/file/edit.ts";
 import type { IcsHalves } from "../../engine/file/ics.ts";
 import type { IcsChoice } from "../../engine/file/ics-source.ts";
@@ -21,6 +22,7 @@ import type {
   OpenOutcome,
   OtherPlanReadOutcome,
   OtherPlanSetup,
+  PlanIdentity,
   PlanState,
   Request,
   Response,
@@ -28,6 +30,7 @@ import type {
   SettingsCheck,
   SettingsEdit,
   SetupData,
+  Snapshot,
   StepLabel,
   Written,
 } from "./protocol.ts";
@@ -123,6 +126,16 @@ export interface Engine {
   save(mode: SaveMode): Promise<Written>;
   /** Commits the save with this token once the page has written its text; queued like `apply`. */
   saved(token: number): Promise<PlanState>;
+  /**
+   * The id, revision and fingerprint of the file as opened or last saved. Rejects without an open plan. Resolves in
+   * the order it was sent, and makes no hint stale.
+   */
+  fingerprint(): Promise<PlanIdentity>;
+  /**
+   * The plan on screen with whether it is changed and its base. Rejects without an open plan. Resolves in the order
+   * it was sent, and makes no hint stale.
+   */
+  snapshot(): Promise<Snapshot>;
   /** The hint for the changes, or `undefined` when a newer request made it stale. */
   preview(changes: readonly LeaveChange[]): Promise<Hint | undefined>;
   /** Skips the rest of the pending open's check; nothing when no open is pending. */
@@ -218,7 +231,7 @@ const plainNext = (setup: NextSetup): NextSetup => {
   };
 };
 
-type Answered = PlanState | Moved | Hint | OpenOutcome | Written | SetupData | NextFile | SettingsCheck | IcsReadOutcome | OtherPlanReadOutcome;
+type Answered = PlanState | Moved | Hint | OpenOutcome | Written | PlanIdentity | Snapshot | SetupData | NextFile | SettingsCheck | IcsReadOutcome | OtherPlanReadOutcome;
 
 interface Pending {
   readonly id: number;
@@ -270,7 +283,7 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
   /** The requests sent and not yet resolved, in send order. */
   const pending: Pending[] = [];
   let nextId = 1;
-  /** The id of the newest request other than a preview; older hints are stale. */
+  /** The id of the newest request other than a preview, a `snapshot` and a `fingerprint`; older hints are stale. */
   let newestState = 0;
   let previewInFlight: number | undefined;
   let waiting: WaitingPreview | undefined;
@@ -290,6 +303,12 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
         break;
       case "written":
         entry.resolve(answer.written);
+        break;
+      case "fingerprint":
+        entry.resolve(answer.plan);
+        break;
+      case "snapshot":
+        entry.resolve(answer.snapshot);
         break;
       case "setupData":
         entry.resolve(answer.data);
@@ -411,19 +430,25 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
   worker.onerror = () => die(new Error("The engine worker failed"));
   worker.onmessageerror = () => die(new Error("A message from the engine worker couldn't be read"));
 
-  const request = <T extends Exclude<Answered, Hint>>(make: (id: number) => Request, onProgress?: Pending["onProgress"]): Promise<T> =>
+  /** A request that only reads the plan: the hints asked for before it stay true. */
+  const read = <T extends Exclude<Answered, Hint>>(make: (id: number) => Request, onProgress?: Pending["onProgress"]): Promise<T> =>
     new Promise<T>((resolve, reject) => {
       if (stopped) {
         reject(stopped);
         return;
       }
-      const id = nextId++;
-      newestState = id;
+      send(make(nextId++), (value) => resolve(value as T), reject, onProgress);
+    });
+
+  const request = <T extends Exclude<Answered, Hint>>(make: (id: number) => Request, onProgress?: Pending["onProgress"]): Promise<T> => {
+    if (!stopped) {
+      newestState = nextId;
       // A preview still waiting was asked for before this request; its hint would be stale.
       waiting?.resolve(undefined);
       waiting = undefined;
-      send(make(id), (value) => resolve(value as T), reject, onProgress);
-    });
+    }
+    return read<T>(make, onProgress);
+  };
 
   return {
     open: (text, example, onProgress, unsaved = false) => {
@@ -489,6 +514,8 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
     redo: () => request<Moved>((id) => ({ id, type: "redo" })),
     save: (mode) => request<Written>((id) => ({ id, type: "save", mode })),
     saved: (token) => request<PlanState>((id) => ({ id, type: "saved", token })),
+    fingerprint: () => read<PlanIdentity>((id) => ({ id, type: "fingerprint" })),
+    snapshot: () => read<Snapshot>((id) => ({ id, type: "snapshot" })),
     preview: (changes) =>
       new Promise<Hint | undefined>((resolve, reject) => {
         if (stopped) {

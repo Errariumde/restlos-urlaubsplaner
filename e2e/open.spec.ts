@@ -105,14 +105,14 @@ test.describe("in English", () => {
     await expectNoPageProblems(page);
   });
 
-  test("newerSchema and settingsNotSupported say why", async ({ page }) => {
+  test("newerSchema and settingsFile say why", async ({ page }) => {
     const text = await startWithText(page);
     await openThroughInput(page, jsonFile("new.urlaub.json", editedPlan(text, (file) => (file.schema = "restlos/2"))));
     await expect(dialog(page)).toContainText("This file was made with a newer version of restlos.");
     await page.keyboard.press("Escape");
     await expect(dialog(page)).toBeHidden();
     await openThroughInput(page, jsonFile("restlos.einstellungen.json", '{"schema":"restlos/1","kind":"settings"}'));
-    await expect(dialog(page)).toContainText("This file holds device settings. restlos can't import them yet.");
+    await expect(dialog(page)).toContainText("This file contains settings. Import it under “Settings…” → “Import…”.");
     await page.keyboard.press("Escape");
     await expect(dialog(page)).toBeHidden();
     await expect(title(page)).toHaveText("restlos");

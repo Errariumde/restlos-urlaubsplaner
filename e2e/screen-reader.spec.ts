@@ -8,7 +8,7 @@
 // The snapshots list only what they check: rows, cells and list items they leave out may come in between.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayFromYmd } from "../src/engine/days.ts";
-import { expectNoPageProblems, openEditedExample } from "./helpers.ts";
+import { expectNoPageProblems, hintLive, openEditedExample, openWithCopies } from "./helpers.ts";
 
 const cell = (page: Page, month: number, day: number): Locator => page.locator(`[data-day="${String(dayFromYmd(2027, month, day))}"]`);
 
@@ -183,10 +183,16 @@ test.describe("beside the calendar", () => {
     await expectNoPageProblems(page);
   });
 
-  test("without an engine error the hint line is the page's one live region and says the result of a change", async ({ page }) => {
+  test("without an engine error and a revision note the hint line is the page's one live region with a text and says the result of a change", async ({ page }) => {
     // The engine error's alert line is a live region too, but only while an error shows (e2e/engine-error.spec.ts).
-    await expect(page.locator('[aria-live], [role="alert"]')).toHaveCount(1);
-    const live = page.locator("[aria-live]");
+    await expect(page.locator('[aria-live], [role="alert"]')).toHaveCount(2);
+    const notes = page.getByTestId("revision-note").locator("[aria-live]");
+    await expect(notes).toHaveText("");
+    await expect(notes).toHaveAttribute("aria-live", "polite");
+    await expect(notes).toHaveAttribute("aria-atomic", "true");
+    // Empty, it is rendered, so screen readers know it, and takes no space.
+    expect(await notes.evaluate((element) => [element.tagName, getComputedStyle(element).display, element.parentElement?.offsetHeight])).toEqual(["DIV", "block", 0]);
+    const live = hintLive(page);
     await expect(live).toHaveAttribute("aria-live", "polite");
     await expect(live).toHaveAttribute("aria-atomic", "true");
     await expect(page.getByTestId("hint-line").locator("[aria-live]")).toHaveCount(1);
@@ -254,7 +260,8 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "Details", exact: true }).click();
     const sheet = page.getByRole("dialog", { name: "Kontingent" });
     await expect(sheet).toBeVisible();
-    await expect(page.locator("[aria-live]")).toHaveCount(2);
+    // The hint line's, the empty one of the revision notes and the sheet's.
+    await expect(page.locator("[aria-live]")).toHaveCount(3);
     const own = sheet.locator("[aria-live]");
     await expect(own).toHaveAttribute("aria-live", "polite");
     await expect(own).toHaveAttribute("aria-atomic", "true");
@@ -264,4 +271,46 @@ test.describe("on a phone", () => {
     await expect(own).toHaveText("3. Jan.: kein Urlaub. 24½ Tage übrig.");
     await expectNoPageProblems(page);
   });
+});
+
+test("the start screen's recovery copies are headed lists, and one live region says them", async ({ page }) => {
+  await openWithCopies(page);
+  // The closed dialogs have their own.
+  await expect(page.locator("main").locator("[aria-live], [role=status], [role=alert]")).toHaveCount(1);
+  await expect(page.getByRole("status")).toHaveText("2 Pläne mit ungespeicherten Änderungen lassen sich wiederherstellen.");
+  await expect(page.getByRole("main")).toMatchAriaSnapshot(`
+    - main:
+      - heading "restlos" [level=1]
+      - paragraph: Urlaub rund um Feiertage und Brückentage planen
+      - status: /2 Pläne mit ungespeicherten Änderungen/
+      - region "Ungespeicherte Änderungen":
+        - heading "Ungespeicherte Änderungen" [level=2]
+        - list:
+          - listitem:
+            - heading "Crash" [level=3]
+            - paragraph: /Letzte Änderung/
+            - paragraph: Geändert seit Revision 2
+            - 'button "Wiederherstellen: „Crash“, 3. November 2026, 12:00"'
+            - 'button "Verwerfen…: „Crash“, 3. November 2026, 12:00"'
+          - listitem:
+            - heading "New" [level=3]
+            - paragraph: /Letzte Änderung/
+            - paragraph: Noch nie gespeichert
+        - button "Alle 3 anzeigen"
+      - button "Neuer Plan"
+      - heading "Heruntergeladene Pläne (2)" [level=2]:
+        - button "Heruntergeladene Pläne (2)"
+      - checkbox "Keine Wiederherstellungskopien mehr behalten (in den Einstellungen änderbar)"
+  `);
+  await page.getByRole("button", { name: "Heruntergeladene Pläne (2)" }).click();
+  await expect(page.getByRole("group", { name: "Heruntergeladene Pläne (2)" })).toMatchAriaSnapshot(`
+    - group "Heruntergeladene Pläne (2)":
+      - list:
+        - listitem:
+          - heading "Download" [level=3]
+        - listitem:
+          - heading "Other download" [level=3]
+      - button "Alle verwerfen…"
+  `);
+  await expectNoPageProblems(page);
 });

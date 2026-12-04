@@ -427,16 +427,20 @@ test.describe("the ways-in page with unsaved changes", () => {
   });
 });
 
-test("after a Create and after a Cancel the main screen has one live region", async ({ page }) => {
+test("after a Create and after a Cancel the main screen has the hint line's live region and the empty one of the revision notes", async ({ page }) => {
   await createBerlin(page);
-  await expect(page.locator("[aria-live]")).toHaveCount(1);
+  await expect(page.locator("[aria-live]")).toHaveCount(2);
+  await expect(hintLine(page).locator("[aria-live]")).toHaveCount(1);
+  await expect(page.getByTestId("revision-note").locator("[aria-live]")).toHaveText("");
   await page.getByRole("button", { name: "Datei", exact: true }).click();
   await page.getByRole("dialog", { name: "Dateibefehle" }).getByRole("button", { name: "Neuer Plan…", exact: true }).click();
   await page.getByRole("dialog", { name: "Ungespeicherte Änderungen" }).getByRole("button", { name: "Nicht speichern" }).click();
   await expect(waysHeading(page)).toBeFocused();
   await dialog(page).getByRole("button", { name: "Abbrechen", exact: true }).click();
   await expect(dialog(page)).toBeHidden();
-  await expect(page.locator("[aria-live]")).toHaveCount(1);
+  await expect(page.locator("[aria-live]")).toHaveCount(2);
+  await expect(hintLine(page).locator("[aria-live]")).toHaveCount(1);
+  await expect(page.getByTestId("revision-note").locator("[aria-live]")).toHaveText("");
   await expectNoPageProblems(page);
 });
 
@@ -1044,13 +1048,22 @@ test("a new plan lands unsaved, with the first-save note and the resting text", 
   await expect(page.getByTestId("file-status")).toHaveText("Noch nicht gespeichert");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Urlaubsplan");
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
-  await expect(firstSaveNote(page)).toHaveText(/Speichere ihn als Datei, damit er nicht verloren geht\./);
+  await expect(firstSaveNote(page)).toHaveText(/Speichere ihn als Datei; der Browser behält nur eine Kopie, die er jederzeit löschen kann\./);
   await expect(saveFromNote(page)).toBeVisible();
   // No close button: the note holds until the first save.
   await expect(firstSaveNote(page).getByRole("button")).toHaveCount(1);
   // The click on Create was the last input, so the pointer variant; it is in the live region, so it is announced.
   await expect(hintLine(page)).toHaveText(RESTING.pointer);
   await expect(hintLine(page).locator("[aria-live]")).toHaveText(RESTING.pointer);
+  await expectNoPageProblems(page);
+});
+
+test("without storage the first-save note names no copy", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, "indexedDB", { configurable: true, value: undefined }));
+  await openApp(page);
+  await createBerlin(page);
+  await expect(firstSaveNote(page)).toHaveText(/Speichere ihn als Datei, damit er nicht verloren geht\./);
+  await expect(saveFromNote(page)).toBeVisible();
   await expectNoPageProblems(page);
 });
 

@@ -23,7 +23,7 @@ The dialog is a [Dialog](controls.md#dialogs-and-popovers) titled "Kalenderquell
 
   At 50 sources (`LIMITS.sources`) the buttons are disabled, and a line under them, which they name in `aria-describedby` beside the texts that describe them otherwise, such as the hint of "Urlaub aus anderem Plan…", says "Ein Plan hat höchstens 50 Kalenderquellen. Entferne eine, um eine neue hinzuzufügen." ("A plan has at most 50 calendar sources. Remove one to add a new one.", `sources.full`).
 - **No sources:** in place of the rows, a paragraph that "Aus iCal-Datei…" names in `aria-describedby` says "Noch keine Kalenderquellen. Schulferien gibt es als iCal-Datei (.ics), zum Beispiel bei der Kultusministerkonferenz für jedes Bundesland. Speichere die Datei und wähle sie hier. Du kannst das auch später über „Plan“ → „Kalenderquellen…“ tun." (`sources.empty`, in English in `src/ui/i18n/en.json`).
-- **The action:** on the list, "Schließen" ("Close", `dialog.close`). It and Escape close the dialog, and the focus goes back to the opener. Once the actions in flight are done, the hint line shows the last result the live line stated in this opening, beside its live region, so it isn't announced again (`app.sourceResult`). On a new plan before its first leave change, the resting text stays instead ([Calendar interaction, First steps](calendar-interaction.md#first-steps)). Opening the dialog again before they are done changes neither that result nor the hint line.
+- **The action:** on the list, "Schließen" ("Close", `dialog.close`). It and Escape close the dialog, and the focus goes back to the opener. Where Escape goes back to the list or leaves the dialog open, the browser may still close the dialog itself on a repeated Escape ([Dialogs and popovers](controls.md#dialogs-and-popovers)). Once the actions in flight are done, the hint line shows the last result the live line stated in this opening, beside its live region, so it isn't announced again (`app.sourceResult`). On a new plan before its first leave change, the resting text stays instead ([Calendar interaction, First steps](calendar-interaction.md#first-steps)). Opening the dialog again before they are done changes neither that result nor the hint line.
 - **Drops:** a file dropped while the dialog is open is ignored, as during every modal dialog other than the Open dialog.
 
 ## Rows
@@ -90,7 +90,7 @@ A picked file is read with its text (`app.icsRead`; [iCal import](ical-import.md
 
 - **The months:** the read window from the first month to the last month that the plan period with 60 days on either side touches, so for the period January to December 2027 November 2026 to February 2028. The [months](#months-and-zone) show them.
 - **The zone:** the device's time zone.
-- **The half-day times:** the session's, `app.halves`, see [Half-day times](#half-day-times).
+- **The half-day times:** the device's, `app.halves`, see [Half-day times](#half-day-times).
 
 While the read runs, the list stays on screen with the add area unavailable. After 0.5 s without an answer, the live line says "„{file}“ wird gelesen…" ("“{file}” is being read…", `sources.ics.reading`) until the answer. These outcomes show as the list's refusal (`sources.ics.refused`):
 
@@ -150,9 +150,9 @@ The dialog's actions are "Abbrechen" ("Cancel", `dialog.cancel`) and "Hinzufüge
 
 A fieldset "Halbtagszeiten" ("Half-day times", `sources.ics.halves`) after the meaning, shown while the read has a group with a time and the meaning has an extent with half days: `holiday`, `needed`, and `mandatory` in a plan with half days.
 
-- **The fields:** four native `<input type="time">` with `step="300"`, "Vormittag von", "Vormittag bis", "Nachmittag von" and "Nachmittag bis" ("Morning from", "Morning to", "Afternoon from", "Afternoon to", `sources.ics.halfField`). The step sets only the spinner's increment: any whole minute counts, and the dialog ignores the browser's step validity.
+- **The fields:** four native `<input type="time">` with `step="300"`, "Vormittag von", "Vormittag bis", "Nachmittag von" and "Nachmittag bis" ("Morning from", "Morning to", "Afternoon from", "Afternoon to", `sources.ics.halfField`). The step sets only the spinner's increment: any whole minute counts, and the dialog ignores the browser's step validity. They stand in two equal columns of at most 12rem where each gets at least 8rem, else in one column.
 - **The line** "Ganzer Tag: {from}–{to}" ("Full day: {from}–{to}", `sources.ics.fullDay`), from the morning's start to the afternoon's end of the last valid times, formatted as the [group lines](#groups) format times.
-- **The hint** "Termine mit Uhrzeit werden danach als ganzer oder halber Tag vorgeschlagen. Die App merkt sich die Zeiten, bis du die Seite neu lädst." (`sources.ics.halvesHint`; the English text is in `src/ui/i18n/en.json`). The line and the hint describe the fieldset.
+- **The hint** "Termine mit Uhrzeit werden danach als ganzer oder halber Tag vorgeschlagen. Die App merkt sich die Zeiten auf diesem Gerät." (`sources.ics.halvesHint`; the English texts are in `src/ui/i18n/en.json`). Without the storage (`settings.storage` is `"none"`), it is "Termine mit Uhrzeit werden danach als ganzer oder halber Tag vorgeschlagen. Die App merkt sich die Zeiten, bis du die Seite neu lädst.", also when the storage is lost while the page is open. While the storage is still loading, the first text holds. The line and the hint describe the fieldset.
 - **Errors**, each under its field, checked when a field changes (`sources.ics.timeError`):
 
   | Field | Condition | German | English |
@@ -161,7 +161,7 @@ A fieldset "Halbtagszeiten" ("Half-day times", `sources.ics.halves`) after the m
   | "Vormittag bis", "Nachmittag bis" | not after the half's start | "Das Ende muss nach dem Beginn liegen." | "The end must be after the start." |
   | "Vormittag bis" | after "Nachmittag von" | "Der Vormittag muss vor dem Nachmittag enden." | "The morning must end before the afternoon." |
 
-- **Valid times:** once all four are valid on a field's `change`, they go to `app.halves`, also when the import is then cancelled, and the file is [read again](#re-reads). `app.halves` holds `DEFAULT_HALVES` (`src/engine/file/ics.ts`) at start and lasts until the page reloads; every page and every first read starts with it. Invalid times don't block "Hinzufügen": the groups stay those of the last read.
+- **Valid times:** once all four are valid on a field's `change`, they go to `app.halves`, also when the import is then cancelled, and the file is [read again](#re-reads). The device remembers `app.halves`, and without the storage the page does until a reload ([What is stored where](files.md#what-is-stored-where)); until it is changed, it is `DEFAULT_HALVES` (`src/engine/file/ics.ts`); every page and every first read starts with it. The [settings dialog](settings.md#half-day-times) changes the same times. Invalid times don't block "Hinzufügen": the groups stay those of the last read.
 - **"Standardzeiten"** ("Default times", `sources.ics.defaultTimes`), a button at the end of the fieldset while a field differs from 08:00–12:00 and 12:30–16:30: it sets those times, reads the file again and moves the focus to "Vormittag von".
 
 ### Months and zone

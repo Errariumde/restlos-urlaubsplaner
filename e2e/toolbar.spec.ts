@@ -166,7 +166,9 @@ test.describe("in English", () => {
     await day.focus();
     await page.keyboard.press(" ");
     await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeEnabled();
-    await open.click();
+    // By key: a second click within 500 ms would be that of a double one (docs/dev/en/reference/calendar-interaction.md,
+    // "Double press").
+    await open.press("Enter");
     const prompt = page.getByRole("dialog", { name: "Unsaved changes" });
     await expect(prompt).toBeVisible();
     // "Don't save" goes on to the picker inside its own click, which still counts as the user's action.
@@ -276,8 +278,14 @@ test.describe("New in the menus, in German", () => {
       await openExampleFromStart(page);
       const file = page.getByRole("button", { name: "Datei", exact: true });
       await file.click();
-      const menu = page.getByRole("dialog", { name: "Dateibefehle" });
-      await expect(menu.getByRole("button")).toHaveText(["Neuer Plan…", "Speichern unter", "Datei schließen"]);
+      const menu = page.getByRole("dialog", { name: "Dateibefehle und Einstellungen", exact: true });
+      await expect(menu.getByRole("button")).toHaveText(["Neuer Plan…", "Speichern unter", "Datei schließen", "Einstellungen…"]);
+      const [last, settings] = await Promise.all(
+        ["Datei schließen", "Einstellungen…"].map((name) => menu.getByRole("button", { name, exact: true }).boundingBox()),
+      );
+      const [above, below] = await Promise.all(["Speichern unter", "Datei schließen"].map((name) => menu.getByRole("button", { name, exact: true }).boundingBox()));
+      // Set apart: twice the gap of the file commands.
+      expect(settings!.y - last!.y).toBeGreaterThan(below!.y - above!.y);
       await menu.getByRole("button", { name: "Neuer Plan…", exact: true }).click();
       await expect(menu).toBeHidden();
       const dialog = page.getByRole("dialog", { name: "Neuer Plan" });

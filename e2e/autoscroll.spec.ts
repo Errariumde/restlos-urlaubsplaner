@@ -8,10 +8,10 @@
 // through 2027.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayFromYmd } from "../src/engine/days.ts";
-import { expectNoPageProblems, openApp, openExampleFromStart } from "./helpers.ts";
+import { expectNoPageProblems, hintLive, openApp, openExampleFromStart } from "./helpers.ts";
 
 const cell = (page: Page, month: number, day: number): Locator => page.locator(`[data-day="${String(dayFromYmd(2027, month, day))}"]`);
-const hint = (page: Page): Locator => page.locator('[aria-live="polite"]');
+const hint = hintLive;
 
 async function centre(locator: Locator): Promise<{ x: number; y: number }> {
   const box = await locator.boundingBox();

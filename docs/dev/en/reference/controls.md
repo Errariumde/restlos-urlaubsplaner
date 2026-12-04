@@ -7,7 +7,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 The controls are the app's own Svelte components in `src/ui/controls/`. The app uses no component library, no icon package and no CSS framework. It has no date picker: days are chosen in the calendar. The reasons are in [UI principles](../explanation/ui-principles.md#why).
 
-The UI shows no control for a feature that isn't built: no disabled placeholder and no button that does nothing. The start screen has only "New plan", "Open file" and "View example" ([Start screen](start-screen.md)), and the overdraft line has no "Change allowance" ([Overdraft](allowance-display.md#overdraft)).
+The UI shows no control for a feature that isn't built: no disabled placeholder and no button that does nothing. The start screen has only the language switch, "Settings…", "New plan", "Open file" and "View example" ([Start screen](start-screen.md)), and the overdraft line has no "Change allowance" ([Overdraft](allowance-display.md#overdraft)).
 
 ## Styles
 
@@ -68,10 +68,10 @@ The contrast of the border is under [Contrast](colors.md#contrast), the focus ou
 - **Primary button:** `Button` with `variant="primary"` is filled with `--r-primary`, `--r-primary-hover` on hover, with text in `--r-on-primary` ([Primary action colour](colors.md#primary-action-colour)). It keeps the border and the bottom edge.
 - **Pressed toggle:** a control with `aria-pressed="true"` is filled with `--r-primary`, `--r-primary-hover` on hover, with text in `--r-on-primary`. It keeps the border, its bottom edge has the border colour, and a 1px ring in `--r-on-primary` lies inside the border.
 - **Disabled:** a disabled control has an opacity of 0.5, its bottom edge has the border colour, and hover and pressing do not change it. A control with `aria-disabled="true"` looks the same.
-- **Unavailable for a moment:** a button that is unavailable only for a moment, such as the add buttons of the [Kalenderquellen](calendar-sources.md#dialog) dialog while a picked file is read, is `Button` with `ariaDisabled`: it sets `aria-disabled="true"`, ignores clicks and keeps the focus. A button that stays unavailable uses `disabled`, which takes it out of the Tab order.
+- **Unavailable for a moment:** a button that is unavailable only for a moment, such as the add buttons of the [Kalenderquellen](calendar-sources.md#dialog) dialog while a picked file is read or "Importieren…" ("Import…") of the [settings dialog](settings.md#export-and-import), is `Button` with `ariaDisabled`: it sets `aria-disabled="true"`, ignores clicks and keeps the focus. A button that stays unavailable uses `disabled`, which takes it out of the Tab order.
 - **Hover:** a hover rule changes only the look of a control that shows anyway: its fill, border, ring or underline. No control shows only on hover. A day cell's `title` repeats its label and holds no action.
 - **Buttons with a look of their own:** three kinds of button don't use the class `control`. The [calendar week](calendar-views.md#calendar-weeks) numbers are small boxes in the weekend colour, the switches of the [leave bar](day-detail.md#switches) are parts of the bar, and the rows of the problems list are text underlined like a link ([Allowance panel](problems.md#allowance-panel)).
-- **One primary button per area:** an area has at most one primary button. The primary buttons are "Neuer Plan" ("New plan") on the start screen, "Ganzer Tag" ("Full day") in the selection bar, "Speichern" ("Save") in the [prompt over unsaved changes](file-operations.md#unsaved-changes), "Datei wählen…" ("Choose file…") in the [Open dialog](file-operations.md#open-dialog), "Ohne diese Teile öffnen" ("Open without these parts"), "Plan damit anlegen" ("Create a plan from it"), "Plan ohne diese Teile anlegen" ("Create a plan without these parts") or "OK" in the [open dialog](file-operations.md#opening), "Andere Datei wählen…" ("Choose another file…") on its [plan-file page](file-operations.md#within-a-new-run), "Weiter" ("Continue"), "Plan anlegen" ("Create plan") or, on the [next-period page](new-plan.md#create-of-the-next-period), "Ohne diesen Urlaub anlegen" ("Create without this leave") in the [New dialog](new-plan.md#dialog), and "Übernehmen" ("Apply") in the [Plan settings](plan-settings.md#dialog) dialog.
+- **One primary button per area:** an area has at most one primary button. The primary buttons are "Neuer Plan" ("New plan") on the start screen, "Ganzer Tag" ("Full day") in the selection bar, "Speichern" ("Save") in the [prompt over unsaved changes](file-operations.md#unsaved-changes), "Datei wählen…" ("Choose file…") in the [Open dialog](file-operations.md#open-dialog), "Ohne diese Teile öffnen" ("Open without these parts"), "Plan damit anlegen" ("Create a plan from it"), "Plan ohne diese Teile anlegen" ("Create a plan without these parts") or "OK" in the [open dialog](file-operations.md#opening), "Andere Datei wählen…" ("Choose another file…") on its [plan-file page](file-operations.md#within-a-new-run), "Weiter" ("Continue"), "Plan anlegen" ("Create plan") or, on the [next-period page](new-plan.md#create-of-the-next-period), "Ohne diesen Urlaub anlegen" ("Create without this leave") in the [New dialog](new-plan.md#dialog), "Übernehmen" ("Apply") in the [Plan settings](plan-settings.md#dialog) dialog, and "Übernehmen" on the [import page](settings.md#import-page) of the settings dialog.
 
 ## Wide toolbar
 
@@ -109,12 +109,12 @@ The compact toolbar has no groups ([More menu](#more-menu)).
 
 ## File menu
 
-"Datei" ("File", `toolbar.file`) is a `Button` on the wide toolbar, after the Save button. It opens and closes the File menu, a dialog named "Dateibefehle" ("File commands", `toolbar.fileLabel`) with the id `toolbar-file`. The button is pressed (`aria-pressed="true"`) while the menu is open.
+"Datei" ("File", `toolbar.file`) is a `Button` on the wide toolbar, after the Save button. It opens and closes the File menu, a dialog named "Dateibefehle und Einstellungen" ("File commands and settings", `toolbar.fileLabel`) with the id `toolbar-file`. The button is pressed (`aria-pressed="true"`) while the menu is open.
 
 - **Form:** like the [More menu](#more-menu), a bottom sheet when the primary pointer is coarse, a popover at "Datei" otherwise. Escape closes it, and the focus goes back to "Datei".
-- **Content:** plain buttons, no menubar and no `role="menu"` ([Settings switches](#settings-switches)): "Neuer Plan…" ("New plan…", `toolbar.newPlan`), which runs [New](file-operations.md#new), "Speichern unter" ("Save as", `toolbar.saveAs`), which runs [Save as](file-operations.md#save-as), and "Datei schließen" ("Close file", `toolbar.close`), which runs [Close](file-operations.md#close).
+- **Content:** plain buttons, no menubar and no `role="menu"` ([Settings switches](#settings-switches)): "Neuer Plan…" ("New plan…", `toolbar.newPlan`), which runs [New](file-operations.md#new), "Speichern unter" ("Save as", `toolbar.saveAs`), which runs [Save as](file-operations.md#save-as), and "Datei schließen" ("Close file", `toolbar.close`), which runs [Close](file-operations.md#close). Last, "Einstellungen…" ("Settings…", `settings.open`) opens the [settings dialog](settings.md), set apart from them by a gap twice the menu's own.
 - **A command's click** closes the menu first, gives the focus to "Datei" and runs the command inside the same click, with "Datei" as the opener.
-- **Compact toolbar:** there is no File menu. Its commands are at the top of the More menu.
+- **Compact toolbar:** there is no File menu. Its file commands are at the top of the More menu, and "Einstellungen…" is its last control.
 - **Narrowing:** when the toolbar becomes compact, the File menu closes, and it stays closed when the toolbar is wide again.
 
 ## Plan menu
@@ -137,6 +137,7 @@ The compact toolbar changes the toolbar (`src/ui/screens/Toolbar.svelte`):
 - The [Save button](#save-button) stays on the bar as an icon button, its first control.
 - The File menu's "Neuer Plan…" ("New plan…"), the button "Öffnen" ("Open"), and the File menu's "Speichern unter" ("Save as") and "Datei schließen" ("Close file") move to the top of the More menu, in this order. The Plan menu's "Planeinstellungen…" ("Plan settings…") and "Kalenderquellen…" ("Calendar sources…") follow them, in this order, set apart from them by a gap twice the menu's own. A click on "Neuer Plan…", "Speichern unter", "Datei schließen", "Planeinstellungen…" or "Kalenderquellen…" closes the menu, gives the focus to "Mehr" ("More") and runs its command with "Mehr" as the opener, as "Öffnen" does.
 - The checkboxes "Kalenderwochen" ("Calendar weeks") and "Nach Wochentag ausrichten" ("Align by weekday"), the mode switch and the language switch move into the More menu.
+- "Einstellungen…" ("Settings…"), which opens the [settings dialog](settings.md), is the last control of the More menu, set apart by the same gap. Its click closes the menu and gives the focus to "Mehr", the opener.
 - "Rückgängig" ("Undo") and "Wiederholen" ("Redo") stay on the bar, and so does "Auswählen" ("Select") when it shows ([Touch](calendar-interaction.md#touch)).
 - The icon button "Mehr" ("More") at the end of the bar opens and closes the menu. It is pressed (`aria-pressed="true"`) while the menu is open.
 
@@ -156,6 +157,7 @@ A settings switch is a native checkbox: `src/ui/controls/Checkbox.svelte` render
 - The mixed state shows as the browser's `indeterminate` box.
 - The checkbox shows the state its owner holds: a click asks the owner to change it.
 - Its label is its text only. `describedby` names the ids of the texts that describe it, such as an explanation below it, as `aria-describedby`. `labelId` gives the label's text an id, so another control's name can include it.
+- With `ariaDisabled` the checkbox is unavailable for a reason that its description gives (`aria-disabled`): it looks disabled and keeps its Tab stop and the focus, and a press changes nothing.
 - A bindable `element`, the `<input>`, is for the owner's focus.
 
 The More menu shows the same checkboxes. The app has no menu with `menuitemcheckbox` items.
@@ -244,15 +246,16 @@ The app's dialogs are three components, each with an accessible name of its own.
 - It has the icon button "Schließen" ("Close"). On opening, the focus goes to its first focusable element, that button.
 - Escape, "Schließen" and a press that starts and ends on the shade close it. The focus then goes back to the element that opened it.
 
-**Dialog** (`src/ui/controls/Dialog.svelte`): a modal `<dialog>` in the middle of the window, at most 40rem wide with at least 1rem of the window on each side, and at most 85 % of the window's height. Its title is a level-2 heading and its accessible name. With `describedby`, the element of that id inside the dialog is its description (`aria-describedby`), read when it opens, such as the New dialog's line naming a rule set. The content scrolls between the title and the buttons at the end. With `footer`, what it renders stays in view directly above the buttons, outside the scrolling content, and takes no space while it renders nothing; the Plan settings dialog keeps its warnings there.
+**Dialog** (`src/ui/controls/Dialog.svelte`): a modal `<dialog>` in the middle of the window, at most 40rem wide with at least 1rem of the window on each side, and at most 85 % of the window's height. Its title is a level-2 heading and its accessible name. With `describedby`, the elements of those ids inside the dialog are its description (`aria-describedby`), read when it opens, such as the New dialog's line naming a rule set. The content scrolls between the title and the buttons at the end. With `footer`, what it renders stays in view directly above the buttons, outside the scrolling content, and takes no space while it renders nothing; the Plan settings dialog keeps its warnings there, and the settings dialog its live line and the refusal of a file.
 
 - `showModal()` opens it. The page behind it is shaded and inert.
-- On opening, the focus goes to the first enabled button at the end. With `initialFocus`, it goes to that element instead, such as the heading of the New dialog's ways-in page, which has `tabindex="-1"`. With `titleFocus`, the title gets `tabindex="-1"` and takes the focus, as in the Plan settings dialog.
+- On opening, the focus goes to the first enabled button at the end. With `initialFocus`, it goes to that element instead, such as the heading of the New dialog's ways-in page, which has `tabindex="-1"`. With `titleFocus`, the title gets `tabindex="-1"` and takes the focus, as in the Plan settings dialog and the settings dialog.
 - While the content is taller than its box, the box is a Tab stop, a `group` named by the title, so keys scroll it. A `ResizeObserver` on the box and its content keeps this up to date.
 - With `scrollCue`, a shadow at the box's top or bottom edge shows while content lies beyond that edge. It is made of backgrounds alone: covers in the dialog's colour that scroll with the content (`background-attachment: local`) hide the shadows at an edge the content reaches. Forced colours drop it.
-- Escape asks the dialog's owner, which closes it: Escape is the cancel button, or the OK button where OK is the only choice. A close the browser makes itself, such as Chromium's on a second Escape, asks the owner the same way. A `cancel` event that bubbles up from an element inside the dialog, such as a file input's when its picker closes without a file, is no Escape: the dialog stays open (`e2e/calendar-sources.spec.ts`).
+- With `page`, the name of the page of a dialog with several, a change scrolls the content to its top, before the owner moves the focus, and counts as a change for a [double press](calendar-interaction.md#double-press). With `pageCounts` false it doesn't count there, as in the open dialog, which names its buttons to that rule itself. The settings dialog uses it for its [import](settings.md#import-page) and [confirmation](settings.md#confirmation-page) pages, the open dialog for its steps.
+- Escape asks the dialog's owner, which closes it: Escape is the cancel button, or the OK button where OK is the only choice. A close the browser makes itself, such as Chromium's on a second Escape, asks the owner the same way. With `stays` the dialog opens again when the owner answers it with another page, as the [open dialog](file-operations.md#the-page-for-a-copy) can. A `cancel` event that bubbles up from an element inside the dialog, such as a file input's when its picker closes without a file, is no Escape: the dialog stays open (`e2e/calendar-sources.spec.ts`).
 - A click on the shade does nothing.
-- On close, the focus goes back to the element that opened it: the one the owner names, else the one that had the focus when it opened, if that is still on the page. With `returnFocus` false, read at the close, it gives no focus back and the owner moves it, as the New dialog does after a successful Create.
+- On close, the focus goes back to the element that opened it: the one the owner names, else the one that had the focus when it opened, if that is still on the page. When both are gone, such as after the toolbar changed its form, it goes to the screen's level-1 heading (`h1` with `tabindex="-1"`), but only if it is lost: nothing on the page outside the closed dialog has it. A screen that replaced another has focused its heading by then. With `returnFocus` false, read at the close, it gives no focus back and the owner moves it, as the New dialog does after a successful Create.
 
 | Use | Form |
 | --- | --- |
@@ -266,6 +269,7 @@ The app's dialogs are three components, each with an accessible name of its own.
 | prompt over unsaved changes before Open, before New and before Close | dialog |
 | New dialog | dialog |
 | Plan settings dialog | dialog |
+| [settings dialog](settings.md) | dialog |
 
 ## Fonts
 

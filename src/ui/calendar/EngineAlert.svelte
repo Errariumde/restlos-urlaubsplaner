@@ -22,7 +22,7 @@ SPDX-License-Identifier: EUPL-1.2
 {#if app.engineError}
   {#key app.engineErrorCount}
     <p class={["engine-error", { band }]} role="alert" bind:offsetHeight={size}>
-      {app.engineError === "dead" ? i18n.t("main.engineDead") : i18n.t("main.engineFailed")}
+      {app.engineError === "dead" ? i18n.t("main.engineDead", { copy: app.recovery?.afterDeath ?? "none" }) : i18n.t("main.engineFailed")}
     </p>
   {/key}
 {/if}

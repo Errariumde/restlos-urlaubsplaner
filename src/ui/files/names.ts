@@ -38,18 +38,24 @@ function leading(text: string, max: number, maxBytes: number): string {
  * Reduces a text to a base name that every file system takes: NFC, letters, marks, decimal digits,
  * space, `-`, `_`, `.`, `(` and `)` kept, anything else a `-`; runs of spaces and of `-` collapsed;
  * edges of dots, spaces and `-` cut; at most 100 code points and 200 UTF-8 bytes, cut at whole code
- * points, with the edges cut again; `restlos` when nothing is left; and a Windows device name gets
+ * points, with the edges cut again; "" when nothing is left; and a Windows device name gets
  * `_` appended.
  */
-export function safeBase(raw: string): string {
+export function usableBase(raw: string): string {
   const kept = raw.normalize("NFC").replace(/[^\p{L}\p{M}\p{Nd} \-_.()]/gu, "-");
   let base = trimEdges(kept.replace(/ {2,}/gu, " ").replace(/-{2,}/gu, "-"));
   base = trimEdges(leading(base, MAX_BASE, MAX_BASE_BYTES));
-  if (base === "") return FALLBACK;
+  if (base === "") return "";
   const dot = base.indexOf(".");
   const head = dot < 0 ? base : base.slice(0, dot);
   if (DEVICE_NAME.test(head)) base = head + "_" + (dot < 0 ? "" : base.slice(dot));
   return base;
+}
+
+/** `usableBase`, or `restlos` when nothing is left. */
+export function safeBase(raw: string): string {
+  const base = usableBase(raw);
+  return base === "" ? FALLBACK : base;
 }
 
 /**
