@@ -79,9 +79,18 @@ export function leaveText(view: DayLeaveView, i18n: { t: Translate; locale: Loca
   return items.length === 0 ? t("day.leave.none") : formatList(items, locale);
 }
 
+/** Whether a day has a note or required work changed by hand (`PlanState.byHand`). */
+export interface CellByHand {
+  readonly note: boolean;
+  readonly override: boolean;
+}
+
+const NOT_BY_HAND: CellByHand = { note: false, override: false };
+
 /**
- * The screen-reader text of a day: date, kind, leave, cost, the calendar sources that include it and its problems.
- * `sourceNames` are the names of those sources, already resolved to the UI language.
+ * The screen-reader text of a day: date, kind, a change by hand and a note, leave, cost, the calendar sources that
+ * include it and its problems. `sourceNames` are the names of those sources, already resolved to the UI language.
+ * A note is only named, never read out: its text is in the day detail.
  */
 export function cellLabel(
   day: DayResult,
@@ -89,6 +98,7 @@ export function cellLabel(
   i18n: { t: Translate; locale: Locale },
   sourceNames: readonly string[] = [],
   problems: readonly Problem["code"][] = [],
+  byHand: CellByHand = NOT_BY_HAND,
 ): string {
   const { t, locale } = i18n;
   const cost = day.evaluation.cost;
@@ -96,6 +106,8 @@ export function cellLabel(
     date: formatDate(day.day, locale, "long"),
     kind: kindOf(day, meta),
     name: holidayName(day, meta, i18n),
+    override: byHand.override ? "yes" : "no",
+    note: byHand.note ? "yes" : "no",
     leave: leaveText(dayLeave(day), i18n),
     hasCost: cost > 0 ? "yes" : "no",
     cost: formatDays(cost, locale),

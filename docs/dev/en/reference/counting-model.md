@@ -53,6 +53,8 @@ Where partial leave lies also decides:
 
 Where the free time lies when several layers give the same value: [Part](day-rules-format.md#part). The source types are listed in [Types](file-format.md#types). Mandatory leave, time off needed, `info` sources and leave from another plan are no layers: they don't change the required work.
 
+Dismissing a time-off need for one day adds the date to the entry's exceptions, or removes a single-date entry of that date; the required work stays as it is ([Time off needed](file-format.md#time-off-needed), [Problems, Allowance panel](problems.md#allowance-panel)).
+
 The result, `RequiredWork`, records where the value comes from:
 
 - `value`: the required work;

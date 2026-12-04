@@ -401,6 +401,46 @@ describe("engine failures on the main screen", () => {
   });
 });
 
+describe("app.dayByHand", () => {
+  const byHand = { note: "Arzt", computed: { required: 480, free: "end" } } as const;
+
+  it("passes the day to the plan's worker and gives its answer", async () => {
+    const worker = await openPlan(1);
+    const day = dayFromYmd(2027, 5, 3);
+    const asked = app.dayByHand(day);
+    expect(worker.received.at(-1)).toMatchObject({ type: "dayByHand", day });
+    worker.answer("dayByHand", { type: "dayByHand", dayByHand: byHand });
+    await expect(asked).resolves.toEqual(byHand);
+  });
+
+  it("gives undefined for an answer of a worker stopped because another file was accepted", async () => {
+    await openPlan(1);
+    const asked = app.dayByHand(dayFromYmd(2027, 5, 3));
+    await openPlan(2);
+    await expect(asked).resolves.toBeUndefined();
+    expect(app.engineError).toBeUndefined();
+  });
+});
+
+describe("app.byHandList", () => {
+  const listed = { rows: [{ kind: "note", day: 9500, inPeriod: true, text: "Arzt", cut: false }], moreExceptions: 4 } as const;
+
+  it("asks the plan's worker for the list's rows and gives its answer", async () => {
+    const worker = await openPlan(1);
+    const asked = app.byHandList();
+    expect(worker.received.at(-1)).toMatchObject({ type: "byHandList" });
+    worker.answer("byHandList", { type: "byHandList", list: listed });
+    await expect(asked).resolves.toEqual(listed);
+  });
+
+  it("gives undefined for a rule set on screen without asking the worker", async () => {
+    const worker = await openPlan(1);
+    app.state = { ...state(1), meta: { period, kind: "ruleSet" } } as unknown as PlanState;
+    await expect(app.byHandList()).resolves.toBeUndefined();
+    expect(worker.received.filter((r) => r.type === "byHandList")).toHaveLength(0);
+  });
+});
+
 describe("app.edit", () => {
   const rename = { kind: "sourceRename", id: "project", name: "Release" } as const;
   const names = { de: "Projektphase", en: "Project phase" };
@@ -429,6 +469,68 @@ describe("app.edit", () => {
     expect(app.applying).toBe(false);
     expect(error).not.toHaveBeenCalled();
     error.mockRestore();
+  });
+
+  it("returns the source a refused exception names, and the plain reason without one, which the hint line says", async () => {
+    const worker = await openPlan(1);
+    const unnamed = { ...state(1), meta: { period, sources: [] } } as unknown as PlanState;
+    app.state = unnamed;
+    const except = { kind: "needException", day: 9500, sourceIds: ["kita", "schule"] } as const;
+    const full = app.edit(except, { de: "", en: "" });
+    worker.answer("edit", { type: "failed", message: "An entry of schule already has 400 except dates", edit: "except", sourceId: "schule" });
+    await expect(full).resolves.toEqual({ reason: "except", sourceId: "schule" });
+    expect(app.status).toEqual({ kind: "exceptRefused", reason: "except", name: "schule" });
+    const unknown = app.edit(except, { de: "", en: "" });
+    worker.answer("edit", { type: "failed", message: "The plan has no source schule", edit: "unknownSource" });
+    await expect(unknown).resolves.toBe("unknownSource");
+    expect(app.status).toEqual({ kind: "exceptRefused", reason: "unknownSource" });
+    const tooLarge = app.edit(except, { de: "", en: "" });
+    worker.answer("edit", { type: "failed", message: "The file would be too large", edit: "fileBytes" });
+    await expect(tooLarge).resolves.toBe("fileBytes");
+    expect(app.status).toEqual({ kind: "exceptRefused", reason: "fileBytes" });
+    expect(app.state).toEqual(unnamed);
+    expect(app.engineError).toBeUndefined();
+  });
+
+  it("says what an exception edit did and names the source of a refused one in the hint line", async () => {
+    const worker = await openPlan(1);
+    const sources = [{ id: "kita", name: { de: "Kita", en: "Daycare" } }, { id: "schule", name: "Schule" }];
+    const withSources = { ...undoable(1), meta: { period, sources } } as unknown as PlanState;
+    app.state = withSources;
+    const except = { kind: "needException", day: 9500, sourceIds: ["kita", "schule"] } as const;
+    const adding = app.edit(except, { de: "", en: "" });
+    const added = { kind: "needException", day: 9500, names: [{ de: "Kita", en: "Daycare" }, "Schule"] } as const;
+    worker.answer("edit", { type: "state", state: withSources, step: added });
+    await adding;
+    expect(app.status).toEqual({ kind: "edited", step: added });
+    const removing = app.edit({ kind: "needExceptionRemove", day: 9500, sourceId: "kita" }, { de: "", en: "" });
+    const removed = { kind: "needExceptionRemove", day: 9500, name: { de: "Kita", en: "Daycare" } } as const;
+    worker.answer("edit", { type: "state", state: withSources, step: removed });
+    await removing;
+    expect(app.status).toEqual({ kind: "edited", step: removed });
+    const full = app.edit(except, { de: "", en: "" });
+    worker.answer("edit", { type: "failed", message: "An entry of schule already has 400 except dates", edit: "except", sourceId: "schule" });
+    await expect(full).resolves.toEqual({ reason: "except", sourceId: "schule" });
+    expect(app.status).toEqual({ kind: "exceptRefused", reason: "except", name: "Schule" });
+  });
+
+  it("marks a note or a change removed from the list", async () => {
+    const worker = await openPlan(1);
+    app.state = undoable(1);
+    const removing = app.edit({ kind: "note", day: 100, text: null }, { de: "", en: "" }, { listed: true });
+    worker.answer("edit", { type: "state", state: undoable(1), step: { kind: "note", day: 100, removed: true } });
+    await removing;
+    expect(app.status).toEqual({ kind: "edited", step: { kind: "note", day: 100, removed: true }, listed: true });
+  });
+
+  it("marks an exception removed from the list", async () => {
+    const worker = await openPlan(1);
+    app.state = undoable(1);
+    const removing = app.edit({ kind: "needExceptionRemove", day: 9500, sourceId: "kita" }, { de: "", en: "" }, { listed: true });
+    const removed = { kind: "needExceptionRemove", day: 9500, name: { de: "Kita", en: "Daycare" } } as const;
+    worker.answer("edit", { type: "state", state: undoable(1), step: removed });
+    await removing;
+    expect(app.status).toEqual({ kind: "edited", step: removed, listed: true });
   });
 
   it("returns false and shows the failure when the worker fails without a reason or dies", async () => {
@@ -488,6 +590,34 @@ describe("app.edit", () => {
     worker.answer("edit", { type: "state", state: undoable(5) });
     await renaming;
     expect(app.status).toBeUndefined();
+  });
+
+  it("names a day's note and its required work after an edit that made a step, says nothing after one that made none, and counts problems the change added", async () => {
+    const worker = await openPlan(1);
+    const withProblems = (count: number): PlanState => ({ ...undoable(1), result: { ...undoable(1).result, problems: Array.from({ length: count }, () => ({})) } }) as unknown as PlanState;
+    app.state = withProblems(1);
+    const noting = app.edit({ kind: "note", day: 100, text: "Zahnarzt" }, { de: "", en: "" });
+    worker.answer("edit", { type: "state", state: withProblems(1), step: { kind: "note", day: 100, removed: false } });
+    await noting;
+    expect(app.status).toEqual({ kind: "edited", step: { kind: "note", day: 100, removed: false } });
+    // An empty note on a day without one changes nothing: no step comes back, and nothing is said.
+    const empty = app.edit({ kind: "note", day: 101, text: null }, { de: "", en: "" });
+    worker.answer("edit", { type: "state", state: withProblems(1) });
+    await empty;
+    expect(app.status).toBeUndefined();
+    // "Wie berechnet" on a day without a change neither.
+    const computed = app.edit({ kind: "override", day: 101, required: null }, { de: "", en: "" });
+    worker.answer("edit", { type: "state", state: withProblems(1) });
+    await computed;
+    expect(app.status).toBeUndefined();
+    const lowering = app.edit({ kind: "override", day: 100, required: 0 }, { de: "", en: "" });
+    worker.answer("edit", { type: "state", state: withProblems(3), step: { kind: "override", day: 100, removed: false } });
+    await lowering;
+    expect(app.status).toEqual({ kind: "edited", step: { kind: "override", day: 100, removed: false }, problems: 3 });
+    const removing = app.edit({ kind: "override", day: 100, required: null }, { de: "", en: "" });
+    worker.answer("edit", { type: "state", state: withProblems(1), step: { kind: "override", day: 100, removed: true } });
+    await removing;
+    expect(app.status).toEqual({ kind: "edited", step: { kind: "override", day: 100, removed: true } });
   });
 
   describe("the focused day after a period change", () => {
@@ -1716,6 +1846,14 @@ describe("app.save", () => {
       expect(worker.received.slice(sent)).toEqual([]);
       expect(app.hint).toBeUndefined();
       expect(app.leaveChanged).toBe(false);
+    });
+
+    it("asks the worker for no day's note or change: dayByHand gives undefined", async () => {
+      const worker = await pickRuleSet(picked("firma.regeln.json"));
+      await edit(worker);
+      const sent = worker.received.length;
+      await expect(app.dayByHand(dayFromYmd(2027, 6, 14))).resolves.toBeUndefined();
+      expect(worker.received.slice(sent)).toEqual([]);
     });
 
     it("has no selection mode and no next period", async () => {

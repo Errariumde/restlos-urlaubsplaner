@@ -5,6 +5,7 @@
 // the day's label, the list in the allowance panel and the day's detail all use the same sentences.
 import type { Problem } from "../../engine/counting/plan.ts";
 import type { DayNumber } from "../../engine/days.ts";
+import type { PlanEdit } from "../../engine/file/edit.ts";
 import { textFor } from "../../engine/file/text.ts";
 import { formatDate, formatList } from "../i18n/format.ts";
 import { textLanguage, type Locale } from "../i18n/locale.ts";
@@ -81,4 +82,31 @@ export function problemRow(problem: Problem, i18n: { t: Translate; locale: Local
     date: formatDate(problem.day, i18n.locale, "dayMonth"),
     problem: meta === undefined ? problemText(problem.code, (key, args) => i18n.t(key, args)) : problemSentence(problem, meta, i18n),
   });
+}
+
+/** A time-off need not covered on its day: the one problem a person can dismiss for that day. */
+export type NeedProblem = Extract<Problem, { code: "uncoveredNeed" }>;
+
+/**
+ * What a row of the allowance panel's problem list offers: `jump` shows the day's detail, for a day the calendar
+ * shows (`showable`); `action` is a second button, "An diesem Tag nicht nötig" on a time-off need when the panel
+ * can dismiss one (`dismiss`), or "Urlaub entfernen" on leave outside the period, whose day the calendar can't show,
+ * when the panel can remove leave (`remove`). Every other row offers the jump alone, or nothing.
+ */
+export function problemControls(
+  problem: Problem,
+  can: { readonly showable: boolean; readonly remove: boolean; readonly dismiss: boolean },
+): { jump: boolean; action?: "removeLeave" | "dismissNeed" } {
+  if (can.showable) return problem.code === "uncoveredNeed" && can.dismiss ? { jump: true, action: "dismissNeed" } : { jump: true };
+  return problem.code === "leaveOutsidePeriod" && can.remove ? { jump: false, action: "removeLeave" } : { jump: false };
+}
+
+/** The name of a time-off need's "An diesem Tag nicht nötig": its text, which the name contains, and the day it dismisses the need on. */
+export function dismissNeedLabel(problem: NeedProblem, i18n: { t: Translate; locale: Locale }): string {
+  return i18n.t("needException.dismissOn", { date: formatDate(problem.day, i18n.locale, "dayMonth") });
+}
+
+/** The edit that dismisses a time-off need on its day, for every source of the problem: one change, one undo step. */
+export function dismissNeedEdit(problem: NeedProblem): Extract<PlanEdit, { kind: "needException" }> {
+  return { kind: "needException", day: problem.day, sourceIds: [...problem.sourceIds] };
 }

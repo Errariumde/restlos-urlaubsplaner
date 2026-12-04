@@ -70,7 +70,7 @@ A day cell shows one day. Its tooltip, also its name for screen readers, says in
 
 **Marks:** a ring marks today, an outline the focused day, and other rings the selected days and the day under the pointer. While dragging, the cells show the days that would change.
 
-Every cell shows its day number. A day with a problem has its day number on a filled box ([Problems](#problems)). The legend of the allowance panel names the marks that the calendar draws ([Allowance](#allowance-bar)). Where public holidays and day rules come from is in [Holidays and day rules](day-rules).
+Every cell shows its day number. A day with a problem has its day number on a filled box ([Problems](#problems)). A day with a note or with required work changed by hand has a small triangle in its top corner at the start; the [day detail](day-detail) shows the note and the change. The legend of the allowance panel names the marks that the calendar draws, apart from the "+" of the lanes ([Allowance](#allowance-bar)). Where public holidays and day rules come from is in [Holidays and day rules](day-rules).
 
 ## Marking leave {#marking}
 
@@ -171,7 +171,7 @@ The panel shows, from top to bottom:
 
 - {ui:legend.leave}, {ui:legend.mandatory} and {ui:legend.otherPlan};
 - {ui:legend.weekend}, {ui:legend.holiday}, {ui:legend.halfRequired} for required work above 0 and below a full day, and {ui:legend.free} for a day off for another reason;
-- {ui:legend.problem};
+- {ui:legend.problem} and {ui:legend.byHand}, the triangle in the corner;
 - then each visible calendar source with an entry in the plan period, with a line in the colour and style of its lanes.
 
 The legend ends with {ui:legend.editSources}, or {ui:legend.addSource} while the plan has no calendar source. It opens [Calendar sources](calendar-sources).
@@ -204,6 +204,8 @@ Apart from leave outside the plan period, only days in the plan period have prob
 
 A day outside the plan period isn't in the calendar. Its row ends with the button {ui:allowance.removeLeave}, which removes that day's own leave as one change and one undo step. The hint line states the result, and the details stay open.
 
+**{ui:needException.dismiss}:** the row of time off needed has this button on a second line. It takes the day out of the time-off needs of the problem, as one change and one undo step, and the problem goes. The hint line states the result, and the focus moves to the next row. The dialog [Notes and days changed by hand](notes-and-changes#exceptions) lists these exceptions and gives a day back.
+
 **In the compact bar:** the number of problems follows the days left, in the overdraft colour. The list is in the details.
 
-**In the day detail:** the list {ui:detail.problems} holds the sentences of the day.
+**In the day detail:** the list {ui:detail.problems} holds the sentences of the day. Time off needed has the button {ui:needException.dismiss} there too.

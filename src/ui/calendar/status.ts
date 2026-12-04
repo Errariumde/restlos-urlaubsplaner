@@ -2,23 +2,25 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 // What the hint line says after a change (docs/dev/en/reference/screen-sizes.md, "Hint line"): the changed day's
-// leave, the number of changed days, an edit of the plan settings, the result of a calendar source or template edit, or undo
+// leave, the number of changed days, an edit of the plan settings, a day's note, required work or exceptions, the result of a calendar source or template edit, or undo
 // and redo with the step they moved over, an update from a rule set with the number of changes it took, then the
 // allowance left or how far it is exceeded; why a key did nothing, also that a rule set on screen has no leave and why
 // it can't be shown in a preview year; the name the plan or a rule set from it was saved or
 // downloaded as; the revision a rule set on screen was saved as; that an update only recorded a rule set's revision; that a rule set picked for an update wasn't read
 // while a file opened or a save ran; that a copy was restored; or that a recovery
-// copy failed, after the status before.
+// copy failed, after the status before; or that a day couldn't be taken out of time-off needs.
 // The status is kept structured and turned into words from the current plan, so a language switch re-renders it and
 // it stays true until the next preview or change replaces it.
 import type { DayNumber } from "../../engine/days.ts";
 import { textFor } from "../../engine/file/text.ts";
-import { formatDate, formatDays, pluralCount } from "../i18n/format.ts";
+import type { Text } from "../../engine/file/types.ts";
+import { formatDate, formatDays, formatList, pluralCount } from "../i18n/format.ts";
 import { textLanguage, type Locale } from "../i18n/locale.ts";
 import type { SourceResult } from "../plan/sources/results.ts";
 import type { EditFailure } from "../../engine/file/edit.ts";
 import type { PlanState, StepLabel } from "../worker/protocol.ts";
 import { dayLeave } from "./day-leave.ts";
+import { amountText } from "./detail.ts";
 import { leaveText, type Translate } from "./label.ts";
 
 /** What the Vorlagen page's last action did to the template `name`: loaded, replaced by a file, removed, or images added. */
@@ -34,7 +36,24 @@ export type Status =
   | { readonly kind: "previewYearRefused"; readonly year: number; readonly reason: EditFailure }
   | { readonly kind: "day"; readonly day: DayNumber } // one day changed
   | { readonly kind: "days"; readonly count: number } // several days changed
-  | { readonly kind: "edited"; readonly step: StepLabel } // an edit of the plan's terms or sources
+  /**
+   * An edit of the plan's terms, sources, a day's note or its required work, or a day taken out of time-off needs or
+   * put back; `problems`, the plan's problems after a change of required work that added problems; `listed`, a note,
+   * a change or an exception removed from the list of notes and days changed by hand; `withYear`, the date with its
+   * year, as that list's remove button named it.
+   */
+  | {
+      readonly kind: "edited";
+      readonly step: StepLabel;
+      readonly problems?: number | undefined;
+      readonly listed?: boolean | undefined;
+      readonly withYear?: boolean | undefined;
+    }
+  /**
+   * A day wasn't taken out of time-off needs: `except`, an entry of the source `name` that covers the day already has
+   * its 400 exceptions; `fileBytes`, the file would get too large; any other reason, a plain refusal.
+   */
+  | { readonly kind: "exceptRefused"; readonly reason: EditFailure; readonly name?: Text | undefined }
   | { readonly kind: "undo"; readonly step?: StepLabel | undefined } // `step`: the step undone, as the worker labels it
   | { readonly kind: "redo"; readonly step?: StepLabel | undefined }
   | { readonly kind: "source"; readonly result: SourceResult } // the last result the Kalenderquellen dialog stated
@@ -71,6 +90,10 @@ export function statusText(status: Status, state: PlanState | undefined, i18n: {
     return status.downloaded ? t("status.revisionDownloaded", { revision, name: status.name }) : t("status.revisionSaved", { revision });
   }
   if (status.kind === "ruleSetBusy") return t("updateRules.busy");
+  if (status.kind === "exceptRefused") {
+    const reason = status.reason === "except" && status.name !== undefined ? "except" : status.reason === "fileBytes" ? "fileBytes" : "other";
+    return t("needException.refused", { reason, name: status.name === undefined ? "" : textFor(status.name, textLanguage(locale)) });
+  }
   if (status.kind === "ruleSetRecorded") return t("status.ruleSetRecorded", { name: status.name, revision: String(status.revision) });
   if (status.kind === "restored") return t("status.restored", { kind: status.copy, name: status.name === "" ? t("restore.noName") : status.name });
   if (status.kind === "copyFailed") {
@@ -85,8 +108,18 @@ export function statusText(status: Status, state: PlanState | undefined, i18n: {
   const step = status.kind === "edited" || status.kind === "undo" || status.kind === "redo" ? status.step : undefined;
   const source = status.kind === "source" ? status.result : undefined;
   const template = status.kind === "template" ? status.result : undefined;
+  const byHand = step?.kind === "note" || step?.kind === "override" ? step : undefined;
+  // A step of one day: a note, a required work, or a day taken out of time-off needs or put back.
+  const stepDay = byHand?.day ?? (step?.kind === "needException" || step?.kind === "needExceptionRemove" ? step.day : undefined);
+  const names = step?.kind === "needException" ? step.names : [];
+  // A note or an exception changes no counting, so its result says nothing of the days left.
+  const uncounted = step?.kind === "note" || step?.kind === "needException" || step?.kind === "needExceptionRemove";
+  const valueDay = byHand?.kind === "override" && first !== undefined ? result.days[byHand.day - first] : undefined;
   // A rule set has no allowance: its texts end without the days left.
   const ruleSet = state.meta.kind === "ruleSet";
+  const withYear = status.kind === "edited" && status.withYear === true;
+  const date =
+    status.kind === "day" ? unbroken(formatDate(status.day, locale, "dayMonth")) : stepDay !== undefined ? unbroken(formatDate(stepDay, locale, withYear ? "short" : "dayMonth")) : "";
   const text = t("status.text", {
     kind: status.kind,
     // The step's kind; the catalog names the plan settings, the rule set settings and the source steps, and says only "undone" or
@@ -100,22 +133,39 @@ export function statusText(status: Status, state: PlanState | undefined, i18n: {
     uncovered: source?.kind === "added" ? (source.uncovered ?? 0) : 0,
     place: source?.kind === "moved" ? source.place : 0,
     places: source?.kind === "moved" ? source.count : 0,
-    date: status.kind === "day" ? unbroken(formatDate(status.day, locale, "dayMonth")) : "",
+    // The changed day, or the day of a note's, a required work's or an exception's step.
+    date,
+    // A short month that ends with a stop of its own ("11. Nov.") takes the place of the stop of a text that ends with
+    // the date, so that no text shows two stops in a row.
+    dateStop: date.endsWith(".") ? "yes" : "no",
+    removed: byHand?.removed === true ? "yes" : "no",
+    listed: status.kind === "edited" && status.listed === true ? "yes" : "no",
+    // The time-off needs a day was taken out of, each quoted, as a list in the UI language.
+    sources: formatList(
+      names.map((name) => t("needException.source", { name: textFor(name, textLanguage(locale)) })),
+      locale,
+    ),
+    // The required work a change by hand set, as the day has it now; none reads "frei" ("off"), as in the day detail.
+    value: valueDay === undefined ? "" : valueDay.required.value === 0 ? t("detail.off") : amountText(valueDay.required.value, i18n),
+    zero: valueDay?.required.value === 0 ? "yes" : "no",
+    problems: status.kind === "edited" ? (status.problems ?? 0) : 0,
     // A day the result doesn't cover lies far outside the plan period, where the only change is removing leave.
     leave: day === undefined ? t("day.leave.none") : leaveText(dayLeave(day), i18n),
     count: status.kind === "days" || status.kind === "rulesUpdated" ? status.count : 0,
-    over: ruleSet ? "none" : remaining < 0 ? "yes" : "no",
+    over: ruleSet || (status.kind === "edited" && uncounted) ? "none" : remaining < 0 ? "yes" : "no",
     amount: formatDays(Math.abs(remaining), locale),
     amountCount: pluralCount(remaining),
   });
-  return ruleSet ? text.trimEnd() : text;
+  return ruleSet || status.kind === "edited" ? text.trimEnd() : text;
 }
 
 /**
- * Whether the hint line's live region announces the status. A source or template edit's result shows beside it:
- * the live line of the Kalenderquellen dialog or the Vorlagen page announced it already.
+ * Whether the hint line's live region announces the status. A source or template edit's result and a removal from
+ * the list of notes and days changed by hand show beside it: the live line of the Kalenderquellen dialog, the
+ * Vorlagen page or the list announced it already.
  */
 export function announces(status: Status): boolean {
+  if (status.kind === "edited") return status.listed !== true;
   return status.kind !== "source" && status.kind !== "template";
 }
 

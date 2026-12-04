@@ -129,6 +129,22 @@ SPDX-License-Identifier: EUPL-1.2
       box-shadow: 0 0 0 1px var(--r-surface);
     }
 
+    /* A note or required work changed by hand: the cell's corner triangle with 6 px legs, in the text colour. */
+    .byHand .inner {
+      inset-block: 0 auto;
+      inset-inline: 0 auto;
+      inline-size: 6px;
+      block-size: 6px;
+      border-radius: 0;
+      border-start-start-radius: 3px;
+      background: var(--r-text);
+      clip-path: polygon(0 0, 100% 0, 0 100%);
+    }
+
+    .byHand:dir(rtl) .inner {
+      clip-path: polygon(0 0, 100% 0, 100% 100%);
+    }
+
     /* A calendar's lane: its accent in its line style. */
     .line {
       flex: none;
@@ -171,6 +187,10 @@ SPDX-License-Identifier: EUPL-1.2
       .problem .inner {
         background: CanvasText;
         box-shadow: 0 0 0 1px Canvas;
+      }
+
+      .byHand .inner {
+        background: CanvasText;
       }
 
       .line {

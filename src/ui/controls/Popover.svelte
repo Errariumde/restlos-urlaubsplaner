@@ -124,13 +124,14 @@ SPDX-License-Identifier: EUPL-1.2
         () => help,
         () => anchor,
       );
-      // A disabled control can't take the focus, nor does a help button (`data-help-button`) in the content; the
-      // popover itself does when nothing else can.
+      // A disabled control can't take the focus, nor does a help button (`data-help-button`) in the content, nor a
+      // control in an element marked `data-not-first`, such as the day detail's buttons at its end; the popover itself
+      // does when nothing else can.
       const first = [
         ...element.querySelectorAll<HTMLElement>(
           "button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])",
         ),
-      ].find((control) => control.closest("[data-help-button]") === null);
+      ].find((control) => control.closest("[data-help-button], [data-not-first]") === null);
       // Placed after showing, when the popover has a size, and before the focus moves in. The script's insets come
       // with the next update, so the focus doesn't scroll the page: the popover is fixed.
       place();

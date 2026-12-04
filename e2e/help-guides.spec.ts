@@ -298,9 +298,13 @@ test.describe("day-rules", () => {
     const help = await openThroughContents(page, DAY_RULES);
     for (const id of ["holidays", "rules", "outdated"]) await expect(anchor(page, id)).toHaveCount(1);
     await expect(topicLink(page, "Wie restlos Urlaub zählt")).not.toHaveCount(0);
-    // The link to the day detail's reasons goes to that anchor.
+    // The link to the day detail's reasons goes to that anchor, and the one to its change by hand to that one.
     await topicLink(page, "Gründe").click();
     await expect(anchor(page, "reasons")).toBeFocused();
+    await expect(title(page, "Tagesdetail")).toBeVisible();
+    await button(helpDialog(page), "Zurück").click();
+    await topicLink(page, "Tagesdetail").last().click();
+    await expect(anchor(page, "by-hand")).toBeFocused();
     await expect(title(page, "Tagesdetail")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(helpDialog(page)).toBeHidden();
@@ -342,9 +346,10 @@ test.describe("calendar", () => {
   });
 
   test("calendar: the day detail and the keyboard shortcuts link to it", async ({ page }) => {
-    // The day detail links the problems, the views and the marking; the shortcuts link the marking and the views.
+    // The day detail links the problems, the views, the day cells (the topic's title), the problems again and the
+    // marking; the shortcuts link the marking and the views.
     for (const [topic, targets] of [
-      ["Tagesdetail", ["problems", "views", "marking"]],
+      ["Tagesdetail", ["problems", "views", undefined, "problems", "marking"]],
       ["Tastenkürzel", ["marking", "views"]],
     ] as const) {
       await openThroughContents(page, topic);
@@ -352,11 +357,41 @@ test.describe("calendar", () => {
       await expect(links).toHaveCount(targets.length);
       for (const [index, target] of targets.entries()) {
         await links.nth(index).click();
-        await expect(anchor(page, target)).toBeFocused();
+        await expect(target === undefined ? title(page, CALENDAR) : anchor(page, target)).toBeFocused();
         await expect(title(page, CALENDAR)).toBeVisible();
         await button(helpDialog(page), "Zurück").click();
         await expect(links.nth(index)).toBeFocused();
       }
+      await page.keyboard.press("Escape");
+      await expect(helpDialog(page)).toBeHidden();
+    }
+    await expectNoPageProblems(page);
+  });
+});
+
+test.describe("notes-and-changes", () => {
+  const NOTES = "Notizen und von Hand geänderte Tage";
+
+  test("notes-and-changes: Contents opens the topic with its anchors and links", async ({ page }) => {
+    const help = await openThroughContents(page, NOTES);
+    for (const id of ["rows", "jump", "remove", "exceptions"]) await expect(anchor(page, id)).toHaveCount(1);
+    for (const topic of ["day-detail", "calendar"]) await expect(helpDialog(page).locator(`a[href="#${topic}"]`)).not.toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(helpDialog(page)).toBeHidden();
+    await expect(help).toBeFocused();
+    await expectNoPageProblems(page);
+  });
+
+  test("notes-and-changes: the calendar's problems and the day detail link to its exceptions", async ({ page }) => {
+    for (const topic of ["Der Kalender", "Tagesdetail"]) {
+      await openThroughContents(page, topic);
+      const link = helpDialog(page).locator('a[href="#notes-and-changes"]');
+      await expect(link).toHaveCount(1);
+      await link.click();
+      await expect(anchor(page, "exceptions")).toBeFocused();
+      await expect(title(page, NOTES)).toBeVisible();
+      await button(helpDialog(page), "Zurück").click();
+      await expect(link).toBeFocused();
       await page.keyboard.press("Escape");
       await expect(helpDialog(page)).toBeHidden();
     }

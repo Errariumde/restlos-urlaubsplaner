@@ -70,7 +70,7 @@ Eine Tageszelle zeigt einen Tag. Ihr Tooltip, zugleich ihr Name für Screenreade
 
 **Markierungen:** Ein Ring markiert den heutigen Tag, ein Umriss den markierten Tag, und weitere Ringe markieren die ausgewählten Tage und den Tag unter dem Zeiger. Beim Ziehen zeigen die Zellen die Tage, die sich ändern würden.
 
-Jede Zelle zeigt ihre Tageszahl. Ein Tag mit einem Problem hat seine Tageszahl auf einem gefüllten Kästchen ([Probleme](#problems)). Die Legende der Kontingentanzeige nennt die Markierungen, die der Kalender zeichnet ([Kontingent](#allowance-bar)). Woher Feiertage und Tagesregeln kommen, steht in [Feiertage und Tagesregeln](day-rules).
+Jede Zelle zeigt ihre Tageszahl. Ein Tag mit einem Problem hat seine Tageszahl auf einem gefüllten Kästchen ([Probleme](#problems)). Ein Tag mit einer Notiz oder einem von Hand geänderten Soll hat ein kleines Dreieck in seiner oberen Ecke am Anfang; das [Tagesdetail](day-detail) zeigt die Notiz und die Änderung. Die Legende der Kontingentanzeige nennt die Markierungen, die der Kalender zeichnet, außer dem „+“ der Spuren ([Kontingent](#allowance-bar)). Woher Feiertage und Tagesregeln kommen, steht in [Feiertage und Tagesregeln](day-rules).
 
 ## Urlaub eintragen {#marking}
 
@@ -171,7 +171,7 @@ Die Anzeige zeigt von oben nach unten:
 
 - {ui:legend.leave}, {ui:legend.mandatory} und {ui:legend.otherPlan};
 - {ui:legend.weekend}, {ui:legend.holiday}, {ui:legend.halfRequired} für ein Soll über 0 und unter einem ganzen Tag, und {ui:legend.free} für einen Tag, der aus einem anderen Grund frei ist;
-- {ui:legend.problem};
+- {ui:legend.problem} und {ui:legend.byHand}, das Dreieck in der Ecke;
 - dann jede sichtbare Kalenderquelle mit einem Termin im Planzeitraum, mit einer Linie in der Farbe und Linienart ihrer Spuren.
 
 Die Legende endet mit {ui:legend.editSources}, oder mit {ui:legend.addSource}, solange der Plan keine Kalenderquelle hat. Das öffnet [Kalenderquellen](calendar-sources).
@@ -204,6 +204,8 @@ Außer bei Urlaub außerhalb des Planzeitraums haben nur Tage im Planzeitraum Pr
 
 Ein Tag außerhalb des Planzeitraums ist nicht im Kalender. Seine Zeile endet mit der Schaltfläche {ui:allowance.removeLeave}, die den eigenen Urlaub dieses Tages als eine Änderung und einen Schritt zum Rückgängigmachen entfernt. Die Hinweiszeile meldet das Ergebnis, und die Details bleiben offen.
 
+**{ui:needException.dismiss}:** Die Zeile zu nötiger Freizeit hat diese Schaltfläche in einer zweiten Zeile. Sie nimmt den Tag aus der nötigen Freizeit des Problems heraus, als eine Änderung und einen Schritt zum Rückgängigmachen, und das Problem verschwindet. Die Hinweiszeile meldet das Ergebnis, und der Fokus geht zur nächsten Zeile. Der Dialog [Notizen und von Hand geänderte Tage](notes-and-changes#exceptions) listet diese Ausnahmen und gibt einen Tag zurück.
+
 **In der kompakten Leiste:** Die Zahl der Probleme folgt den übrigen Tagen, in der Farbe für Überziehung. Die Liste steht in den Details.
 
-**Im Tagesdetail:** Die Liste {ui:detail.problems} enthält die Sätze des Tages.
+**Im Tagesdetail:** Die Liste {ui:detail.problems} enthält die Sätze des Tages. Nötige Freizeit hat dort auch die Schaltfläche {ui:needException.dismiss}.

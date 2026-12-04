@@ -53,6 +53,26 @@ describe("planCommands.openSources", () => {
   });
 });
 
+describe("planCommands.openByHand", () => {
+  it("opens the list on a plan, with the menu's button as the opener, until it closes", () => {
+    app.state = { meta: { kind: "plan" } } as PlanState;
+    planCommands.openByHand(plan);
+    expect(planCommands.byHandOpen).toBe(true);
+    expect(planCommands.opener).toBe(plan);
+    planCommands.closeByHand();
+    expect(planCommands.byHandOpen).toBe(false);
+  });
+
+  it("nothing opens without a plan or for a rule set", () => {
+    app.state = undefined;
+    planCommands.openByHand(plan);
+    expect(planCommands.byHandOpen).toBe(false);
+    app.state = { meta: { kind: "ruleSet" } } as PlanState;
+    planCommands.openByHand(plan);
+    expect(planCommands.byHandOpen).toBe(false);
+  });
+});
+
 describe("planCommands.pickRuleSet", () => {
   /** A file input whose clicks are counted. */
   const input = (): HTMLInputElement & { clicks: number } => {

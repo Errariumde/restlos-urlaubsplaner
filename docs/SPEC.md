@@ -97,9 +97,7 @@ What is still missing later is also UI: a calendar key and range actions for fin
 
 ### How a day's required work comes about
 
-Status: planned for version 1.
-
-Dismissing a time-off need for one day adds the date to the entry's exceptions.
+Status: moved to `docs/dev/en/reference/counting-model.md`.
 
 ### Work week with validity
 
@@ -121,13 +119,12 @@ Status: moved to `docs/dev/en/reference/file-format.md`.
 
 ### File operations (editor behavior)
 
-Status: partly implemented; the double-click of the installed web app and the list of notes and manual changes are not built, planned for version 1.
+Status: partly implemented; the double-click of the installed web app is not built, planned for version 1.
 
 | Command | Behavior |
 | --- | --- |
 | **Open** | (installed web app in Chrome/Edge) double-click. That Enter on the Open dialog's button "Choose file…" opens the file picker in the Firefox ESR is check (b) of issue 0067 (manual checks of opening and saving files). |
 
-- **Notes and manual changes:** a list shows all notes and all manual changes of the required work of the plan, each to jump to or delete, so they can be cleaned up.
 - There is no list of recently opened files: browsers don't allow access to file paths.
 
 ### What is stored where
@@ -186,7 +183,6 @@ A rule set that leaves out the local rules asks for them. When the rule sets tha
 
 Status: planned for version 1.
 
-- **Mouse:** Right-click = detail view (`docs/dev/en/reference/day-detail.md`, "Opening and closing"), with note and change of required work for this date.
 - An equivalent control of full size for the leave bar's parts finer than ¼, and the checks on them, are issue 0049 (leave bar parts below ¼ are under the target size).
 
 ### Allowance display
@@ -198,9 +194,7 @@ Status: planned for version 1.
 
 ### Problems
 
-Status: planned for version 1.
-
-Dismissing a problem of time off needed for one day is not built yet: issue 0043 (dismiss a time-off need for one day).
+Status: moved to `docs/dev/en/reference/problems.md`.
 
 ### Colors, light and dark mode
 

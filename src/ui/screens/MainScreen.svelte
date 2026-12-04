@@ -11,6 +11,7 @@ SPDX-License-Identifier: EUPL-1.2
   import { legendOf } from "../allowance/legend.ts";
   import RuleSetPanel from "../allowance/RuleSetPanel.svelte";
   import DayDetail from "../calendar/DayDetail.svelte";
+  import { dismissNeedEdit, type NeedProblem } from "../calendar/problems.ts";
   import EngineAlert from "../calendar/EngineAlert.svelte";
   import HintLine from "../calendar/HintLine.svelte";
   import MonthColumns from "../calendar/MonthColumns.svelte";
@@ -23,6 +24,7 @@ SPDX-License-Identifier: EUPL-1.2
   import NoteSlot from "../files/NoteSlot.svelte";
   import { pluralCount, formatDays } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
+  import ByHandDialog from "../plan/ByHandDialog.svelte";
   import { planCommands } from "../plan/commands.svelte.ts";
   import { app } from "../state/app.svelte.ts";
   import { shortcut } from "../state/keys.ts";
@@ -92,7 +94,7 @@ SPDX-License-Identifier: EUPL-1.2
   const compact = $derived(width !== undefined && belowRem(width, COMPACT_BELOW, rem()));
   const sidebar = $derived(width !== undefined && !belowRem(width, SIDEBAR_FROM, rem()));
   /** What the calendar draws, for the legend at the end of the allowance panel. */
-  const legend = $derived(app.state ? legendOf(app.state.result, app.state.meta) : undefined);
+  const legend = $derived(app.state ? legendOf(app.state.result, app.state.meta, app.state.byHand) : undefined);
   /**
    * A rule set is on screen (docs/dev/en/reference/rule-sets.md, "The rule set on screen"): its panel takes the place
    * of the allowance, the compact bar has one line, and the hint line rests on what a click on a day shows.
@@ -214,7 +216,8 @@ SPDX-License-Identifier: EUPL-1.2
   }
 
   /**
-   * A problem's row in the allowance panel (docs/dev/en/reference/problems.md, "Allowance panel"): the details close
+   * A problem's row in the allowance panel (docs/dev/en/reference/problems.md, "Allowance panel"), and a row's date
+   * in the list of notes and days changed by hand: the details close
    * where they cover the calendar (the bar's details, the phone's sheet), the day scrolls into view and takes the
    * focus, and its detail opens next to it.
    */
@@ -251,6 +254,15 @@ SPDX-License-Identifier: EUPL-1.2
   async function removeLeave(day: DayNumber): Promise<void> {
     if (app.applying) return;
     await app.apply([{ day, take: 0 }]);
+  }
+
+  /**
+   * Dismisses a time-off need on its day from its problem's row (docs/dev/en/reference/problems.md, "Allowance panel"):
+   * one change and one undo step for all of the problem's sources, which the hint line says, as it says a refusal
+   * with the full source's name. True when the problem went.
+   */
+  async function exceptNeed(problem: NeedProblem): Promise<boolean> {
+    return (await app.edit(dismissNeedEdit(problem), { de: "", en: "" })) === true;
   }
 
   /** Only the request that is shown closes it: a popover replaced by the next one reports its close late. */
@@ -344,6 +356,7 @@ SPDX-License-Identifier: EUPL-1.2
                 period={result.period}
                 onproblem={(day: DayNumber) => void showProblem(day)}
                 onremove={removeLeave}
+                onexcept={exceptNeed}
                 onsources={openSources}
                 {legend}
                 {meta}
@@ -371,6 +384,7 @@ SPDX-License-Identifier: EUPL-1.2
             period={result.period}
             onproblem={(day: DayNumber) => void showProblem(day)}
             onremove={removeLeave}
+            onexcept={exceptNeed}
             onsources={openSources}
             {legend}
             {meta}
@@ -393,9 +407,9 @@ SPDX-License-Identifier: EUPL-1.2
       {/if}
       <main bind:this={calendar} class="calendar" bind:clientWidth={calendarWidth}>
         {#if app.state && app.view === "tiles"}
-          <MonthTiles meta={app.state.meta} result={app.state.result} {today} onDetail={openDetail} />
+          <MonthTiles meta={app.state.meta} result={app.state.result} byHand={app.state.byHand} {today} onDetail={openDetail} />
         {:else if app.state}
-          <MonthColumns meta={app.state.meta} result={app.state.result} {today} onDetail={openDetail} />
+          <MonthColumns meta={app.state.meta} result={app.state.result} byHand={app.state.byHand} {today} onDetail={openDetail} />
         {/if}
       </main>
     </div>
@@ -418,6 +432,7 @@ SPDX-License-Identifier: EUPL-1.2
             period={app.state.result.period}
             onproblem={(day: DayNumber) => void showProblem(day)}
             onremove={removeLeave}
+            onexcept={exceptNeed}
             onsources={openSources}
             {legend}
             meta={app.state.meta}
@@ -443,6 +458,16 @@ SPDX-License-Identifier: EUPL-1.2
       {/if}
     {/each}
   {/if}
+  <!--
+    Here rather than with the other plan dialogs in App.svelte: a row's date shows its day as a problem's row does
+    (`showProblem`), once the dialog closed without giving the focus back.
+  -->
+  <ByHandDialog
+    open={planCommands.byHandOpen}
+    opener={planCommands.opener}
+    onclose={() => planCommands.closeByHand()}
+    onjump={(day: DayNumber) => void showProblem(day)}
+  />
   {#if app.state && app.selectMode}
     <!-- Last in the screen: it sticks to the bottom of the window and ends the page below the calendar. -->
     <SelectionBar bind:size={selectionBarSize} />

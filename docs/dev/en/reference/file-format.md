@@ -219,6 +219,11 @@ The Kita closes on 12 November 2027, and from September 2027 to August 2028 the 
 
 A need of `take` at the `"end"` is covered on a day that is entirely free or whose free time at the end is at least `take`; at the `"start"` the same with the free time at the start. The whole day counts, not only its working time, and so does whatever made the time free: own leave, mandatory leave, leave from another plan, a public holiday, a source or rule that lowers the required work, or the work week. On a day of the plan period where a need is not covered, the plan reports the problem `uncoveredNeed` with the source. A need never costs anything; covering it is ordinary own leave. To dismiss it for one day, add the date to the entry's `except`, or remove a single-date entry.
 
+Two edits write these exceptions (`needException` and `needExceptionRemove` in [Architecture](architecture.md)):
+
+- Dismissing a day for one or more `needed` sources removes each single-date entry of that date and adds the date to the `except` of each match entry that covers it. `except` is written sorted and without duplicates. An entry that would get its 401st date refuses the whole edit, as does a file that would grow over 10 MB, written without indentation.
+- Taking a dismissal back removes the date from the `except` of every match entry of one `needed` source; an `except` left empty is written as no `except`. A removed single-date entry doesn't come back. It is refused when the day it gives back would take the sources over their limit of days in the computation window.
+
 ### Leave from another plan
 
 An `otherPlan` source holds the days another plan charged, for example the days in January that the previous year's plan already charged. It holds them as the spans that plan charged, in positions of the day:
@@ -302,7 +307,14 @@ Plan files only. Keys in the order the app writes them:
 | `overrides` | no, `[]` | Manual changes of the required work on single dates, at most 2000 entries. |
 | `notes` | no, `[]` | Notes, at most 2000 entries. |
 
-Each list has at most one entry per date and is sorted by date. The three lists are independent: removing leave never removes a note. Overrides are personal and therefore in the plan, never in the contract; a company-wide single date is a day rule with a `once` date. No control of the app writes an override; the day detail shows it as a reason ([Day detail](day-detail.md)).
+Each list has at most one entry per date and is sorted by date. The three lists are independent: removing leave never removes a note. Overrides are personal and therefore in the plan, never in the contract; a company-wide single date is a day rule with a `once` date. The day detail shows an override as a reason ([Day detail](day-detail.md)).
+
+Two edits write these lists, one date at a time (`note` and `override` in [Architecture](architecture.md)):
+
+- A note's text is trimmed at both ends, line breaks inside it stay; a text that is empty after trimming removes the note. A text over 2000 code points and a 2001st note are refused.
+- An override holds `0` … `1` day; `0` and `1` are written without `part`, any other value with it, `"end"` when none is given. A 2001st override is refused.
+- Both set a note or an override only on a day in the plan period, and remove one on any day.
+- Both are refused when the file, written without indentation, would be larger than 10 MB and larger than before.
 
 | Entry | Key | Required | Meaning |
 | --- | --- | --- | --- |

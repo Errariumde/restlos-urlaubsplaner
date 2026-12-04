@@ -9,8 +9,8 @@ import type { DayNumber } from "../days";
 import type { FileRule, FileSource, PlanFile } from "./types";
 import { LIMITS, textLength } from "./limits";
 
-/** The days of one entry between `from` and `to`, ascending. */
-function entryDays(entry: FileSource["entries"][number], from: DayNumber, to: DayNumber): DayNumber[] {
+/** The days of one entry between `from` and `to`, ascending, its `except` dates left out. */
+export function entryDays(entry: FileSource["entries"][number], from: DayNumber, to: DayNumber): DayNumber[] {
   if ("date" in entry) return entry.date >= from && entry.date <= to ? [entry.date] : [];
   const days = ruleDays(entry, from, to);
   if (entry.except === undefined || entry.except.length === 0) return days;

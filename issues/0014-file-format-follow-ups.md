@@ -34,7 +34,7 @@ Code:
 - [x] `checkSpan` lives in `leave.ts` and is imported by `required.ts`, which inverts the layering. Move it to a shared place, e.g. next to the weight helpers. Moved to `src/engine/weight.ts` on `leave-on-working-time`.
 - [x] `src/engine/counting/plan.ts:141-145`: the `uncoveredNeed` filter is a nested ternary that is hard to read. Test `source.type === "needed"` first. Fixed on `leave-on-working-time`.
 - [ ] `parseAmount` (`src/engine/weight.ts`) gives `WeightError` "syntax" instead of "range" for an over-long whole part.
-- [ ] Source entries on the same date keep their input order. `except` is neither sorted nor de-duplicated. The round trip still holds, but two files with the same content can differ in text.
+- [ ] Source entries on the same date keep their input order. `except` is neither sorted nor de-duplicated. The round trip still holds, but two files with the same content can differ in text. The edits `needException` and `needExceptionRemove` write the `except` of the entries they touch sorted and without duplicates (`docs/dev/en/reference/file-format.md`, "Time off needed"); the reader and the other entries still keep the input order.
 - [ ] An image with empty `data` is accepted, and duplicate image names within a template aren't checked.
 - [ ] Remove the casts:
   - `source as FileSource` in `read-sources.ts`;

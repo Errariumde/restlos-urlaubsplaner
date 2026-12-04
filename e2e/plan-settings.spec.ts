@@ -110,7 +110,7 @@ test.describe("the Plan menu", () => {
     await expect(planButton(page)).toHaveAttribute("aria-pressed", "false");
     await planButton(page).click();
     const menu = page.getByRole("dialog", { name: "Planbefehle" });
-    await expect(menu.getByRole("button")).toHaveText(["Planeinstellungen…", "Kalenderquellen…", "Regeln aus Regelwerk aktualisieren…"]);
+    await expect(menu.getByRole("button")).toHaveText(["Planeinstellungen…", "Kalenderquellen…", "Notizen und von Hand geänderte Tage…", "Regeln aus Regelwerk aktualisieren…"]);
     await expect(planButton(page)).toHaveAttribute("aria-pressed", "true");
     await menu.getByRole("button", { name: "Planeinstellungen…" }).click();
     await expect(menu).toBeHidden();
@@ -157,6 +157,7 @@ test.describe("on the compact toolbar", () => {
       "Datei schließen",
       "Planeinstellungen…",
       "Kalenderquellen…",
+      "Notizen und von Hand geänderte Tage…",
       "Regeln aus Regelwerk aktualisieren…",
       "Einstellungen…",
     ]);

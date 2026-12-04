@@ -192,6 +192,16 @@ describe("serve", () => {
     expect(stale.posted.filter((r) => r.type !== "progress")).toMatchObject([{ id: 2, type: "failed" }]);
   });
 
+  it("answers dayByHand and byHandList", () => {
+    const { handle, posted, drain } = setUp();
+    handle({ id: 1, type: "open", text: example, example: false, as: "saved" });
+    drain();
+    handle({ id: 2, type: "dayByHand", day: dayFromYmd(2027, 5, 7) });
+    expect(posted.at(-1)).toMatchObject({ id: 2, type: "dayByHand", dayByHand: { note: "Brückentag", computed: { required: 480, free: "end" } } });
+    handle({ id: 3, type: "byHandList" });
+    expect(posted.at(-1)).toMatchObject({ id: 3, type: "byHandList", list: { rows: [{ kind: "note", day: dayFromYmd(2027, 5, 7), text: "Brückentag" }, { kind: "note" }], moreExceptions: 0 } });
+  });
+
   it("answers failed when the open throws", () => {
     class Broken extends Session {
       override read(): never {

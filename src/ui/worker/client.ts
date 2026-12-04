@@ -4,10 +4,11 @@
 // The page's side of the engine worker. Every request resolves in the order it was sent. Previews are
 // coalesced: at most one is in flight, and only the newest waiting one is sent after it. A hint that is
 // older than the newest request of another type resolves with `undefined`, so it never overwrites a newer
-// state; a `snapshot`, a `fingerprint`, an `icsEvents`, a `sourceIcsEvents`, a `printOverview`, a `template` and a
-// `ruleSetText` only read the plan, so they make no hint stale. An open is answered with progress and then one outcome; one engine serves one open, so
+// state; a `snapshot`, a `fingerprint`, an `icsEvents`, a `sourceIcsEvents`, a `printOverview`, a `template`, a
+// `ruleSetText`, a `dayByHand` and a `byHandList` only read the plan, so they make no hint stale. An open is answered with progress and then one outcome; one engine serves one open, so
 // the page starts a fresh engine for every file (docs/dev/en/reference/architecture.md, "Worker").
 import type { PlanPeriod } from "../../engine/counting/types.ts";
+import type { DayNumber } from "../../engine/days.ts";
 import type { IcsEventOptions } from "../../engine/export/ics-events.ts";
 import type { EditFailure, PlanEdit } from "../../engine/file/edit.ts";
 import type { IcsHalves } from "../../engine/file/ics.ts";
@@ -17,6 +18,8 @@ import type { RowKey } from "../../engine/file/rule-set-diff.ts";
 import type { Text } from "../../engine/file/types.ts";
 import type { RuleSetChoice } from "../../engine/file/write.ts";
 import type {
+  ByHandList,
+  DayByHand,
   Hint,
   IcsAddSetup,
   IcsExport,
@@ -202,6 +205,17 @@ export interface Engine {
    * id. Rejects without an open plan. Resolves in the order it was sent, and makes no hint stale.
    */
   template(id: string): Promise<TemplateText | undefined>;
+  /**
+   * The note and the override of `day` in the plan on screen and the required work the rules give it without the
+   * override. Rejects for a day outside the period, for a rule set on screen and without an open plan. Resolves in the
+   * order it was sent, and makes no hint stale.
+   */
+  dayByHand(day: DayNumber): Promise<DayByHand>;
+  /**
+   * The rows of the notes, overrides and exceptions of time-off needs of the plan on screen. Rejects for a rule set on
+   * screen and without an open plan. Resolves in the order it was sent, and makes no hint stale.
+   */
+  byHandList(): Promise<ByHandList>;
   /** The hint for the changes, or `undefined` when a newer request made it stale. */
   preview(changes: readonly LeaveChange[]): Promise<Hint | undefined>;
   /** Skips the rest of the pending open's check; nothing when no open is pending. */
@@ -303,7 +317,7 @@ const plainNext = (setup: NextSetup): NextSetup => {
   };
 };
 
-type Answered = TemplateText | undefined | PlanState | Moved | Hint | OpenOutcome | Written | PlanIdentity | Snapshot | IcsExport | IcsSourceExport | PrintOverview | SetupData | NextFile | SettingsCheck | IcsReadOutcome | OtherPlanReadOutcome | RuleSetReadOutcome | RuleSetCheck | RuleSetText;
+type Answered = TemplateText | undefined | PlanState | Moved | Hint | OpenOutcome | Written | PlanIdentity | Snapshot | IcsExport | IcsSourceExport | PrintOverview | SetupData | NextFile | SettingsCheck | IcsReadOutcome | OtherPlanReadOutcome | RuleSetReadOutcome | RuleSetCheck | RuleSetText | DayByHand | ByHandList;
 
 interface Pending {
   readonly id: number;
@@ -331,19 +345,22 @@ const asError = (error: unknown): Error => (error instanceof Error ? error : new
 
 /**
  * A request the worker answered with `failed`; `reason` when it refused to build a file, `edit` when it refused an
- * edit, and `sourceExport` when it refused a source's calendar file, for the page to name.
+ * edit, `sourceId` with an `except` refusal of a `needException` (the first named source with a full entry), and
+ * `sourceExport` when it refused a source's calendar file, for the page to name.
  */
 export class EngineError extends Error {
   readonly reason: BuildFailure | undefined;
   readonly edit: EditFailure | undefined;
   readonly sourceExport: SourceExportRefusal | undefined;
+  readonly sourceId: string | undefined;
 
-  constructor(message: string, reason: BuildFailure | undefined, edit?: EditFailure, sourceExport?: SourceExportRefusal) {
+  constructor(message: string, reason: BuildFailure | undefined, edit?: EditFailure, sourceExport?: SourceExportRefusal, sourceId?: string) {
     super(message);
     this.name = "EngineError";
     this.reason = reason;
     this.edit = edit;
     this.sourceExport = sourceExport;
+    this.sourceId = sourceId;
   }
 }
 
@@ -395,6 +412,12 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
       case "template":
         entry.resolve(answer.template);
         break;
+      case "dayByHand":
+        entry.resolve(answer.dayByHand);
+        break;
+      case "byHandList":
+        entry.resolve(answer.list);
+        break;
       case "setupData":
         entry.resolve(answer.data);
         break;
@@ -444,7 +467,7 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
         if (entry.plan === true) ruleSetKept = true;
         // A failed create cleared the worker before it built, so another open or create may follow.
         if (entry.create === true) opened = false;
-        entry.reject(new EngineError(answer.message, answer.reason, answer.edit, answer.sourceExport));
+        entry.reject(new EngineError(answer.message, answer.reason, answer.edit, answer.sourceExport, answer.sourceId));
         break;
     }
   };
@@ -650,6 +673,8 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
       return read<PrintOverview>((id) => ({ id, type: "printOverview", ...copy }));
     },
     template: (templateId) => read<TemplateText | undefined>((id) => ({ id, type: "template", templateId })),
+    dayByHand: (day) => read<DayByHand>((id) => ({ id, type: "dayByHand", day })),
+    byHandList: () => read<ByHandList>((id) => ({ id, type: "byHandList" })),
     preview: (changes) =>
       new Promise<Hint | undefined>((resolve, reject) => {
         if (stopped) {

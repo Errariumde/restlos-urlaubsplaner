@@ -86,6 +86,36 @@ export function entriesPlan(entries: readonly Record<string, unknown>[]): string
  * 50 sources x 2 ranges of floor(n / 4) days. limitsPlan(2000) has 50,000 source days, the limit.
  */
 export function limitsPlan(n: number): string {
+  return limitsPlanWith(n, () => "n", false);
+}
+
+/** `limitsPlan(n)` with n overrides on every second day from 2026-10-01 on. */
+export function overridesPlan(n: number): string {
+  return limitsPlanWith(n, () => "n", true);
+}
+
+/**
+ * Seven code points of one to four bytes in UTF-8, and a line break the JSON escapes as two bytes: on average two
+ * bytes in the file per code point.
+ */
+const MIXED = "ä€😀\nabc";
+
+/** A note of 2000 code points mixing multi-byte characters and line breaks, which doesn't end in one; varies with `i`. */
+export function fullNote(i: number): string {
+  const points = Array.from(`${String(i)} ${MIXED.repeat(300)}`).slice(0, 2000);
+  if (points[1999] === "\n") points[1999] = ".";
+  return points.join("");
+}
+
+/**
+ * `overridesPlan(n)` with each of its n notes 2000 code points long, mixing multi-byte characters and line breaks
+ * (`fullNote`): at n = 2000 still under the reader's limit of 10 MiB.
+ */
+export function fullNotesPlan(n: number): string {
+  return limitsPlanWith(n, fullNote, true);
+}
+
+function limitsPlanWith(n: number, note: (i: number) => string, withOverrides: boolean): string {
   const rules = Array.from({ length: Math.floor(n / 2) }, (_, i) => ({
     id: `r${String(i)}`, match: { type: "fixed", month: (i % 12) + 1, day: (i % 28) + 1 }, requiredAtMost: "1",
   }));
@@ -103,8 +133,15 @@ export function limitsPlan(n: number): string {
     take: i % 7 === 0 ? "1/2" : "1",
     ...(i % 14 === 7 ? { part: "start" } : {}),
   }));
-  const notes = Array.from({ length: n }, (_, i) => ({ date: isoFromDay(first + i), text: "n" }));
-  return planFile({ range: { from: "2027-01", to: "2029-12" }, days, notes }, { contract: { ...BAVARIA_CONTRACT, rules }, sources });
+  // Overrides on every second day from 2026-10-01 on, so that the leave on the days between follows the rules: no,
+  // half and full required work, the half with the free time at the start.
+  const overrides = Array.from({ length: withOverrides ? n : 0 }, (_, i) => ({
+    date: isoFromDay(first + 2 * i),
+    required: ["0", "1/2", "1"][i % 3],
+    ...(i % 3 === 1 ? { part: "start" } : {}),
+  }));
+  const notes = Array.from({ length: n }, (_, i) => ({ date: isoFromDay(first + i), text: note(i) }));
+  return planFile({ range: { from: "2027-01", to: "2029-12" }, days, overrides, notes }, { contract: { ...BAVARIA_CONTRACT, rules }, sources });
 }
 
 /**

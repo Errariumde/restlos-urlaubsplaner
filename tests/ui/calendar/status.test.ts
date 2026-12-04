@@ -177,6 +177,142 @@ describe("statusText", () => {
     expect(statusText({ kind: "undo", step: { kind: "sourceMove" } }, ruleSet, i18n("de"))).toBe("Rückgängig: Reihenfolge der Kalenderquellen.");
   });
 
+  it("says that a day's note was saved or deleted, without days left: a note changes no counting", () => {
+    const may3 = dayFromYmd(2027, 5, 3);
+    const saved = { kind: "edited", step: { kind: "note", day: may3, removed: false } } as const;
+    const deleted = { kind: "edited", step: { kind: "note", day: may3, removed: true } } as const;
+    expect(statusText(saved, planned, i18n("de"))).toBe("Notiz am 3.\u00a0Mai gespeichert.");
+    expect(statusText(deleted, planned, i18n("de"))).toBe("Notiz am 3.\u00a0Mai gelöscht.");
+    expect(statusText(saved, planned, i18n("en"))).toBe("Note on 3\u00a0May saved.");
+    expect(statusText(deleted, planned, i18n("en"))).toBe("Note on 3\u00a0May deleted.");
+  });
+
+  it("says what a day's required work was changed to, or that its change went, with the days left", () => {
+    const may3 = dayFromYmd(2027, 5, 3);
+    const changed = new Session();
+    openPlan(changed, example, true);
+    const half = changed.edit({ kind: "override", day: may3, required: 240, part: "end" }, { de: "", en: "" });
+    const step = { kind: "override", day: may3, removed: false } as const;
+    expect(statusText({ kind: "edited", step }, half, i18n("de"))).toBe("Soll am 3.\u00a0Mai auf ½\u00a0Tag geändert. 8\u00a0Tage übrig.");
+    expect(statusText({ kind: "edited", step }, half, i18n("en"))).toBe("Required work on 3\u00a0May changed to ½\u00a0day. 8\u00a0days left.");
+    const removed = changed.edit({ kind: "override", day: may3, required: null }, { de: "", en: "" });
+    const gone = { kind: "edited", step: { ...step, removed: true } } as const;
+    expect(statusText(gone, removed, i18n("de"))).toBe("Änderung am 3.\u00a0Mai entfernt. 8\u00a0Tage übrig.");
+    expect(statusText(gone, removed, i18n("en"))).toBe("Change on 3\u00a0May removed. 8\u00a0days left.");
+  });
+
+  it("counts the plan's problems after a change of required work that added problems", () => {
+    const lowered = new Session();
+    openPlan(lowered, example, true);
+    lowered.apply([{ day: friday, take: 480 }]);
+    const off = lowered.edit({ kind: "override", day: friday, required: 0 }, { de: "", en: "" });
+    const count = off.result.problems.length;
+    expect(count).toBeGreaterThan(0);
+    const status = { kind: "edited", step: { kind: "override", day: friday, removed: false }, problems: count } as const;
+    const de = count === 1 ? "1\u00a0Problem" : `${String(count)}\u00a0Probleme`;
+    const en = count === 1 ? "1\u00a0problem" : `${String(count)}\u00a0problems`;
+    expect(statusText(status, off, i18n("de"))).toBe(`Soll am 15.\u00a0Jan. geändert: frei. Der Plan hat jetzt ${de}. 8\u00a0Tage übrig.`);
+    expect(statusText(status, off, i18n("en"))).toBe(`Required work on 15\u00a0Jan changed: off. The plan has ${en}. 8\u00a0days left.`);
+  });
+
+  it("names a day's note and its required work after an undo and a redo", () => {
+    const may3 = dayFromYmd(2027, 5, 3);
+    const note = { kind: "note", day: may3, removed: false } as const;
+    const override = { kind: "override", day: may3, removed: true } as const;
+    expect(statusText({ kind: "undo", step: note }, opened, i18n("de"))).toBe("Rückgängig: Notiz am 3.\u00a0Mai. 8\u00a0Tage übrig.");
+    expect(statusText({ kind: "undo", step: override }, opened, i18n("de"))).toBe("Rückgängig: Soll am 3.\u00a0Mai. 8\u00a0Tage übrig.");
+    expect(statusText({ kind: "redo", step: note }, opened, i18n("de"))).toBe("Wiederholt: Notiz am 3.\u00a0Mai. 8\u00a0Tage übrig.");
+    expect(statusText({ kind: "redo", step: override }, opened, i18n("de"))).toBe("Wiederholt: Soll am 3.\u00a0Mai. 8\u00a0Tage übrig.");
+    expect(statusText({ kind: "undo", step: note }, opened, i18n("en"))).toBe("Undone: note on 3\u00a0May. 8\u00a0days left.");
+    expect(statusText({ kind: "redo", step: override }, opened, i18n("en"))).toBe("Redone: required work on 3\u00a0May. 8\u00a0days left.");
+  });
+
+  it("says that a note or a change was removed from the list", () => {
+    const may3 = dayFromYmd(2027, 5, 3);
+    const note = { kind: "edited", step: { kind: "note", day: may3, removed: true }, listed: true } as const;
+    const override = { kind: "edited", step: { kind: "override", day: may3, removed: true }, listed: true } as const;
+    expect(statusText(note, opened, i18n("de"))).toBe("Notiz am 3.\u00a0Mai entfernt.");
+    expect(statusText(note, opened, i18n("en"))).toBe("Note on 3\u00a0May removed.");
+    expect(statusText(override, opened, i18n("de"))).toBe("Änderung am 3.\u00a0Mai entfernt. 8\u00a0Tage übrig.");
+    expect(statusText(override, opened, i18n("en"))).toBe("Change on 3\u00a0May removed. 8\u00a0days left.");
+  });
+
+  it("names the year in a removal's result where the list's remove button named it", () => {
+    const old = dayFromYmd(2025, 1, 1);
+    const note = { kind: "edited", step: { kind: "note", day: old, removed: true }, listed: true, withYear: true } as const;
+    const exception = { kind: "edited", step: { kind: "needExceptionRemove", day: old, name: { de: "Kita", en: "Daycare" } }, listed: true, withYear: true } as const;
+    expect(statusText(note, opened, i18n("de"))).toBe("Notiz am 1. Jan. 2025 entfernt.");
+    expect(statusText(note, opened, i18n("en"))).toBe("Note on 1 Jan 2025 removed.");
+    expect(statusText(exception, opened, i18n("de"))).toBe("Ausnahme am 1. Jan. 2025 in „Kita“ entfernt.");
+    expect(statusText(exception, opened, i18n("en"))).toBe("Exception on 1 Jan 2025 removed from “Daycare”.");
+  });
+
+  it("says that time off is no longer needed on a day for the sources the dismissal changed, without days left", () => {
+    const may3 = dayFromYmd(2027, 5, 3);
+    const one = { kind: "edited", step: { kind: "needException", day: may3, names: [{ de: "Kita", en: "Daycare" }] } } as const;
+    const two = { kind: "edited", step: { kind: "needException", day: may3, names: [{ de: "Kita", en: "Daycare" }, "Schule"] } } as const;
+    expect(statusText(one, opened, i18n("de"))).toBe("Freizeit am 3.\u00a0Mai für „Kita“ nicht mehr nötig.");
+    expect(statusText(two, opened, i18n("de"))).toBe("Freizeit am 3.\u00a0Mai für „Kita“ und „Schule“ nicht mehr nötig.");
+    expect(statusText(one, opened, i18n("en"))).toBe("Time off on 3\u00a0May no longer needed for “Daycare”.");
+    expect(statusText(two, opened, i18n("en"))).toBe("Time off on 3\u00a0May no longer needed for “Daycare” and “Schule”.");
+  });
+
+  it("says that an exception was removed, without days left", () => {
+    const may3 = dayFromYmd(2027, 5, 3);
+    const removed = { kind: "edited", step: { kind: "needExceptionRemove", day: may3, name: { de: "Kita", en: "Daycare" } } } as const;
+    expect(statusText(removed, opened, i18n("de"))).toBe("Ausnahme am 3.\u00a0Mai in „Kita“ entfernt.");
+    expect(statusText(removed, opened, i18n("en"))).toBe("Exception on 3\u00a0May removed from “Daycare”.");
+  });
+
+  it("names the exception steps after an undo and a redo", () => {
+    const may3 = dayFromYmd(2027, 5, 3);
+    const added = { kind: "needException", day: may3, names: ["Kita", "Schule"] } as const;
+    const removed = { kind: "needExceptionRemove", day: may3, name: "Kita" } as const;
+    expect(statusText({ kind: "undo", step: added }, opened, i18n("de"))).toBe("Rückgängig: Freizeit am 3.\u00a0Mai nicht mehr nötig. 8\u00a0Tage übrig.");
+    expect(statusText({ kind: "redo", step: added }, opened, i18n("de"))).toBe("Wiederholt: Freizeit am 3.\u00a0Mai nicht mehr nötig. 8\u00a0Tage übrig.");
+    expect(statusText({ kind: "undo", step: removed }, opened, i18n("de"))).toBe("Rückgängig: Entfernen der Ausnahme am 3.\u00a0Mai. 8\u00a0Tage übrig.");
+    expect(statusText({ kind: "redo", step: removed }, opened, i18n("de"))).toBe("Wiederholt: Entfernen der Ausnahme am 3.\u00a0Mai. 8\u00a0Tage übrig.");
+    expect(statusText({ kind: "undo", step: added }, opened, i18n("en"))).toBe("Undone: time off on 3\u00a0May no longer needed. 8\u00a0days left.");
+    expect(statusText({ kind: "redo", step: added }, opened, i18n("en"))).toBe("Redone: time off on 3\u00a0May no longer needed. 8\u00a0days left.");
+    expect(statusText({ kind: "undo", step: removed }, opened, i18n("en"))).toBe("Undone: removing the exception on 3\u00a0May. 8\u00a0days left.");
+    expect(statusText({ kind: "redo", step: removed }, opened, i18n("en"))).toBe("Redone: removing the exception on 3\u00a0May. 8\u00a0days left.");
+  });
+
+  it("ends an undo or redo text with one stop after a short month that has its own", () => {
+    const nov11 = dayFromYmd(2027, 11, 11);
+    const note = { kind: "note", day: nov11, removed: false } as const;
+    const override = { kind: "override", day: nov11, removed: true } as const;
+    const added = { kind: "needException", day: nov11, names: ["Kita"] } as const;
+    const removed = { kind: "needExceptionRemove", day: nov11, name: "Kita" } as const;
+    expect(statusText({ kind: "undo", step: note }, opened, i18n("de"))).toBe("Rückgängig: Notiz am 11.\u00a0Nov. 8\u00a0Tage übrig.");
+    expect(statusText({ kind: "redo", step: override }, opened, i18n("de"))).toBe("Wiederholt: Soll am 11.\u00a0Nov. 8\u00a0Tage übrig.");
+    expect(statusText({ kind: "undo", step: removed }, opened, i18n("de"))).toBe("Rückgängig: Entfernen der Ausnahme am 11.\u00a0Nov. 8\u00a0Tage übrig.");
+    expect(statusText({ kind: "redo", step: added }, opened, i18n("de"))).toBe("Wiederholt: Freizeit am 11.\u00a0Nov. nicht mehr nötig. 8\u00a0Tage übrig.");
+    expect(statusText({ kind: "undo", step: note }, opened, i18n("en"))).toBe("Undone: note on 11\u00a0Nov. 8\u00a0days left.");
+    expect(statusText({ kind: "redo", step: removed }, opened, i18n("en"))).toBe("Redone: removing the exception on 11\u00a0Nov. 8\u00a0days left.");
+  });
+
+  it("says that a source's entry is full of exceptions and where to remove one", () => {
+    const refused = { kind: "exceptRefused", reason: "except", name: { de: "Kita", en: "Daycare" } } as const;
+    const de = "Der Eintrag von „Kita“, der diesen Tag betrifft, hat schon 400 Ausnahmen. Entferne eine Ausnahme dieses Eintrags in „Notizen und von Hand geänderte Tage“.";
+    expect(statusText(refused, opened, i18n("de"))).toBe(de);
+    expect(statusText(refused, opened, i18n("en"))).toBe(
+      "The entry of “Daycare” that covers this day already has 400 exceptions. Remove one of this entry's exceptions in “Notes and days changed by hand”.",
+    );
+    expect(statusText(refused, undefined, i18n("de"))).toBe(de);
+  });
+
+  it("says why a day wasn't taken out of time-off needs for any other reason", () => {
+    const tooLarge = { kind: "exceptRefused", reason: "fileBytes" } as const;
+    expect(statusText(tooLarge, opened, i18n("de"))).toBe("Mit dieser Ausnahme würde die Datei zu groß. Kürze oder lösche zuerst Notizen.");
+    expect(statusText(tooLarge, opened, i18n("en"))).toBe("With this exception the file would get too large. Shorten or delete notes first.");
+    const unknown = { kind: "exceptRefused", reason: "unknownSource" } as const;
+    expect(statusText(unknown, opened, i18n("de"))).toBe("Das ließ sich nicht eintragen. Lade die Seite neu und versuche es noch einmal.");
+    expect(statusText(unknown, opened, i18n("en"))).toBe("This couldn't be saved. Reload the page and try again.");
+    // A full entry without a source to name reads as a plain refusal.
+    expect(statusText({ kind: "exceptRefused", reason: "except" }, opened, i18n("en"))).toBe("This couldn't be saved. Reload the page and try again.");
+  });
+
   it("keeps the plain undo and redo texts for a leave step", () => {
     expect(statusText({ kind: "undo", step: { kind: "leave" } }, opened, i18n("de"))).toBe("Rückgängig. 8 Tage übrig.");
     expect(statusText({ kind: "redo", step: { kind: "leave" } }, planned, i18n("en"))).toBe("Redone. 7 days left.");
@@ -268,6 +404,12 @@ describe("announces", () => {
     expect(announces({ kind: "days", count: 2 })).toBe(true);
     expect(announces({ kind: "undo", step: { kind: "sourceAdd", name: "Kita" } })).toBe(true);
     expect(announces({ kind: "saved", name: "Plan.urlaub.json", downloaded: false })).toBe(true);
+  });
+
+  it("leaves a removal from the list of notes and days changed by hand out, which the list's live line said already", () => {
+    expect(announces({ kind: "edited", step: { kind: "note", day: 100, removed: true }, listed: true })).toBe(false);
+    expect(announces({ kind: "edited", step: { kind: "needExceptionRemove", day: 100, name: "Kita" }, listed: true })).toBe(false);
+    expect(announces({ kind: "edited", step: { kind: "note", day: 100, removed: true } })).toBe(true);
   });
 });
 

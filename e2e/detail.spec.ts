@@ -113,9 +113,9 @@ test.describe("in English at 1280 px", () => {
     await expect(bar.getByText("From another plan", { exact: true })).toBeVisible();
     await expect(bar.getByText("Full day: from another plan", { exact: true })).toHaveCount(1);
     await expect(popover.getByRole("checkbox")).toHaveCount(0);
-    // The heading's "?" is the only button, and the popover takes the focus.
-    await expect(popover.getByRole("button")).toHaveCount(1);
-    await expect(popover.getByRole("button")).toHaveAccessibleName(/^Help on “Details for .+”$/);
+    // The heading's "?" and the buttons at the end take no first focus: the popover takes it.
+    await expect(popover.getByRole("button")).toHaveText(["", "Add note…", "Change required work…"]);
+    await expect(popover.getByRole("button").first()).toHaveAccessibleName(/^Help on “Details for .+”$/);
     await expect(popover).toBeFocused();
     await expect(popover).toContainText("Leave from Leave 2026: counts there");
     await page.keyboard.press("Escape");
@@ -486,7 +486,7 @@ test.describe("the leave bar, in English at 1280 px", () => {
 
   test("the focus passes over the \"?\" when the leave part goes", async ({ page }) => {
     // Own leave on Saturday 19 June, a day without work (a problem): a press takes it away, and with it the leave
-    // part and every control but the heading's "?". The focus goes to the detail, not to the "?".
+    // part and every control but the heading's "?" and the buttons at the end. The focus goes to the detail, not to the "?" or a button.
     await openEditedExample(page, { plan: { days: [{ date: "2027-06-19", take: "1" }] } });
     const bar = await openBar(page, 6, 19);
     const popover = detail(page);

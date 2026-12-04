@@ -135,8 +135,8 @@ SPDX-License-Identifier: EUPL-1.2
     if (!root?.isConnected || (!stale && root.contains(active))) return;
     const near = mounted && pressed !== undefined ? nearest(usable, pressed) : undefined;
     if (near !== undefined) focusSwitch(near.from);
-    // The heading's "?" (`data-help-button`) is no control of the leave.
-    else ([...root.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled)")].find((control) => control.closest("[data-help-button]") === null) ?? root).focus();
+    // The heading's "?" (`data-help-button`) and the buttons at the detail's end (`data-not-first`) are no controls of the leave.
+    else ([...root.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled)")].find((control) => control.closest("[data-help-button], [data-not-first]") === null) ?? root).focus();
   }
 
   /**

@@ -31,18 +31,35 @@ Das Tagesdetail ist eine Leiste am unteren Rand des Fensters, wenn eine dieser B
 Von oben nach unten:
 
 1. **Das Datum** als Überschrift.
-2. **{ui:detail.required.label}:** das Soll des Tages, darunter ein Balken aus seiner Arbeit und seiner freien Zeit ([Soll](#required)).
-3. **{ui:detail.leave.label}:** der Anteil des Tages, den Urlaub jeder Art abdeckt: eigener Urlaub, Pflichturlaub und Urlaub aus anderen Plänen. Bei einem Urlaubsbalken mit mehr als einem Teil und mindestens einem Schalter enthält die Zeile das Kästchen {ui:detail.fullDay}. Der [Urlaubsbalken](#leave-bar) liegt darunter.
-4. **{ui:detail.cost.label}:** die Kosten des Tages. Dann **{ui:detail.remaining.label}:** die Arbeit, die kein Urlaub abdeckt.
-5. **{ui:detail.sources}:** ein Eintrag für jede [Kalenderquelle](calendar-sources) mit einem Termin an dem Tag. Ein Eintrag nennt die Quelle, dann die Namen ihrer Termine an dem Tag. Unter dem Namen markiert ein schmaler Balken, wo die Termine im Tag liegen, in der Farbe und Linienart der Quelle.
-6. **{ui:detail.reasons}:** was das Soll bestimmt hat, dann der Pflichturlaub und der Urlaub aus anderen Plänen ([Gründe](#reasons)).
-7. **{ui:detail.problems}:** ein Satz für jedes Problem des Tages, in der Farbe für Überziehung. Der Satz zu Pflichturlaub auf Zeit ohne Arbeit nennt seine Tagesregeln und Kalenderquellen. Die Liste erscheint nur an einem Tag mit einem Problem.
+2. **Notiz:** die Notiz des Tages, wenn er eine hat ([Notiz](#note)).
+3. **{ui:detail.required.label}:** das Soll des Tages, darunter ein Balken aus seiner Arbeit und seiner freien Zeit ([Soll](#required)). Bestimmt eine Änderung von Hand das Soll, folgt {ui:detail.required.byHand} auf den Betrag ([Änderung von Hand](#by-hand)).
+4. **{ui:detail.leave.label}:** der Anteil des Tages, den Urlaub jeder Art abdeckt: eigener Urlaub, Pflichturlaub und Urlaub aus anderen Plänen. Bei einem Urlaubsbalken mit mehr als einem Teil und mindestens einem Schalter enthält die Zeile das Kästchen {ui:detail.fullDay}. Der [Urlaubsbalken](#leave-bar) liegt darunter.
+5. **{ui:detail.cost.label}:** die Kosten des Tages. Dann **{ui:detail.remaining.label}:** die Arbeit, die kein Urlaub abdeckt.
+6. **{ui:detail.sources}:** ein Eintrag für jede [Kalenderquelle](calendar-sources) mit einem Termin an dem Tag. Ein Eintrag nennt die Quelle, dann die Namen ihrer Termine an dem Tag. Unter dem Namen markiert ein schmaler Balken, wo die Termine im Tag liegen, in der Farbe und Linienart der Quelle.
+7. **{ui:detail.reasons}:** was das Soll bestimmt hat, dann der Pflichturlaub und der Urlaub aus anderen Plänen ([Gründe](#reasons)).
+8. **{ui:detail.problems}:** ein Satz für jedes Problem des Tages, in der Farbe für Überziehung. Der Satz zu Pflichturlaub auf Zeit ohne Arbeit nennt seine Tagesregeln und Kalenderquellen. Die Liste erscheint nur an einem Tag mit einem Problem. Nötige Freizeit, die der Tag nicht abdeckt, hat unter ihrem Satz die Schaltfläche {ui:needException.dismiss} ([Ausnahmen](notes-and-changes#exceptions)).
+9. **Schaltflächen:** {ui:detail.note.add}, an einem Tag mit Notiz {ui:detail.note.edit}, und {ui:detail.override} ([Notiz](#note), [Änderung von Hand](#by-hand)).
 
 Eine Wertzeile mit dem Betrag 0 zeigt {ui:detail.zero}. Screenreader hören stattdessen Wörter, etwa {ui:detail.leave.none} oder {ui:detail.cost.none}.
 
 Ein Tag ohne Urlaub jeder Art und ohne Soll hat keinen Urlaubsteil und keine Zeilen für die Kosten und die Restarbeitszeit. Er sagt stattdessen {ui:detail.notNeeded}. Ein Tag mit Urlaub behält seinen Urlaubsteil, in dem sich sein eigener Urlaub entfernen lässt.
 
 Beträge sind Anteile eines Tages. Ein Tag hat 480 Einheiten, und jeder Betrag ist eine ganze Zahl davon. Ein Betrag erscheint als ganze Tage, dann als gekürzter Bruch, etwa 12¾ oder 3/32.
+
+## Notiz {#note}
+
+Ein Tag eines Plans kann eine Notiz haben, etwa eine Erinnerung an einen Termin. Das Tagesdetail zeigt sie unter dem Datum, mit ihren Zeilenumbrüchen, in höchstens vier Zeilen. Screenreader hören sie ganz. Im Kalender hat ein Tag mit Notiz ein kleines Dreieck in seiner oberen Ecke am Anfang ([Tageszellen](calendar)).
+
+{ui:detail.note.add} oder {ui:detail.note.edit} öffnet einen Dialog mit dem Datum im Titel. Er hat das Feld {ui:dayNote.label}, das den Fokus hat. Sein Hinweis lautet: {ui:dayNote.hint}
+
+- **Länge:** Eine Notiz hat höchstens 2.000 Zeichen. Ab 1.800 Zeichen sagt eine Zeile unter dem Feld, wie viele noch gehen. Über 2.000 sagt sie, wie viele zu viel sind, und {ui:dayNote.save} speichert nicht.
+- **{ui:dayNote.save}:** speichert den Text ohne die Leerzeichen und Zeilenumbrüche an seinem Anfang und seinem Ende. Ein leerer Text löscht die Notiz.
+- **{ui:dayNote.delete}:** erscheint an einem Tag mit Notiz und löscht sie.
+- **{ui:dialog.cancel} und Escape:** schließen nur den Dialog, ohne Änderung.
+
+**Entwurf:** Ein geänderter Text bleibt als Entwurf dieses Datums, bis die Seite sich schließt oder ein anderer Plan oder ein Regelwerk auf dem Bildschirm ist. Der Dialog zeigt ihn beim nächsten Öffnen wieder, mit der Zeile {ui:dayNote.restored} Die Schaltfläche {ui:dayNote.discard} holt die Notiz zurück und verwirft den Entwurf. Der Entwurf wird nie in einer Datei gespeichert.
+
+Ein Plan hat höchstens 2.000 Notizen. Ein Regelwerk auf dem Bildschirm hat keine Notizen, und sein Tagesdetail hat keine Schaltflächen.
 
 ## Soll {#required}
 
@@ -57,9 +74,37 @@ Das Soll entsteht aus Ebenen. Es ist der niedrigste Wert von diesen:
 - der Anteil einer Kalenderquelle der Art, die einen Tag arbeitsfrei wie einen Feiertag macht;
 - der Wert jeder Tagesregel, die das Soll auf höchstens einen Wert senkt.
 
-Eine Tagesregel, die das Soll auf genau einen Wert setzt, kommt nach diesen Ebenen. Geben mehrere solche Regeln verschiedene Werte, gilt der niedrigere, und der Tag hat ein Problem. Eine Änderung von Hand an dem einzelnen Datum kommt zuletzt. Pflichturlaub, Urlaub aus anderen Plänen, nötige Freizeit und Kalenderquellen, die ihre Tage nur anzeigen, ändern das Soll nicht. Warum der niedrigste Wert entscheidet, erklärt [Wie restlos Urlaub zählt](counting). Woher Feiertage und Tagesregeln kommen, steht in [Feiertage und Tagesregeln](day-rules).
+Eine Tagesregel, die das Soll auf genau einen Wert setzt, kommt nach diesen Ebenen. Geben mehrere solche Regeln verschiedene Werte, gilt der niedrigere, und der Tag hat ein Problem. Eine Änderung von Hand an dem einzelnen Datum kommt zuletzt ([Änderung von Hand](#by-hand)). Pflichturlaub, Urlaub aus anderen Plänen, nötige Freizeit und Kalenderquellen, die ihre Tage nur anzeigen, ändern das Soll nicht. Warum der niedrigste Wert entscheidet, erklärt [Wie restlos Urlaub zählt](counting). Woher Feiertage und Tagesregeln kommen, steht in [Feiertage und Tagesregeln](day-rules).
 
 Die Arbeit liegt in einem Block. An einem Tag mit weniger als einem ganzen Tag Arbeit liegt die freie Zeit am Ende, außer die Ebene, die das Soll bestimmt, legt sie an den Anfang. An einem Teilzeit-Wochentag der Arbeitswoche liegt die Arbeit am Anfang des Tages.
+
+### Änderung von Hand {#by-hand}
+
+Eine Änderung von Hand setzt das Soll eines Datums im Plan. Sie ersetzt für diesen Tag alle Ebenen und Tagesregeln. Sie kann das Soll senken und auch anheben. Mit einem ganzen Tag wird ein Feiertag zum Arbeitstag. Im Kalender hat der Tag das kleine Dreieck in seiner oberen Ecke am Anfang, wie ein Tag mit Notiz.
+
+{ui:detail.override} öffnet einen Dialog mit dem Datum im Titel. Er hat die Auswahl {ui:override.legend}:
+
+- **Wie berechnet:** die erste Option, mit dem Wert, den die Regeln ergeben. Sie folgt den Regeln, auch wenn sie sich ändern.
+- **{ui:override.none}:** kein Soll an dem Tag.
+- **Die Vielfachen der [kleinsten Urlaubseinheit](plan-settings#working-time)** des Plans bis zu einem ganzen Tag.
+
+Bei bis zu fünf Optionen hat jede ein Optionsfeld. Bei mehr stehen die Optionen in einer Liste. Die Auswahl beginnt beim Stand des Tages und hat den Fokus. Ohne Änderung ist es „Wie berechnet“. Ihr Hinweis lautet: {ui:override.hint}
+
+**{ui:override.partLegend}:** Bei einem festen Wert zwischen 0 und einem ganzen Tag sagt eine zweite Auswahl, welcher Teil des Tages frei ist. Bei ½ Tag bietet sie den Vormittag oder den Nachmittag, bei anderen Werten den Anfang oder das Ende des Tages. Sie beginnt beim Teil der Änderung, sonst beim freien Teil des berechneten Tages, sonst beim Ende. Ihr Hinweis lautet: {ui:override.partHint}
+
+- **{ui:override.save}:** setzt die Änderung. „Wie berechnet“ entfernt sie.
+- **{ui:override.remove}:** erscheint an einem Tag mit Änderung und entfernt sie.
+- **{ui:dialog.cancel} und Escape:** schließen nur den Dialog, ohne Änderung.
+
+Nach der Änderung zeigt die Zeile {ui:detail.required.label} {ui:detail.required.byHand}, und die Liste {ui:detail.reasons} nennt die Änderung mit ihrem Wert ([Gründe](#reasons)). Die Kosten des Tages folgen dem neuen Soll. Urlaub auf dem Tag bleibt. Liegt er nach der Änderung auf Zeit ohne Arbeit, hat der Tag ein Problem ([Probleme](calendar#problems)).
+
+Ein Plan hat höchstens 2.000 von Hand geänderte Tage. Ein Regelwerk auf dem Bildschirm hat keine Änderungen von Hand.
+
+## Notiz oder Änderung speichern
+
+Nach {ui:dayNote.save} schließt sich der Dialog, und das Tagesdetail zeigt den Tag nach der Änderung. Der Fokus geht zurück auf die Schaltfläche, die den Dialog geöffnet hat. Die Hinweiszeile oder die eigene Zeile der Leiste nennt die Änderung, etwa eine gespeicherte Notiz an einem Datum. Hat der Plan nach einer Änderung des Solls mehr Probleme als vorher, nennt sie auch ihre Zahl.
+
+Jedes Speichern ist ein Schritt zum Rückgängigmachen. Ein Speichern, das nichts ändert, macht keinen Schritt und sagt nichts.
 
 ## Kosten und Restarbeitszeit
 

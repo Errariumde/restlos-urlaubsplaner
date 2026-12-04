@@ -3,7 +3,11 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { checkScenarios } from "../../scripts/perf-verdict";
-import { dayFromYmd, MAX_DAY } from "../../src/engine/days";
+import { dayFromIso, dayFromYmd, MAX_DAY } from "../../src/engine/days";
+import { applyEdit } from "../../src/engine/file/edit";
+import { readFile } from "../../src/engine/file/read";
+import type { PlanFile } from "../../src/engine/file/types";
+import { writeFile } from "../../src/engine/file/write";
 import * as repeat from "../../src/import/ical/repeat";
 import { minimal, planFile } from "../engine/file/helpers";
 import { SCENARIOS, type Scenario } from "./scenarios";
@@ -47,9 +51,29 @@ describe("the scenarios of the performance gate", () => {
   it("read:notJsonAtEnd throws on another refusal", () =>
     expect(() => { named("read:notJsonAtEnd").run(minimal({ schema: "restlos/2" })); }).toThrow(/not refused as notJson with a position/));
   // An edit that is refused would measure only the refusal.
-  it.each(["edit:settingsLimitsPlan", "edit:sourceAddLimits"])("%s is accepted at both sizes the gate measures", (name) => {
+  it.each(["edit:settingsLimitsPlan", "edit:sourceAddLimits", "edit:noteLimitsPlan", "edit:overrideLimitsPlan", "edit:needExceptionLimits", "edit:needExceptionRemoveLimits"])("%s is accepted at both sizes the gate measures", (name) => {
     const scenario = named(name);
     for (const n of [8 * scenario.base, 16 * scenario.base]) expect(() => { scenario.run(scenario.input(n)); }).not.toThrow();
+  });
+  // An input the reader reports on, or an edit that doesn't reach the limit, would measure another case.
+  it("edit:needExceptionLimits reads at the limits with no report but limitsPlan's days before the period, and its edit gives each entry its 400th date", AT_LIMITS, () => {
+    const file = JSON.parse(named("edit:needExceptionLimits").input(2000)) as PlanFile;
+    const read = readFile(writeFile(file));
+    if (!read.ok) throw new Error("refused");
+    // `limitsPlan` keeps its first leave days and notes before the period, with the notice outsidePeriod.
+    expect(read.report.filter((entry) => entry.code !== "outsidePeriod")).toEqual([]);
+    const edited = applyEdit(file, { kind: "needException", day: dayFromIso("2027-01-01"), sourceIds: ["s49"] });
+    expect(edited.sources.at(-1)?.entries.map((entry) => ("except" in entry ? entry.except?.length : undefined))).toEqual([400, 400]);
+  });
+  it("edit:needExceptionRemoveLimits takes the latest exception out of each entry", AT_LIMITS, () => {
+    const file = JSON.parse(named("edit:needExceptionRemoveLimits").input(2000)) as PlanFile;
+    const before = file.sources.at(-1)?.entries.map((entry) => ("except" in entry ? entry.except?.length : undefined));
+    expect(before).toEqual([399, 399]);
+    const first = file.sources.at(-1)?.entries[0];
+    const day = first !== undefined && "except" in first ? first.except?.at(-1) : undefined;
+    if (day === undefined) throw new Error("no exception");
+    const edited = applyEdit(file, { kind: "needExceptionRemove", day, sourceId: "s49" });
+    expect(edited.sources.at(-1)?.entries.map((entry) => ("except" in entry ? entry.except?.length : undefined))).toEqual([398, 398]);
   });
   // A refused read would measure only the refusal, and a read without days in the period would skip their count.
   it("otherPlanRead:limitsPlan is read at both sizes the gate measures and throws on a refused input", AT_LIMITS, () => {
@@ -59,7 +83,7 @@ describe("the scenarios of the performance gate", () => {
     expect(() => { scenario.run(planFile({ range: { from: "2030-01", to: "2030-12" } }, { id: "other" })); }).toThrow(/no day in the plan period/);
   });
   // A plan that doesn't open, a move that makes no step or a check that counts nothing would skip the work measured.
-  it.each(["session:sourceMoveLimits", "settingsCheck:limitsPlan"])("%s runs at both sizes the gate measures and throws on a refused input", AT_LIMITS, (name) => {
+  it.each(["session:sourceMoveLimits", "settingsCheck:limitsPlan", "session:byHandListLimitsPlan"])("%s runs at both sizes the gate measures and throws on a refused input", AT_LIMITS, (name) => {
     const scenario = named(name);
     for (const n of [8 * scenario.base, 16 * scenario.base]) expect(() => { scenario.run(scenario.input(n)); }).not.toThrow();
     expect(() => { scenario.run("{"); }).toThrow(/doesn't open/);

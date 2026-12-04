@@ -43,3 +43,5 @@ Options:
 3. **Leave it as it is.** `except` can't come from a read today, and "mehr als 2.000" already names the limit.
 
 Recommendation: option 2. The count adds little to "mehr als 2.000", while pointing to the months helps the user find a way out; and a text for `except` keeps a later change to the reader from falling to the generic sentence unnoticed.
+
+The dismissal of a time-off need for one day (issue 0043, dismiss a time-off need for one day) refuses with `except` too, and has a text of its own for it: "„{name}“ hat schon 400 Ausnahmen. Entferne eine in „Notizen und von Hand geänderte Tage“." (`needException.refused`, `docs/dev/en/reference/problems.md`, "Allowance panel"). It names a source the plan already holds, so it doesn't fit the iCal add, where the source is new; the add's `except` case is still open.

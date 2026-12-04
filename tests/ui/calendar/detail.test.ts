@@ -65,6 +65,27 @@ describe("dayDetail: the required work", () => {
   });
 });
 
+describe("dayDetail: required work changed by hand", () => {
+  it("marks the required work as changed by hand only when the change decides it", () => {
+    const session = new Session();
+    openPlan(session, example, true);
+    const may3 = dayFromYmd(2027, 5, 3);
+    const changed = session.edit({ kind: "override", day: may3, required: 240, part: "start" }, { de: "", en: "" });
+    const day = changed.result.days[may3 - first]!;
+    expect(dayDetail(day, changed.meta, changed.result.problems, "en").required).toEqual({
+      value: 240,
+      blocks: [
+        { from: 0, to: 240, work: false },
+        { from: 240, to: 480, work: true },
+      ],
+      off: "halfRequired",
+      where: "afternoon",
+      byHand: true,
+    });
+    expect(detailOf(5, 3).required.byHand).toBeUndefined();
+  });
+});
+
 describe("dayDetail: the leave part", () => {
   it("has the leave bar, the cost and the work left on a working day", () => {
     const { leave, noLeave } = detailOf(6, 14);

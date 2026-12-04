@@ -78,8 +78,10 @@ The legend is the panel's last section, "Legende" ("Legend") (`src/ui/allowance/
 | Half working day | a partly free background: required work above 0 and below a full day | "Halber Arbeitstag" | "Half working day" |
 | Day off | the background of a day off for another reason | "Arbeitsfrei" | "Day off" |
 | Problem mark | a problem | "Problem" | "Problem" |
+| Note or change by hand | a note or required work changed by hand (`PlanState.byHand`); a rule set has none | "Notiz oder von Hand geändert" | "Note or changed by hand" |
 
-- Each mark has a swatch: a small cell with the frame, background and fill that the [day cell](day-cell.md#layers) draws. The problem mark's swatch is the box behind the day number, without digits. The swatches are hidden from screen readers.
+- Each mark has a swatch: a small cell with the frame, background and fill that the [day cell](day-cell.md#layers) draws. The problem mark's swatch is the box behind the day number, without digits; the swatch of a note or change by hand is the cell's corner triangle. The swatches are hidden from screen readers.
+- The "+" that a cell draws for a source without a free lane ([Day cell, Layers](day-cell.md#layers)) has no entry: issue 0133 (the legend has no entry for the lanes' "+").
 - After the marks, the legend names each visible calendar source with an entry on a day in the plan period, in the order of the plan's sources. A line in the colour and line style of the source's lanes comes before the name.
 - A name given per language shows the UI language's text, else the English one, else the first one.
 - In the compact bar, the legend is in the details with the rest of the panel.

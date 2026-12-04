@@ -4,6 +4,8 @@ SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
   import type { DayResult } from "../../engine/counting/plan.ts";
+  import type { EditFailure, PlanEdit } from "../../engine/file/edit.ts";
+  import { EditError } from "../../engine/file/edit-error.ts";
   import DayDetail from "../../ui/calendar/DayDetail.svelte";
   import HelpDialog from "../../ui/help/HelpDialog.svelte";
   import { i18n } from "../../ui/i18n/i18n.svelte.ts";
@@ -40,6 +42,17 @@ SPDX-License-Identifier: EUPL-1.2
   function apply(name: PlanName, change: LeaveChange): void {
     states = { ...states, [name]: sessions[name].apply([change]) };
   }
+
+  /** A note, a required work or a time-off need edit in the plan's session: true when made, the reason when refused. */
+  function edit(name: PlanName, change: PlanEdit): Promise<boolean | EditFailure> {
+    try {
+      states = { ...states, [name]: sessions[name].edit(change, { de: "", en: "" }) };
+      return Promise.resolve(true);
+    } catch (error) {
+      if (error instanceof EditError) return Promise.resolve(error.reason);
+      throw error;
+    }
+  }
 </script>
 
 <div class="stack">
@@ -61,8 +74,13 @@ SPDX-License-Identifier: EUPL-1.2
                   meta={current.meta}
                   problems={current.result.problems}
                   presentation="inline"
+                  stateKey={current}
                   onapply={(change: LeaveChange) => apply(plan, change)}
                   onpreview={(change: LeaveChange) => sessions[plan].preview([change])}
+                  onbyhand={(day: number) => new Promise((resolve) => resolve(sessions[plan].dayByHand(day)))}
+                  onedit={(change: PlanEdit) => edit(plan, change)}
+                  onexcept={(change: PlanEdit) => edit(plan, change)}
+                  onannounce={() => {}}
                 />
               </figure>
             {/if}

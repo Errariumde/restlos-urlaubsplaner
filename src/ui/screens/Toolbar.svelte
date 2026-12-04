@@ -170,6 +170,7 @@ SPDX-License-Identifier: EUPL-1.2
   const ruleSetSettingsFromMenu = planSettingsFromMenu;
   const sourcesFromMenu = (): void => fromMenu((opener) => planCommands.openSources(opener), planButton);
   const templatesFromMenu = (): void => fromMenu((opener) => exportCommands.openTemplates(opener), planButton);
+  const byHandFromMenu = (): void => fromMenu((opener) => planCommands.openByHand(opener), planButton);
   const updateRulesFromMenu = (): void => fromMenu((opener) => planCommands.pickRuleSet(opener), planButton);
   const settingsFromMenu = (): void => fromMenu((opener) => settingsCommands.show(opener));
   const helpFromMenu = (): void => fromMenu((opener) => help.show({}, opener));
@@ -280,6 +281,7 @@ SPDX-License-Identifier: EUPL-1.2
     <div class="apart">
       <Button onclick={planSettingsFromMenu}>{i18n.t("toolbar.planSettings")}</Button>
       <Button onclick={sourcesFromMenu}>{i18n.t("toolbar.planSources")}</Button>
+      <Button onclick={byHandFromMenu}>{i18n.t("toolbar.byHand")}</Button>
       <Button onclick={updateRulesFromMenu}>{i18n.t("toolbar.updateRules")}</Button>
     </div>
     {@render weeksAndAlign()}
@@ -304,6 +306,7 @@ SPDX-License-Identifier: EUPL-1.2
   <div class="menu">
     <Button onclick={planSettingsFromMenu}>{i18n.t("toolbar.planSettings")}</Button>
     <Button onclick={sourcesFromMenu}>{i18n.t("toolbar.planSources")}</Button>
+    <Button onclick={byHandFromMenu}>{i18n.t("toolbar.byHand")}</Button>
     <Button onclick={updateRulesFromMenu}>{i18n.t("toolbar.updateRules")}</Button>
   </div>
 {/snippet}

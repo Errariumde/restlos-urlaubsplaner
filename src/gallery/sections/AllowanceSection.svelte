@@ -31,7 +31,7 @@ SPDX-License-Identifier: EUPL-1.2
   const overTotals: PlanTotals = { allowance: ALLOWANCE, planned: days(32.5), remaining: days(-2.5), byYear: [{ year: 2027, planned: days(32.5) }] };
   // Every mark, and a calendar in each line style.
   const legend: Legend = {
-    marks: ["leave", "mandatory", "otherPlan", "weekend", "holiday", "halfRequired", "free", "problem"],
+    marks: ["leave", "mandatory", "otherPlan", "weekend", "holiday", "halfRequired", "free", "problem", "byHand"],
     calendars: [
       { source: { id: "school", name: { de: "Schulferien", en: "School holidays" }, type: "info", color: { slot: "accent-1" }, visible: true }, accent: 1, style: "solid" },
       { source: { id: "project", name: { de: "Projektphase", en: "Project phase" }, type: "info", color: { slot: "accent-2" }, visible: true }, accent: 2, style: "dashed" },
@@ -70,7 +70,7 @@ SPDX-License-Identifier: EUPL-1.2
 
   <section class="stack frame" style:--gap="var(--space-2)">
     <h2>{i18n.t("gallery.allowance.problems")}</h2>
-    <AllowancePanel allowance={ALLOWANCE} {totals} {stretches} {problems} {period} onproblem={() => {}} onremove={() => {}} />
+    <AllowancePanel allowance={ALLOWANCE} {totals} {stretches} {problems} {period} onproblem={() => {}} onremove={() => {}} onexcept={() => Promise.resolve(false)} />
   </section>
 
   <section class="stack frame" style:--gap="var(--space-2)">

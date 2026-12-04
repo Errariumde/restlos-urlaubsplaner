@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: waiting
 priority:
 area: UI
 branch: wp-real-files
@@ -43,3 +43,5 @@ Each point below is checked in the browsers named, and `docs/SPEC.md` is updated
 - The run's driver needed `remote.prefs.recommended = false` in Firefox profiles, or Firefox shares storage between all local files (`docs/feasibility.md`, "How the tests ran"). Use the same setting for any automated `file://` test.
 - WebKit from the dev shell paints in software at about two frames a second (2026-11-04, while the month tiles were built). With the month tiles on screen, opening a plan or resizing the window takes several seconds, so WebKit tests run in parallel timed out at random. `npm run test:e2e` now runs WebKit alone with one worker after Chromium and Firefox, and the WebKit project has longer timeouts (`playwright.config.ts`). The slowness is the headless software renderer, not the page: a real Safari with a GPU still needs checking (see Safari above). Since 2026-11-08 the WebKit project lets Skia paint on the CPU instead of through Mesa's llvmpipe (`WEBKIT_SKIA_ENABLE_CPU_RENDERING`): all WebKit tests took 3.6 instead of 22.6 minutes, without a crash. Not tried yet: whether WebKit now also passes in parallel with Chromium and Firefox, and with the normal timeouts.
 - Two more things were left untested on purpose: non-Latin keyboard layouts and installing the Pages version with its file association. The letter shortcuts match `event.key` and fall back to `event.code` for non-Latin layouts (`docs/dev/en/reference/keyboard-shortcuts.md`, "Matching keys"); that fallback was never checked. Check it with a non-Latin layout. The file association is proposal 9 of issue 0024 (UX proposals for the UI branch) and waits for the Pages version.
+
+Waiting since 2026-11-30: every open point above needs a person or a browser the automation doesn't reach (the storage persist prompt, a real move of the HTML in Firefox, Safari's drag and popover flip, private windows, non-Latin layouts). Recommendation: do them in one sitting with issue 0067 (manual checks of opening and saving files), in the maintainer's normal desktop session.

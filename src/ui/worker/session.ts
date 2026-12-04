@@ -13,8 +13,9 @@
 import { countries } from "../../data/holidays/index.ts";
 import { calendarYear } from "../../engine/counting/period.ts";
 import { computePlan, periodBounds } from "../../engine/counting/plan.ts";
+import { requiredWork } from "../../engine/counting/required.ts";
 import type { DayResult, PlanResult, Problem } from "../../engine/counting/plan.ts";
-import type { LeaveDay, PlanInput, PlanPeriod } from "../../engine/counting/types.ts";
+import type { LeaveDay, Part, PlanInput, PlanPeriod } from "../../engine/counting/types.ts";
 import { daysInMonth, WEEKDAYS, type DayNumber, type Weekday } from "../../engine/days.ts";
 import { checkCount, checkSteps, type CheckEntry } from "../../engine/file/check.ts";
 import { applyEdit, EditError, type PlanEdit } from "../../engine/file/edit.ts";
@@ -53,10 +54,14 @@ import { readOwnIcs, startsAsCalendar, type OwnIcsImport } from "../../import/ic
 import { readIcs } from "../../import/ical/read.ts";
 import { templateCalls, templateHead } from "../print/typst/load.ts";
 import {
+  BY_HAND_EXCEPTIONS,
   MAX_LISTED,
   MAX_OFF_UNIT,
+  type ByHandList,
+  type ByHandRow,
   type CheckHint,
   type CountryMeta,
+  type DayByHand,
   type FieldValue,
   type DirectRequest,
   type Hint,
@@ -204,13 +209,36 @@ function sameTemplates(a: readonly Template[], b: readonly Template[]): boolean 
   return a.every((template, i) => samePart(template, b[i] as Template, (t) => writeTemplate(t, true)));
 }
 
+/** Where an override's free time lies as the counting takes it: none for 0 and 480, else its part or the end. */
+function overridePart(override: PlanFile["plan"]["overrides"][number]): Part | undefined {
+  return override.required === 0 || override.required === UNITS_PER_DAY ? undefined : (override.part ?? "end");
+}
+
+/** Whether two lists of overrides mean the same: the same dates and values, and the same parts with the default applied. */
+function sameOverrides(a: PlanFile["plan"]["overrides"], b: PlanFile["plan"]["overrides"]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  return a.every((o, i) => {
+    const other = b[i];
+    return other !== undefined && o.day === other.day && o.required === other.required && overridePart(o) === overridePart(other);
+  });
+}
+
+function sameNotes(a: PlanFile["plan"]["notes"], b: PlanFile["plan"]["notes"]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  return a.every((note, i) => note.day === b[i]?.day && note.text === b[i]?.text);
+}
+
 /**
- * Whether the terms, the sources, the templates, the rule set recorded and the colour scheme of two plan files mean
- * the same; the leave is compared apart.
+ * Whether the terms, the sources, the templates, the rule set recorded, the colour scheme, the notes and the
+ * required work changed by hand of two plan files mean the same; the leave is compared apart.
  */
 function sameTerms(a: PlanFile, b: PlanFile): boolean {
   return (
     a.plan.allowance === b.plan.allowance &&
+    sameNotes(a.plan.notes, b.plan.notes) &&
+    sameOverrides(a.plan.overrides, b.plan.overrides) &&
     (a.ruleSet === b.ruleSet || JSON.stringify(a.ruleSet) === JSON.stringify(b.ruleSet)) &&
     (a.theme === b.theme || JSON.stringify(a.theme) === JSON.stringify(b.theme)) &&
     samePart(a.plan.range, b.plan.range, writeRangeMonths) &&
@@ -220,24 +248,52 @@ function sameTerms(a: PlanFile, b: PlanFile): boolean {
   );
 }
 
-/** Whether the counting input and the meta of `a` serve `b`: the parts `planInput` and `metaOf` read are the same objects. */
+/**
+ * Whether the counting input and the meta of `a` serve `b`: the parts `planInput` and `metaOf` read are the same
+ * objects. The notes don't feed the counting.
+ */
 function sameInputParts(a: PlanFile, b: PlanFile): boolean {
-  return a.contract === b.contract && a.sources === b.sources && a.templates === b.templates && a.plan.range === b.plan.range && a.plan.allowance === b.plan.allowance;
+  return (
+    a.contract === b.contract &&
+    a.sources === b.sources &&
+    a.templates === b.templates &&
+    a.plan.range === b.plan.range &&
+    a.plan.allowance === b.plan.allowance &&
+    a.plan.overrides === b.plan.overrides
+  );
 }
 
-/** The edits that change neither the counting input nor the result, only the meta. */
-const LOOKS_ONLY: ReadonlySet<StepLabel["kind"]> = new Set(["sourceColor", "sourceVisible", "templateAdd", "templateReplace", "templateRemove", "templateImages"]);
+/** The edits that change neither the counting input nor the result, only the meta or, for a note, neither. */
+const LOOKS_ONLY: ReadonlySet<StepLabel["kind"] | PlanEdit["kind"]> = new Set(["sourceColor", "sourceVisible", "templateAdd", "templateReplace", "templateRemove", "templateImages", "note"]);
 
 /** The edits whose consecutive steps on the same source merge into one. */
-const MERGING: ReadonlySet<StepLabel["kind"]> = new Set(["sourceRename", "sourceColor"]);
+const MERGING: ReadonlySet<StepLabel["kind"] | PlanEdit["kind"]> = new Set(["sourceRename", "sourceColor"]);
 
-/** The label of an edit's step; a settings edit of the rule set on screen (`ruleSet`) is the rule set's. */
-function labelOf(edit: PlanEdit, name: Text, ruleSet: boolean): StepLabel {
+/** The name of the source `id` among `sources`; throws for an id the plan doesn't have. */
+function sourceName(sources: readonly FileSource[], id: string): Text {
+  const source = sources.find((s) => s.id === id);
+  if (source === undefined) throw new RangeError(`No source ${id}`);
+  return source.name;
+}
+
+/**
+ * The label of an edit's step; a settings edit of the rule set on screen (`ruleSet`) is the rule set's. The
+ * labels of the exceptions name the time-off needs by their names in `sources`, the plan's sources.
+ */
+function labelOf(edit: PlanEdit, name: Text, ruleSet: boolean, sources: readonly FileSource[]): StepLabel {
   switch (edit.kind) {
     case "settings":
       return { kind: ruleSet ? "ruleSetSettings" : "settings" };
     case "sourceMove":
       return { kind: edit.kind };
+    case "note":
+      return { kind: edit.kind, day: edit.day, removed: (edit.text?.trim() ?? "") === "" };
+    case "override":
+      return { kind: edit.kind, day: edit.day, removed: edit.required === null };
+    case "needException":
+      return { kind: edit.kind, day: edit.day, names: [...new Set(edit.sourceIds)].map((id) => sourceName(sources, id)) };
+    case "needExceptionRemove":
+      return { kind: edit.kind, day: edit.day, name: sourceName(sources, edit.sourceId) };
     default:
       return { kind: edit.kind, name };
   }
@@ -252,12 +308,35 @@ function sourceOf(edit: PlanEdit): string | undefined {
     case "templateRemove":
     case "templateImages":
     case "ruleSetUpdate":
+    case "note":
+    case "override":
+    case "needException":
+    case "needExceptionRemove":
       return undefined;
     case "sourceAdd":
       return edit.source.id;
     default:
       return edit.id;
   }
+}
+
+const NONE_BY_HAND: PlanState["byHand"] = Object.freeze({ notes: Object.freeze([]), overrides: Object.freeze([]) });
+
+/** The dates of each list of notes or overrides the session has seen; a list is never changed, only replaced. */
+const BY_HAND_DATES = new WeakMap<readonly { readonly day: DayNumber }[], readonly DayNumber[]>();
+
+/** The dates of `list`, ascending, as the reader and the edits keep the list. */
+function datesOf(list: readonly { readonly day: DayNumber }[]): readonly DayNumber[] {
+  const known = BY_HAND_DATES.get(list);
+  if (known !== undefined) return known;
+  const dates = Object.freeze(list.map((entry) => entry.day));
+  BY_HAND_DATES.set(list, dates);
+  return dates;
+}
+
+/** The dates of the plan's notes and overrides (`PlanState.byHand`). */
+function byHandOf(plan: PlanFile["plan"]): PlanState["byHand"] {
+  return { notes: datesOf(plan.notes), overrides: datesOf(plan.overrides) };
 }
 
 /** The meta of each template the session has seen; a template is never changed, only replaced. */
@@ -291,6 +370,29 @@ function templateMeta(template: Template): TemplateMeta {
 function dayAt(result: PlanResult, day: DayNumber): DayResult | undefined {
   const found = result.days[day - (result.days[0]?.day ?? 0)];
   return found?.day === day ? found : undefined;
+}
+
+/** The required work and free part the rules give `day` without its override (`DayByHand.computed`). */
+function computedOf(day: DayResult): DayByHand["computed"] {
+  const { override, ...facts } = day.facts;
+  const work = override === undefined ? day.required : requiredWork(facts);
+  return { required: work.value, free: work.freePart };
+}
+
+/** How many code points of a note's first line the list shows. */
+const NOTE_LINE = 100;
+
+/**
+ * The first line of `text` trimmed at both ends, at most `NOTE_LINE` code points, and whether more of the trimmed
+ * text follows. A hand-written note may begin or end with blank lines, which the list leaves out.
+ */
+function firstLine(text: string): { readonly text: string; readonly cut: boolean } {
+  const trimmed = text.trim();
+  const end = trimmed.search(/[\n\r]/);
+  const line = end < 0 ? trimmed : trimmed.slice(0, end);
+  let at = 0;
+  for (let count = 0; at < line.length && count < NOTE_LINE; count++) at += (line.codePointAt(at) ?? 0) > 0xffff ? 2 : 1;
+  return { text: line.slice(0, at), cut: at < trimmed.length };
 }
 
 /** The listed stretch of the result that contains the day, if any. */
@@ -954,7 +1056,7 @@ export class Session {
 
   /** The label an edit's step gets, as `edit` gives it; `names` as `edit` takes them. */
   labelOf(edit: PlanEdit, names: Text): StepLabel {
-    return labelOf(edit, names, this.#current().previewYear !== undefined);
+    return labelOf(edit, names, this.#current().previewYear !== undefined, this.#step().file.sources);
   }
 
   /** `edit` with the label's name as it is. */
@@ -962,7 +1064,8 @@ export class Session {
     const open = this.#current();
     const before = this.#step();
     const file = this.#applied(before.file, edit);
-    // An edit never changes the leave, so the terms, the sources and the templates say whether anything changed.
+    // An edit never changes the leave, so the terms, the sources, the templates, the notes and the required work
+    // changed by hand say whether anything changed.
     if (file === before.file || sameTerms(file, before.file)) return this.#state();
     const source = sourceOf(edit);
     const merge = open.fresh === before && MERGING.has(edit.kind) && before.label.kind === edit.kind && before.source === source;
@@ -1304,6 +1407,107 @@ export class Session {
   }
 
   /**
+   * The current step's note and override of `day` and the required work the rules give it without the override;
+   * commits nothing. Throws for a day outside the period.
+   */
+  dayByHand(day: DayNumber): DayByHand {
+    this.#planOnly("notes or required work changed by hand");
+    const found = dayAt(this.#current().result, day);
+    if (found === undefined || !found.inPeriod) throw new RangeError("The day lies outside the plan period");
+    const { notes, overrides } = this.#step().file.plan;
+    const note = notes.find((entry) => entry.day === day);
+    const override = overrides.find((entry) => entry.day === day);
+    return {
+      ...(note === undefined ? {} : { note: note.text }),
+      ...(override === undefined ? {} : { override: { required: override.required, part: override.part ?? "end" } }),
+      computed: computedOf(found),
+    };
+  }
+
+  /**
+   * The rows of the current step's notes, overrides and exceptions of time-off needs (each `except` date of a
+   * `needed` source's match entries, once per source and day), sorted by day, then note, override and exception,
+   * then source order; at most `BY_HAND_EXCEPTIONS` exception rows, those inside the period first and then those
+   * outside it, each in date order, and the count of the rest; commits nothing.
+   */
+  byHandList(): ByHandList {
+    this.#planOnly("notes or required work changed by hand");
+    const { result } = this.#current();
+    const { from, to } = result.period;
+    const inPeriod = (day: DayNumber): boolean => day >= from && day <= to;
+    const { plan, sources } = this.#step().file;
+    // The notes and the overrides are sorted by day, one per day, as the reader and the edits keep them; the
+    // exceptions are sorted below. The three lists merge into the rows without a sort and without a wrapper per row.
+    const notes: ByHandRow[] = plan.notes.map(({ day, text }) => ({ kind: "note", day, inPeriod: inPeriod(day), ...firstLine(text) }));
+    const overrides: ByHandRow[] = plan.overrides.map(({ day, required, part }) => {
+      const found = inPeriod(day) ? dayAt(result, day) : undefined;
+      const computed = found === undefined ? {} : { computed: computedOf(found).required };
+      return { kind: "override", day, inPeriod: inPeriod(day), required, part: part ?? "end", ...computed };
+    });
+    // Each exception as one integer, day × number of sources + source index, so that sorting the integers orders
+    // them by day, then source, and a date repeated across a source's entries lies next to itself: only the first
+    // ones get a row, and no object is made for the rest. The exceptions inside the period take the bound first;
+    // those outside it fill what is left, the earliest first, as they count toward an entry's limit too.
+    const slots = sources.length;
+    const codes: number[] = [];
+    sources.forEach((source, index) => {
+      if (source.type !== "needed") return;
+      for (const entry of source.entries) if ("match" in entry) for (const day of entry.except ?? []) codes.push(day * slots + index);
+    });
+    codes.sort((a, b) => a - b);
+    // A first pass counts the exceptions, all and those inside the period; the second makes the rows the bound
+    // leaves room for, in date order, without a list per part.
+    let exceptions = 0;
+    let insideCount = 0;
+    for (let i = 0; i < codes.length; i++) {
+      const code = codes[i] ?? 0;
+      if (i > 0 && code === codes[i - 1]) continue;
+      exceptions += 1;
+      if (inPeriod(Math.floor(code / slots))) insideCount += 1;
+    }
+    let insideRoom = Math.min(insideCount, BY_HAND_EXCEPTIONS);
+    let outsideRoom = BY_HAND_EXCEPTIONS - insideRoom;
+    const exceptionRows: ByHandRow[] = [];
+    for (let i = 0; i < codes.length; i++) {
+      const code = codes[i] ?? 0;
+      if (i > 0 && code === codes[i - 1]) continue;
+      const day = Math.floor(code / slots);
+      const within = inPeriod(day);
+      if (within) {
+        if (insideRoom === 0) continue;
+        insideRoom -= 1;
+      } else {
+        if (outsideRoom === 0) continue;
+        outsideRoom -= 1;
+      }
+      const source = sources[code - day * slots];
+      if (source !== undefined) exceptionRows.push({ kind: "exception", day, inPeriod: within, sourceId: source.id, name: source.name });
+    }
+    const rows: ByHandRow[] = [];
+    let n = 0;
+    let o = 0;
+    let e = 0;
+    for (;;) {
+      const note = notes[n];
+      const override = overrides[o];
+      const exception = exceptionRows[e];
+      const day = Math.min(note?.day ?? Infinity, override?.day ?? Infinity, exception?.day ?? Infinity);
+      if (day === Infinity) break;
+      if (note !== undefined && note.day === day) {
+        rows.push(note);
+        n += 1;
+      } else if (override !== undefined && override.day === day) {
+        rows.push(override);
+        o += 1;
+      } else if (exception !== undefined) {
+        rows.push(exception);
+        e += 1;
+      }
+    }
+    return { rows, moreExceptions: Math.max(0, exceptions - BY_HAND_EXCEPTIONS) };
+  }
+
+  /**
    * The events of the calendar file of the current step's source `sourceId` for the chosen `months`, with the half-day
    * times in `zone`; commits nothing. Throws a SourceExportError for an unknown source, for leave from another plan,
    * for months whose first comes after their last, and for a file whose read-back would give more entries than the
@@ -1393,10 +1597,13 @@ export class Session {
   }
 
   /**
-   * The model of `file`. The counting input and the meta are built again only when its contract, sources, period
-   * or allowance are other objects than those of the file they were built from. With `looksOnly`, the file
-   * differs from the current one only in how a source looks: the input and the result stay, and only the meta is
-   * built again.
+   * The model of `file`. Its contract, sources, templates, period, allowance and overrides decide a recompute
+   * (`sameInputParts`): when one of them is another object than in the file the model was built from, the counting
+   * input and the meta are built again and the result is computed again; when none is, the input and the meta stay
+   * and the result is computed again for the file's leave. With `looksOnly` (`LOOKS_ONLY`), the file differs from
+   * the current one only in how a source looks, in its templates or in a note, and the result is kept: a source's
+   * looks and a template edit build only the meta again; a note edit, its undo and its redo build nothing and keep
+   * the model with the file it was built from, which only this method reads.
    */
   #model(file: PlanFile, looksOnly: boolean): Model {
     const open = this.#current();
@@ -1430,7 +1637,13 @@ export class Session {
     const { file } = this.#step();
     if (!sameLeave(file.plan.days, open.file.plan.days)) return true;
     const memo = open.terms;
-    const reuse = memo !== undefined && memo.baseline === open.file && sameInputParts(memo.step, file) && memo.step.ruleSet === file.ruleSet && memo.step.theme === file.theme;
+    const reuse =
+      memo !== undefined &&
+      memo.baseline === open.file &&
+      sameInputParts(memo.step, file) &&
+      memo.step.plan.notes === file.plan.notes &&
+      memo.step.ruleSet === file.ruleSet &&
+      memo.step.theme === file.theme;
     const same = reuse ? memo.same : sameTerms(file, open.file);
     if (!reuse) open.terms = { step: file, baseline: open.file, same };
     return !same;
@@ -1481,6 +1694,11 @@ export class Session {
         throw new EditError("source", "A rule set holds no leave from another plan");
       case "ruleSetUpdate":
         throw new Error("A rule set takes no update from a rule set");
+      case "note":
+      case "override":
+      case "needException":
+      case "needExceptionRemove":
+        throw new Error("A rule set has no notes, no required work changed by hand and no time-off needs");
       default:
         break;
     }
@@ -1498,13 +1716,14 @@ export class Session {
       canRedo: open.at < open.history.length - 1,
       changed: this.#changed(),
       revision: open.file.revision,
+      byHand: open.previewYear === undefined ? byHandOf(this.#step().file.plan) : NONE_BY_HAND,
     };
   }
 }
 
 /**
  * The answer to one direct request; an exception becomes `failed`, with the reason of a BuildError as `reason`,
- * that of an EditError as `edit` and that of a SourceExportError as `sourceExport`. Any other exception, such as no rule set or no plan open, has no reason.
+ * that of an EditError as `edit` (with its `sourceId` when it has one) and that of a SourceExportError as `sourceExport`. Any other exception, such as no rule set or no plan open, has no reason.
  */
 export function respond(session: Session, request: DirectRequest): Response {
   const { id } = request;
@@ -1573,6 +1792,10 @@ export function respond(session: Session, request: DirectRequest): Response {
         return { id, type: "sourceIcsEvents", made: session.sourceIcsEvents(request.sourceId, request.months, request.halves, request.zone) };
       case "printOverview":
         return { id, type: "printOverview", made: session.printOverview(request.ticked) };
+      case "dayByHand":
+        return { id, type: "dayByHand", dayByHand: session.dayByHand(request.day) };
+      case "byHandList":
+        return { id, type: "byHandList", list: session.byHandList() };
       case "template": {
         const template = session.template(request.templateId);
         return template === undefined ? { id, type: "template" } : { id, type: "template", template };
@@ -1591,7 +1814,11 @@ export function respond(session: Session, request: DirectRequest): Response {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (error instanceof BuildError) return { id, type: "failed", message, reason: error.reason };
-    if (error instanceof EditError) return { id, type: "failed", message, edit: error.reason };
+    if (error instanceof EditError) {
+      return error.sourceId === undefined
+        ? { id, type: "failed", message, edit: error.reason }
+        : { id, type: "failed", message, edit: error.reason, sourceId: error.sourceId };
+    }
     if (error instanceof SourceExportError) return { id, type: "failed", message, sourceExport: error.refusal };
     return { id, type: "failed", message };
   }

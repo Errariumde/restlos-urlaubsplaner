@@ -11,8 +11,18 @@ import { expectNoPageProblems, openApp, openEditedExample, openExampleFromStart 
 const legend = (scope: Page | Locator): Locator => scope.getByRole("list", { name: /^(Legend|Legende)$/ });
 
 /** The example's marks: leave, the company closure (27 to 30 December), the other plan's days in January,
- * weekends, holidays and 24 and 31 December; then its two calendars in the order of the sources. */
-const EXAMPLE_ENTRIES = ["Leave", "Mandatory leave", "Leave from another plan", "Weekend", "Holiday", "Half working day", "Project phase", "Leave 2026"];
+ * weekends, holidays, 24 and 31 December and the notes on 7 and 28 May; then its two calendars in the order of the sources. */
+const EXAMPLE_ENTRIES = [
+  "Leave",
+  "Mandatory leave",
+  "Leave from another plan",
+  "Weekend",
+  "Holiday",
+  "Half working day",
+  "Note or changed by hand",
+  "Project phase",
+  "Leave 2026",
+];
 
 test.describe("beside the calendar", () => {
   test.use({ locale: "en-GB", viewport: { width: 1280, height: 800 } });
@@ -36,6 +46,15 @@ test.describe("beside the calendar", () => {
     await expect(entries.filter({ hasText: /^\s*Problem\s*$/ })).toHaveCount(0);
     // No own leave is left in the plan, so neither is its entry.
     await expect(entries.filter({ hasText: /^\s*Leave\s*$/ })).toHaveCount(0);
+    await expectNoPageProblems(page);
+  });
+
+  test("the mark of a note or a change by hand is in the legend while a day in the period has one", async ({ page }) => {
+    await openEditedExample(page, { plan: { notes: [{ date: "2028-01-03", text: "Später" }] } });
+    const entries = legend(page).getByRole("listitem");
+    // The only note lies after the period, where the calendar draws no day.
+    await expect(entries.filter({ hasText: "changed by hand" })).toHaveCount(0);
+    await expect(entries.filter({ hasText: "Half working day" })).toHaveCount(1);
     await expectNoPageProblems(page);
   });
 
@@ -68,6 +87,7 @@ test.describe("in German", () => {
       "Wochenende",
       "Feiertag",
       "Halber Arbeitstag",
+      "Notiz oder von Hand geändert",
       "Projektphase",
       "Urlaub 2026",
     ]);

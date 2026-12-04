@@ -111,19 +111,65 @@ export interface PlanState {
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   /**
-   * The plan differs from the file as opened or last saved: its leave, contract, sources, templates, period or allowance.
+   * The plan differs from the file as opened or last saved: its leave, contract, sources, templates, period,
+   * allowance, notes or required work changed by hand.
    * Also true from the open until the first save for a file whose report has an Error, because the open plan
    * lacks what was dropped, and for a plan that was never saved: one built by `create`, or opened as "never".
    */
   readonly changed: boolean;
   /** The revision of the file as opened or last saved. */
   readonly revision: number;
+  /** The dates of the plan's notes and of its required work changed by hand, each ascending; empty for a rule set. */
+  readonly byHand: { readonly notes: readonly DayNumber[]; readonly overrides: readonly DayNumber[] };
 }
 
 /**
+ * A day's note and required work changed by hand, for the day detail: `note`, the note's full text; `override`,
+ * the required work set by hand and where its free time lies; `computed`, the required work and free part the rules
+ * give that day without the override.
+ */
+export type DayByHand = {
+  readonly note?: string;
+  readonly override?: { readonly required: Units; readonly part: Part };
+  readonly computed: { readonly required: Units; readonly free: Part };
+};
+
+/**
+ * One row of the list of notes and days changed by hand: a note with the first line of its trimmed text, at most 100
+ * code points (`cut` when more of the trimmed text follows), an override with the required work the rules give without it (`computed`, only in
+ * the period), or a date a time-off need's source takes out (`exception`, from `except` of its match entries).
+ */
+export type ByHandRow =
+  | { readonly kind: "note"; readonly day: DayNumber; readonly inPeriod: boolean; readonly text: string; readonly cut: boolean }
+  | {
+      readonly kind: "override";
+      readonly day: DayNumber;
+      readonly inPeriod: boolean;
+      readonly required: Units;
+      readonly part: Part;
+      readonly computed?: Units;
+    }
+  | { readonly kind: "exception"; readonly day: DayNumber; readonly inPeriod: boolean; readonly sourceId: string; readonly name: Text };
+
+/**
+ * The list of notes and days changed by hand: all notes and overrides, and the exceptions, at most
+ * `BY_HAND_EXCEPTIONS` rows, those inside the plan period first and then those outside it, each in date order;
+ * `moreExceptions`, how many more there are, inside and outside the period.
+ */
+export interface ByHandList {
+  readonly rows: readonly ByHandRow[];
+  readonly moreExceptions: number;
+}
+
+/** At most this many exception rows in the list of notes and days changed by hand. */
+export const BY_HAND_EXCEPTIONS = 2000;
+
+/**
  * What one step of the undo history did, for undo and redo to name: the opened file, a leave change, a settings
- * edit (`ruleSetSettings` for the rule set on screen), an edit of one source or template, or an update from a rule set. `name` is the source's, template's or rule
- * set's name as the page sent it, in German and English (`{ de, en }`).
+ * edit (`ruleSetSettings` for the rule set on screen), an edit of one source or template, an update from a rule set,
+ * a day's note or required work set or removed (`removed`), or a day taken out of time-off needs or put back. `name`
+ * is the source's, template's or rule set's name as the page sent it, in German and English (`{ de, en }`); the
+ * names of an exception's step are the time-off needs' names as the plan holds them, each once, in the edit's order.
  */
 export type StepLabel =
   | { readonly kind: "opened" }
@@ -132,7 +178,10 @@ export type StepLabel =
   | { readonly kind: "sourceAdd" | "sourceRemove" | "sourceRename" | "sourceColor" | "sourceVisible" | "sourceReplace"; readonly name: Text }
   | { readonly kind: "sourceMove" }
   | { readonly kind: "templateAdd" | "templateReplace" | "templateRemove" | "templateImages"; readonly name: Text }
-  | { readonly kind: "ruleSetUpdate"; readonly name: Text };
+  | { readonly kind: "ruleSetUpdate"; readonly name: Text }
+  | { readonly kind: "note" | "override"; readonly day: DayNumber; readonly removed: boolean }
+  | { readonly kind: "needException"; readonly day: DayNumber; readonly names: readonly Text[] }
+  | { readonly kind: "needExceptionRemove"; readonly day: DayNumber; readonly name: Text };
 
 /** An edit of the plan's templates. */
 export type TemplateEdit = Extract<PlanEdit, { kind: `template${string}` }>;
@@ -546,8 +595,11 @@ export interface NextFile {
  * document on screen in the preview year `year`, each with `opened` or `failed`, `next` with
  * `nextFile` or `failed`, and `ruleSetText` with `ruleSetText`, the plan on screen written as a new rule set with
  * `choice` and its contract's name, which changes nothing. `next` leaves the open plan as it is; with `include`, next year's file gets the plan as it
- * is on screen as a source. For a rule set on screen, `fingerprint`, `snapshot`, `icsEvents`, `printOverview`,
- * `next` and `ruleSetText` are answered with `failed`: they mean a plan.
+ * is on screen as a source. `dayByHand` is answered with `dayByHand`, the note and override of `day` in the period
+ * and its required work without the override, a day outside the period with `failed`; `byHandList` with
+ * `byHandList`, the rows of the notes, overrides and exceptions sorted by day, then note, override and exception,
+ * then source order, the exceptions bounded as `ByHandList` says. For a rule set on screen, `fingerprint`, `snapshot`, `icsEvents`, `printOverview`, `next`,
+ * `ruleSetText`, `dayByHand` and `byHandList` are answered with `failed`: they mean a plan.
  */
 export type DirectRequest =
   | ChangeRequest
@@ -569,7 +621,9 @@ export type DirectRequest =
   | { readonly id: number; readonly type: "plan"; readonly setup: PersonalSetup }
   | { readonly id: number; readonly type: "editRuleSet"; readonly year: number }
   | { readonly id: number; readonly type: "next"; readonly setup: NextSetup; readonly include: boolean }
-  | { readonly id: number; readonly type: "ruleSetText"; readonly choice: RuleSetChoice };
+  | { readonly id: number; readonly type: "ruleSetText"; readonly choice: RuleSetChoice }
+  | { readonly id: number; readonly type: "dayByHand"; readonly day: DayNumber }
+  | { readonly id: number; readonly type: "byHandList" };
 
 /**
  * What is opened: the text of a file ("saved"), the changes of a plan that was saved ("changed"), or a plan that was
@@ -604,6 +658,8 @@ export type Response =
   | { readonly id: number; readonly type: "printOverview"; readonly made: PrintOverview }
   | { readonly id: number; readonly type: "template"; readonly template?: TemplateText }
   | { readonly id: number; readonly type: "setupData"; readonly data: SetupData }
+  | { readonly id: number; readonly type: "dayByHand"; readonly dayByHand: DayByHand }
+  | { readonly id: number; readonly type: "byHandList"; readonly list: ByHandList }
   | ({ readonly id: number; readonly type: "settingsCheck" } & SettingsCheck)
   | {
       readonly id: number;
@@ -637,8 +693,9 @@ export type Response =
   /**
    * `reason` when the worker refused to build a file: `create`, `plan` and `next` (`BuildFailure`); `edit` when it
    * refused an edit of `edit`, `settingsCheck`, `icsAdd`, `otherPlanAdd`, `otherPlanReplace`, `ruleSetCheck` or
-   * `ruleSetUpdate`, or a preview year of `previewYear` or `editRuleSet` (`EditFailure`);
-   * `sourceExport` when it refused a `sourceIcsEvents` (`SourceExportRefusal`).
+   * `ruleSetUpdate`, or a preview year of `previewYear` or `editRuleSet` (`EditFailure`), with `sourceId` beside an
+   * `edit` of `except` that refused a `needException`: the first named source with an entry that already has its 400
+   * exceptions; `sourceExport` when it refused a `sourceIcsEvents` (`SourceExportRefusal`).
    */
   | {
       readonly id: number;
@@ -646,5 +703,6 @@ export type Response =
       readonly message: string;
       readonly reason?: BuildFailure;
       readonly edit?: EditFailure;
+      readonly sourceId?: string;
       readonly sourceExport?: SourceExportRefusal;
     };

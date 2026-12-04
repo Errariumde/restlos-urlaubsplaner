@@ -102,7 +102,7 @@
     text-decoration-thickness: 2px;
   }
 
-  /* The form fields Select, TextField and RadioGroup (docs/dev/en/reference/controls.md, "Form fields"): the
+  /* The form fields Select, TextField, TextArea and RadioGroup (docs/dev/en/reference/controls.md, "Form fields"): the
      label above the field, the hint and the error below it. The field has the controls' border, radius and
      fill, without the darker bottom edge, which marks what can be pressed. */
   .field {

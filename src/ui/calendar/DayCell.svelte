@@ -5,7 +5,7 @@ SPDX-License-Identifier: EUPL-1.2
 <script lang="ts">
   // One day of the calendar, drawn in the layers of docs/dev/en/reference/day-cell.md, "Layers": background
   // (required work), fill (leave), border (another plan), source lanes, and the ring (today, selection, preview);
-  // a problem marks the day number.
+  // a problem marks the day number, and a note or required work set by hand marks the top inline-start corner.
   import type { Snippet } from "svelte";
   import type { DayResult, Problem } from "../../engine/counting/plan.ts";
   import { textFor } from "../../engine/file/text.ts";
@@ -31,11 +31,15 @@ SPDX-License-Identifier: EUPL-1.2
     previewed: boolean;
     /** The codes of the day's problems (docs/dev/en/reference/problems.md, "Kinds"). */
     problems?: readonly Problem["code"][];
+    /** The day has a note (`PlanState.byHand.notes`). */
+    note?: boolean;
+    /** The day's required work is set by hand (`PlanState.byHand.overrides`). */
+    override?: boolean;
     /** Drawn inside the cell above the ring: the calendar-week marker of the month columns. */
     marker?: Snippet | undefined;
   }
 
-  let { day, meta, lanes, orientation, focused, selected, today, previewed, problems = [], marker }: Props = $props();
+  let { day, meta, lanes, orientation, focused, selected, today, previewed, problems = [], note = false, override = false, marker }: Props = $props();
 
   const kind = $derived(kindOf(day, meta));
   const leave = $derived(dayLeave(day));
@@ -66,7 +70,7 @@ SPDX-License-Identifier: EUPL-1.2
       .map((lane) => meta.sources[lane.index])
       .filter((source) => source !== undefined)
       .map((source) => textFor(source.name, i18n.lang));
-    return cellLabel(day, meta, { t: (key, args) => i18n.t(key, args), locale: i18n.locale }, names, problems);
+    return cellLabel(day, meta, { t: (key, args) => i18n.t(key, args), locale: i18n.locale }, names, problems, { note, override });
   });
 </script>
 
@@ -103,6 +107,8 @@ SPDX-License-Identifier: EUPL-1.2
   {/if}
   {#if more}<i class="more"></i>{/if}
   <span class="ring"></span>
+  <!-- After the ring, at its level: the mark stays whole on today's, the selection's and the preview's ring. -->
+  {#if note || override}<span class="by-hand"></span>{/if}
   {@render marker?.()}
 </div>
 
@@ -407,6 +413,42 @@ SPDX-License-Identifier: EUPL-1.2
       pointer-events: none;
     }
 
+    /*
+     * A note or required work set by hand: a right triangle with 6 px legs in the top inline-start corner, in the
+     * text colour; the box is larger by the 1 px edge in the surface colour along the long side (1.4142 = √2). It
+     * sits on the cell's corner, rounded as the cell is, to keep clear of the problem box in narrow month tiles. It
+     * paints over the rings (after .ring, at its z-index, below the focus outline): outside the cell along its legs
+     * and its surface edge on the long side keep it apart from the ring's colour.
+     */
+    .by-hand {
+      position: absolute;
+      z-index: 1;
+      inset-block-start: 0;
+      inset-inline-start: 0;
+      border-start-start-radius: inherit;
+      inline-size: calc(6px + 1.4142px);
+      block-size: calc(6px + 1.4142px);
+      background: var(--r-surface);
+      clip-path: polygon(0 0, 100% 0, 0 100%);
+      pointer-events: none;
+    }
+
+    .by-hand::before {
+      content: "";
+      position: absolute;
+      inset-block-start: 0;
+      inset-inline-start: 0;
+      inline-size: 6px;
+      block-size: 6px;
+      background: var(--r-text);
+      clip-path: polygon(0 0, 100% 0, 0 100%);
+    }
+
+    .by-hand:dir(rtl),
+    .by-hand:dir(rtl)::before {
+      clip-path: polygon(0 0, 100% 0, 100% 100%);
+    }
+
     /* Layer 5: today, selection and preview, above the fill. */
     .ring {
       position: absolute;
@@ -502,6 +544,15 @@ SPDX-License-Identifier: EUPL-1.2
         background: CanvasText;
         color: Canvas;
         box-shadow: 0 0 0 1px Canvas;
+      }
+
+      .by-hand {
+        forced-color-adjust: none;
+        background: Canvas;
+      }
+
+      .by-hand::before {
+        background: CanvasText;
       }
 
       .today .ring {

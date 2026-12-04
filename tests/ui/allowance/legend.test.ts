@@ -60,6 +60,27 @@ describe("legendOf", () => {
     expect(marks).not.toContain("problem");
   });
 
+  it("adds the mark of a note or a change by hand on a day in the period, after the problem mark", () => {
+    const { meta, result, byHand } = openExample();
+    expect(byHand.notes.length).toBeGreaterThan(0);
+    expect(legendOf(result, meta, byHand).marks).toEqual(["leave", "mandatory", "otherPlan", "weekend", "holiday", "halfRequired", "byHand"]);
+    const override = openExample((file) => {
+      file.plan.notes = [];
+      file.plan.overrides = [{ date: "2027-03-01", required: "0" }];
+    });
+    expect(legendOf(override.result, override.meta, override.byHand).marks).toContain("byHand");
+  });
+
+  it("leaves out notes and changes outside the plan period, and a rule set's legend has none", () => {
+    const { meta, result, byHand } = openExample((file) => {
+      file.plan.notes = [{ date: "2028-01-03", text: "Später" }];
+      file.plan.overrides = [{ date: "2026-12-30", required: "0" }];
+    });
+    expect(byHand.notes.length + byHand.overrides.length).toBe(2);
+    expect(legendOf(result, meta, byHand).marks).not.toContain("byHand");
+    expect(legendOf(result, meta).marks).not.toContain("byHand");
+  });
+
   it("leaves out hidden calendars and calendars without a day in the period", () => {
     const { meta, result } = openExample((file) => {
       const project = file.sources.find((source) => source.id === "project");

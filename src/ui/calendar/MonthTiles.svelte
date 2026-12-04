@@ -11,7 +11,7 @@ SPDX-License-Identifier: EUPL-1.2
   import { formatDate } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { app } from "../state/app.svelte.ts";
-  import type { PlanMeta } from "../worker/protocol.ts";
+  import type { PlanMeta, PlanState } from "../worker/protocol.ts";
   import { periodCellLanes, type CellLane } from "./cell-lanes.ts";
   import DayCell from "./DayCell.svelte";
   import { calendarGestures, dragPreview } from "./gestures.svelte.ts";
@@ -24,13 +24,15 @@ SPDX-License-Identifier: EUPL-1.2
   interface Props {
     meta: PlanMeta;
     result: PlanResult;
+    /** The days with a note or required work set by hand, for the cells' mark and label. */
+    byHand: PlanState["byHand"];
     /** Today's day number, for the today ring. */
     today: DayNumber;
     /** Opens the detail of a day next to its cell: right-click, long press, Enter or the context-menu key. */
     onDetail: (day: DayNumber, anchor: HTMLElement, pointerType?: string) => void;
   }
 
-  let { meta, result, today, onDetail }: Props = $props();
+  let { meta, result, byHand, today, onDetail }: Props = $props();
 
   const NO_LANES: readonly CellLane[] = [];
   const NO_PROBLEMS: readonly Problem["code"][] = [];
@@ -53,6 +55,8 @@ SPDX-License-Identifier: EUPL-1.2
   const lanes = $derived(periodCellLanes(months.map(({ month }) => month), result, meta.sources, meta.weekStart, "row"));
   /** The codes of each day's problems, for the mark on the day number and the label. */
   const problems = $derived(problemsByDay(result.problems));
+  const notes = $derived(new Set(byHand.notes));
+  const overrides = $derived(new Set(byHand.overrides));
 
   const firstDay = $derived(result.days[0]?.day ?? 0);
   const focusDay = $derived(app.focusDay ?? result.period.from);
@@ -151,6 +155,8 @@ SPDX-License-Identifier: EUPL-1.2
                   today={day === today}
                   previewed={dragPreview.range?.days.has(day) ?? false}
                   problems={problems.get(day) ?? NO_PROBLEMS}
+                  note={notes.has(day)}
+                  override={overrides.has(day)}
                 />
               {/if}
             {/if}

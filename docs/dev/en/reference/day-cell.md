@@ -36,6 +36,17 @@ A cell draws five layers in a fixed order (`src/ui/calendar/DayCell.svelte`):
    - The cell's label names the sources of its lanes, "+" included: "calendars School holidays". The day detail lists every source of the day and adds the names of its entries: "School holidays: Autumn break".
 5. **Overlay:** today's ring, the keyboard focus outline, the selection ring, the hover ring and the preview of a drag.
 
+## Marks
+
+A day with a note or with required work set by hand has a mark in its top corner at the inline start (`PlanState.byHand`, `src/ui/calendar/DayCell.svelte`).
+
+- The mark is a right triangle with 6 px legs in the text colour, with a 1 px edge in the surface colour along its long side. In forced colours it is `CanvasText` with a `Canvas` edge.
+- It looks the same in both calendar views. A note and a change by hand on the same day share one mark.
+- It lies above the overlay's rings (item 5 under [Layers](#layers)): today's ring, the selection ring and a drag's preview ring paint under it, so it stays whole in every state. Along its legs it borders the outside of the cell, and its surface edge parts it from the ring's colour on its long side. The keyboard focus outline lies outside the cell. On today in forced colours, the mark's legs merge with today's ring, both `CanvasText`; only the `Canvas` edge on its long side sets the mark apart.
+- The "+" of the lanes keeps the top corner at the inline end. In the month tiles the day number is centred; in the month columns it starts after the cell's padding. The mark touches neither.
+- The label says which of the two the day has, after the day type: "required work changed by hand, with note" ("Soll von Hand geändert, mit Notiz"), as under [Day labels](accessibility.md#day-labels). The note's text shows only in the [day detail](day-detail.md).
+- The reasons for one mark and its place are in [Notes and changes by hand, The day cell](../explanation/notes-choices.md#the-day-cell).
+
 ## Always shown
 
 Every cell shows its day number. In the month columns the cell also shows its weekday abbreviation; the month tiles name the weekdays in their weekday row. The day detail shows everything else.

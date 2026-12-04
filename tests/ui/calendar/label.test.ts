@@ -140,6 +140,30 @@ describe("cellLabel", () => {
     expect(cellLabel(planned, meta, i18n("de"), ["A", "B", "C"])).toBe("Freitag, 7. Mai 2027, Arbeitstag, ganzer Tag Urlaub, kostet 1, Kalender A, B und C");
   });
 
+  it("says after the day's kind that its required work was changed by hand and that it has a note", () => {
+    const monday = dayFromYmd(2027, 5, 3);
+    const half = result({ day: monday, required: 240, leave: [{ kind: "own", take: 120, part: "start" }] });
+    const both = { note: true, override: true };
+    expect(cellLabel(half, meta, i18n("de"), [], [], both)).toBe(
+      "Montag, 3. Mai 2027, halber Arbeitstag, Soll von Hand geändert, mit Notiz, ¼ Tag Urlaub, am Anfang des Tages, kostet ¼",
+    );
+    expect(cellLabel(half, meta, i18n("en"), [], [], both)).toBe(
+      "Monday, 3 May 2027, half working day, required work changed by hand, with note, leave ¼, at the start of the day, costs ¼",
+    );
+  });
+
+  it("names a change by hand or a note alone, and never the note's text", () => {
+    const monday = result({ day: dayFromYmd(2027, 5, 3) });
+    expect(cellLabel(monday, meta, i18n("de"), [], [], { note: false, override: true })).toBe("Montag, 3. Mai 2027, Arbeitstag, Soll von Hand geändert, kein Urlaub");
+    expect(cellLabel(monday, meta, i18n("en"), [], [], { note: false, override: true })).toBe(
+      "Monday, 3 May 2027, working day, required work changed by hand, no leave",
+    );
+    // The label gets only whether there is a note: its text stays in the day detail.
+    expect(cellLabel(monday, meta, i18n("de"), [], [], { note: true, override: false })).toBe("Montag, 3. Mai 2027, Arbeitstag, mit Notiz, kein Urlaub");
+    expect(cellLabel(monday, meta, i18n("en"), [], [], { note: true, override: false })).toBe("Monday, 3 May 2027, working day, with note, no leave");
+    expect(cellLabel(monday, meta, i18n("en"), [], [], { note: false, override: false })).toBe("Monday, 3 May 2027, working day, no leave");
+  });
+
   it("ends with the day's problems in full sentences", () => {
     expect(cellLabel(planned, meta, i18n("en"), ["Kita"], ["uncoveredNeed"])).toBe(
       "Friday, 7 May 2027, working day, leave full, costs 1, calendars Kita, problem: You still need time off on this day.",

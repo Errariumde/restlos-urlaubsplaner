@@ -439,6 +439,37 @@ test.describe("Calendar sources", () => {
   });
 });
 
+test.describe("Notes and days changed by hand", () => {
+  const TITLE = "Notizen und von Hand geänderte Tage";
+  const listDialog = (page: Page): Locator => page.getByRole("dialog", { name: TITLE, exact: true });
+  const listQuestion = (page: Page): Locator => listDialog(page).getByRole("button", { name: `Hilfe zu „${TITLE}“`, exact: true });
+  const listTitle = (page: Page): Locator => listDialog(page).getByRole("heading", { level: 2, name: TITLE, exact: true });
+  const topicTitle = (page: Page): Locator => helpDialog(page).getByRole("heading", { level: 2, name: TITLE, exact: true });
+
+  test("notes-and-changes: ? opens its topic at its title", async ({ page }) => {
+    await openApp(page);
+    await openExampleFromStart(page);
+    await page.getByRole("button", { name: "Plan", exact: true }).click();
+    await page.getByRole("dialog", { name: "Planbefehle" }).getByRole("button", { name: `${TITLE}…`, exact: true }).click();
+    await expect(listTitle(page)).toBeFocused();
+    // The one page has no anchor: the topic opens at its title.
+    await listQuestion(page).click();
+    await expect(topicTitle(page)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(helpDialog(page)).toBeHidden();
+    await expect(listDialog(page)).toBeVisible();
+    await expect(listQuestion(page)).toBeFocused();
+    // The key opens it too, and the focus goes back to the element that had it.
+    await listTitle(page).focus();
+    await page.keyboard.press("?");
+    await expect(topicTitle(page)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(helpDialog(page)).toBeHidden();
+    await expect(listTitle(page)).toBeFocused();
+    await expectNoPageProblems(page);
+  });
+});
+
 test.describe("Calendar file", () => {
   const icsDialog = (page: Page): Locator => page.locator("dialog#ics-export");
   const icsQuestion = (page: Page): Locator => icsDialog(page).getByRole("button", { name: "Hilfe zu „Als Kalenderdatei exportieren“", exact: true });
@@ -949,6 +980,25 @@ test.describe("Day detail", () => {
       await expect(detail(page)).toHaveCount(0);
       await expectNoPageProblems(page);
     });
+
+    for (const [button, title, section] of [
+      ["Notiz hinzufügen…", "Notiz für Montag, 14. Juni 2027", "Notiz"],
+      ["Soll ändern…", "Soll für Montag, 14. Juni 2027 ändern", "Änderung von Hand"],
+    ] as const) {
+      test(`day detail: the ? of the dialog ${button} opens the topic at the section ${section}`, async ({ page }) => {
+        await cell(page, 6, 14).click({ button: "right" });
+        await detail(page).getByRole("button", { name: button, exact: true }).click();
+        const dialog = page.getByRole("dialog", { name: title, exact: true });
+        await expect(dialog).toBeVisible();
+        await dialog.getByRole("button", { name: `Hilfe zu „${title}“`, exact: true }).click();
+        await expect(helpDialog(page).getByRole("heading", { name: section, exact: true })).toBeFocused();
+        await expect(topicTitle(page)).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(helpDialog(page)).toBeHidden();
+        await expect(dialog).toBeVisible();
+        await expectNoPageProblems(page);
+      });
+    }
   });
 
   test.describe("at 375 px", () => {

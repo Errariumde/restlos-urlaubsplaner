@@ -1,10 +1,10 @@
 ---
-status: open
+status: wontfix
 priority: 3
 area: engine (file format, other plans)
 branch:
 created: 2026-10-23
-closed:
+closed: 2026-11-30
 ---
 <!--
 SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
@@ -27,3 +27,5 @@ SPDX-License-Identifier: CC-BY-4.0
 - [ ] If it shows the list: the refused branch of `OtherPlanImport` carries the reader's `report`, `docs/dev/en/reference/file-format.md` (Leave from another plan) says so, and a test covers it.
 
 ## Notes
+
+Closed on 2026-11-30 as a duplicate of issue 0081 (the other plan's refusal `invalidCore` points to a list that isn't there), which describes the same gap in `importOtherPlan` with its options and a recommendation.

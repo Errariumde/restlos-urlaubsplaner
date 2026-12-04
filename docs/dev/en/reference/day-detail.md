@@ -12,20 +12,22 @@ The day detail shows everything about one day and sets its own leave in parts of
 The detail shows, from top to bottom:
 
 1. **Date:** the long date as the heading, with the "?" at the end of its row ([Help](#help)). The detail's accessible name is "Details für {date}" ("Details for {date}").
-2. **Required work:** a line with the label "Soll" ("Required work") and the amount, such as "Soll ½ Tag" ("Required work ½ day").
+2. **Note:** the day's note, when it has one ([Note and required work by hand](#note-and-required-work-by-hand)).
+3. **Required work:** a line with the label "Soll" ("Required work") and the amount, such as "Soll ½ Tag" ("Required work ½ day"). When a change by hand of the date decides the required work, "(von Hand)" ("(by hand)") follows the amount.
    - Screen readers hear where the work lies after the amount. On a day with ½ of work that is "vormittags" or "nachmittags" ("in the morning", "in the afternoon").
    - On a day with another share of work it is "am Anfang des Tages" or "am Ende des Tages" ("at the start of the day", "at the end of the day"). With no work or a full day of work they hear nothing more.
    - Below the line, a bar over the full width shows the work block and the free time beside it. Each block is as wide as its share of the day. The work block says "arbeiten" ("work"), the free time "frei" ("off").
    - The blocks have the colours and patterns of the [day cell's](day-cell.md#layers) background for the day's kind. The bar is hidden from screen readers.
-3. **Leave:** a line with the label "Urlaub" ("Leave"), the amount and, when it shows, the checkbox "Ganzer Tag" ("Full day"). The [leave bar](#leave-bar) lies below it. The amount is the share of the day that leave of any kind covers: own leave, mandatory leave and other plans' leave.
-4. **Cost and work left:** the line "Kostet" ("Costs") with the [cost of the day](counting-model.md#cost-of-a-day). Then the line "Restarbeitszeit" ("Work left") with the work that no leave covers.
-5. **Calendar sources:** the list "Kalenderquellen" ("Calendar sources"), one item for each calendar source with an entry on the day.
+4. **Leave:** a line with the label "Urlaub" ("Leave"), the amount and, when it shows, the checkbox "Ganzer Tag" ("Full day"). The [leave bar](#leave-bar) lies below it. The amount is the share of the day that leave of any kind covers: own leave, mandatory leave and other plans' leave.
+5. **Cost and work left:** the line "Kostet" ("Costs") with the [cost of the day](counting-model.md#cost-of-a-day). Then the line "Restarbeitszeit" ("Work left") with the work that no leave covers.
+6. **Calendar sources:** the list "Kalenderquellen" ("Calendar sources"), one item for each calendar source with an entry on the day.
    - An item names the source, then the names of its entries on the day: "Schulferien: Herbstferien" ("School holidays: Autumn break").
    - Below the name, a thin bar marks where the entries lie in the day, in the source's accent colour and line style.
-6. **Reasons:** the list "Gründe" ("Reasons") of what decided the required work, then the mandatory leave and other plans' leave.
-7. **Problems:** the list "Probleme" ("Problems"), one sentence for each problem of the day, in the overdraft colour; the sentence of mandatory leave on time without work names its day rules and calendar sources ([Kinds](problems.md#kinds)). The list shows only on a day with a problem.
+7. **Reasons:** the list "Gründe" ("Reasons") of what decided the required work, then the mandatory leave and other plans' leave.
+8. **Problems:** the list "Probleme" ("Problems"), one sentence for each problem of the day, in the overdraft colour; the sentence of mandatory leave on time without work names its day rules and calendar sources ([Kinds](problems.md#kinds)). The list shows only on a day with a problem. On a plan's day in the plan period, each `uncoveredNeed` sentence is followed on its own line by the button "An diesem Tag nicht nötig" ("Not needed on this day"), marked `data-not-first` ([Problems, Allowance panel](problems.md#allowance-panel)). The result and a refusal show in the hint line, or in the sheet's own live line. After a dismissal the focus goes to the detail itself; a refusal keeps it on the button.
+9. **Buttons:** "Notiz hinzufügen…" ("Add note…"), or "Notiz bearbeiten…" ("Edit note…") on a day with a note, and "Soll ändern…" ("Change required work…"), on a plan's day in the plan period ([Note and required work by hand](#note-and-required-work-by-hand)).
 
-With a rule set on screen ([Rule sets, On the page](rule-sets.md#on-the-page)) the detail has no leave part, no cost and work-left lines, no "Außerhalb des Planzeitraums" or "Kein Urlaub nötig" and no problems: it shows the date, the required work, the calendar sources and the reasons (`meta.kind` in `src/ui/calendar/DayDetail.svelte`).
+With a rule set on screen ([Rule sets, On the page](rule-sets.md#on-the-page)) the detail has no leave part, no cost and work-left lines, no "Außerhalb des Planzeitraums" or "Kein Urlaub nötig", no problems, no note and no buttons: it shows the date, the required work, the calendar sources and the reasons (`meta.kind` in `src/ui/calendar/DayDetail.svelte`).
 
 A value line whose amount is 0 shows "–" instead. Screen readers hear words in place of the label and the dash:
 
@@ -66,6 +68,37 @@ Unticked or mixed, a click sets a full day by the [range rules](calendar-interac
 
 **Changes:** each click on the checkbox or on a switch, and each drag along the leave bar, is one change and one undo step. The detail stays open and shows the day after the change. While a change is being applied, the switches and the checkbox change nothing. On a day without required work or outside the plan period, own leave can only be taken away.
 
+## Note and required work by hand
+
+A plan's day in the plan period has a note and a change of its required work by hand ([File format](file-format.md)), and its detail shows and edits both, however the detail opened ([Opening and closing](#opening-and-closing)). The dialog [Notes and days changed by hand](notes-and-changes.md) lists them all. The detail loads both through the worker's `dayByHand` (`app.dayByHand`, `src/ui/calendar/by-hand.svelte.ts`) for each new plan state (the detail's `stateKey`: the app's state, or the gallery's), so an edit, an undo or a redo while the detail is open shows at once. A rule set and a day outside the plan period load nothing.
+
+**The note:** a paragraph right under the date heading. Its line breaks are kept and it shows at most four lines; screen readers get all of it, after "Notiz:" ("Note:"). It is isolated from the text around it (`<bdi>`).
+
+**The buttons:** one row at the end of the detail, below a thin rule, in an element marked `data-not-first`: the popover's first focus and the leave bar's last fallback for the focus pass over them, as over the "?" ([Dialogs and popovers](controls.md#dialogs-and-popovers)). The first focus stays on the leave bar, or on a day without one goes to the popover. Each button stays the same element when its text changes, so the focus can go back to it. A press before the day's note and change have loaded marks both buttons unavailable for a moment (`aria-disabled="true"`) and opens the dialog once they come; when another day shows, the detail closes or the load ends without them, the press is forgotten and no dialog opens later.
+
+**The dialogs:** "Notiz hinzufügen…" and "Notiz bearbeiten…" open the note dialog (`src/ui/calendar/NoteDialog.svelte`), "Soll ändern…" the required work dialog (`src/ui/calendar/RequiredDialog.svelte`). Both are modal dialogs ([Dialogs and popovers](controls.md#dialogs-and-popovers)). The "?" of each opens the help topic `day-detail`: the note dialog's at the anchor `note`, the required work dialog's at `by-hand`.
+
+- **Over the sheet:** the dialog lies inside the sheet, which stays open behind it.
+- **With the popover:** the dialog lies beside the popover, which hides while the dialog is open and shows again, on the same day, when it closes. A modal dialog that opens over one inside a popover, such as the help from the dialog's "?" or the key `?`, would hide the popover with the dialog in it. The help therefore opens over the dialog, and its close gives the focus back to the dialog's "?".
+
+A dialog is on the page only while it is open, so its controls never take the detail's first focus.
+
+- **Note dialog:** the title "Notiz für {date}" ("Note for {date}") with the long date, and the multi-line field "Notiz" ("Note") with the first focus. Its hint, always shown: "Wird mit dem Plan gespeichert. Steht nicht im Kalender-Export, nicht im Druck und nicht im Regelwerk." ("Saved with the plan. Not in the calendar export, the print or the rule set.").
+  - From 1800 code points a counter "Noch {n} Zeichen" ("{n} characters left") below the field, said politely once the typing pauses for a second; over 2000 "{n} Zeichen zu viel" ("{n} characters too many"), the field invalid, and Speichern refuses with "Die Notiz darf höchstens 2.000 Zeichen haben." ("A note can have at most 2,000 characters."). The field has no `maxlength`.
+  - Buttons: "Notiz löschen" ("Delete note") on a day with a note, "Abbrechen" ("Cancel") and "Speichern" ("Save"). Speichern saves the text trimmed at both ends; an empty text deletes the note.
+  - **Draft:** Escape and Abbrechen change nothing, but a text that differs from the note stays in page memory for that date (`src/ui/calendar/note-drafts.svelte.ts`) until the page closes or another document opens. Opening the dialog again shows it with "Nicht gespeicherter Entwurf wiederhergestellt." ("Unsaved draft restored."), which is also the start of the field's description, and the link button "Entwurf verwerfen" ("Discard draft"), after which the focus goes to the field.
+- **Required work dialog:** the title "Soll für {date} ändern" ("Change required work for {date}") and the choice "Soll" ("Required work"): "Wie berechnet ({value})" ("As computed ({value})") with the value the rules give, "Kein Soll (frei)" ("No required work (off)"), the multiples of the plan's smallest leave unit and "1 Tag" ("1 day").
+  - Radios for at most five choices, else a select with the same options; the current state is chosen ("Wie berechnet" without a change) and takes the first focus. Its hint, always shown: "„Wie berechnet“ folgt den Regeln, auch wenn sie sich ändern. Ein fester Wert ersetzt für diesen Tag alle Regeln." ("“As computed” follows the rules, also when they change. A fixed value replaces all rules for this day.").
+  - **Free time:** for a fixed value strictly between 0 and 1 day, the radios "Freie Zeit" ("Free time"): for ½ day "Frei ist der Vormittag" or "Frei ist der Nachmittag" ("The morning is free", "The afternoon is free"), otherwise "Frei ist der Anfang des Tages" or "Frei ist das Ende des Tages". Chosen first: the change's part, else the free part of the computed day when it is partly free, else the end.
+  - Buttons: "Änderung entfernen" ("Remove change") on a day with a change, "Abbrechen" and "Speichern". "Wie berechnet" and Speichern also removes the change.
+- **Refusals** show as the field's or the choice's error, which takes the focus; the dialog stays open.
+- **After Speichern** the dialog closes and the detail shows the result: the note, or the new required work with "(von Hand)", the reason "Von Hand geändert: {value}" and the cost after the change. The focus goes back to the button that opened the dialog. The result is said after the dialog closed, as the page behind it was inert: in the hint line, or in the sheet's live line while the detail is a bottom sheet ([Hint line](screen-sizes.md#hint-line)).
+- **Escape** closes only the dialog; the detail stays open, or shows again, and the focus goes back to its button.
+
+The reasons for the dialogs, the drafts and the choices are in [Notes and changes by hand](../explanation/notes-choices.md).
+
+Each save is one undo step; a save that changes nothing, such as "Wie berechnet" on a day without a change or an empty note on a day without one, makes no step and says nothing: the dialog only closes.
+
 ## Opening and closing
 
 The detail opens for a day in the plan period:
@@ -74,7 +107,7 @@ The detail opens for a day in the plan period:
 - with the keyboard: Enter and the context-menu key on the focused day ([Keyboard](calendar-interaction.md#keyboard));
 - from a problem's row in the allowance panel ([Problems](problems.md#allowance-panel)).
 
-One detail is open at a time. Opening it for another day replaces it; opening it again for the day it shows changes nothing. The detail does not open on hover. What switching the view or the alignment does to an open detail is in [Calendar views](calendar-views.md).
+One detail is open at a time. Opening it for another day replaces it; opening it again for the day it shows changes nothing. It closes when another document opens. The detail does not open on hover. What switching the view or the alignment does to an open detail is in [Calendar views](calendar-views.md).
 
 The detail is a bottom sheet when one of these holds, and a popover otherwise:
 
@@ -84,7 +117,7 @@ The detail is a bottom sheet when one of these holds, and a popover otherwise:
 
 How the popover and the bottom sheet open, close and move the focus is under [Dialogs and popovers](controls.md#dialogs-and-popovers). For the detail, the day's cell is the element they open from and give the focus back to.
 
-**Popover:** it opens next to the day's cell. Its content is 20rem wide, or narrower in a narrow window. The calendar stays usable while it is open:
+**Popover:** it opens next to the day's cell. Its content is 20rem wide, or narrower in a narrow window. A detail taller than the window, such as one with a long note in a short window, scrolls inside the popover, which stays inside the window. The calendar stays usable while it is open:
 
 - A click anywhere outside it closes it, and the click still acts on what it lands on.
 - A click on free space therefore only closes it. A click on a day or a week number closes it and acts on that day or week.
@@ -189,7 +222,7 @@ The kinds read "frei", "Pflichturlaub" and "aus anderem Plan" ("off", "mandatory
 - Space and Enter press the focused switch.
 - Disabled switches and fixed blocks are no stops. Screen readers read the fixed blocks in browse mode.
 
-After a press, the focus stays on the pressed switch. When that switch is gone or disabled, the focus goes to the enabled switch nearest to it, else to the first enabled control of the detail other than its "?", else to the detail.
+After a press, the focus stays on the pressed switch. When that switch is gone or disabled, the focus goes to the enabled switch nearest to it, else to the first enabled control of the detail other than its "?" and the buttons at its end, else to the detail.
 
 ### Touch and mouse
 

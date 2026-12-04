@@ -234,7 +234,7 @@ The help's topics by subject, in the order of `help.json` within each row:
 | Work week and part-time | `part-time`, `part-time-counting` |
 | Holidays and day rules | `day-rules` |
 | Calendar sources, with the leave another plan already counts, such as the plan of the year before | `calendar-sources` |
-| The plan and its allowance | `calendar`, `day-detail`, `new-plan`, `plan-settings`, `counting` |
+| The plan and its allowance | `calendar`, `day-detail`, `notes-and-changes`, `new-plan`, `plan-settings`, `counting` |
 | Plan files and saving, with the Firefox setting for overwriting the old file | `firefox-saving`, `files`, `recovery` |
 | Rule sets: passing an employer's rules on, editing a rule set for a new version, and updating a plan from a later rule set | `share-rules`, `rule-sets` |
 | The calendar file and calendar apps | `calendar-apps`, `calendar-file` |

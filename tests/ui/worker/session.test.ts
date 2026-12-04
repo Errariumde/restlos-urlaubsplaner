@@ -2932,3 +2932,410 @@ describe("a rule set on screen", () => {
     expect(fresh.editRuleSet(2027).kind).toBe("plan");
   });
 });
+
+describe("notes and overrides", () => {
+  const NONE = { de: "", en: "" };
+  const KITA = { de: "Kita", en: "Daycare" };
+  const SCHOOL = { de: "Schule", en: "School" };
+  /** A time-off need over the whole of June 2027, a match entry that covers every day of it. */
+  const need = (id: string, name: typeof KITA): FileSource =>
+    ({
+      id,
+      name,
+      type: "needed",
+      color: { slot: "accent-1" },
+      visible: true,
+      entries: [{ match: { type: "range", from: { type: "once", date: "2027-06-01" }, to: { type: "once", date: "2027-06-30" } }, take: 480 }],
+    }) as unknown as FileSource;
+  const opened = () => {
+    const session = new Session();
+    const state = openPlan(session, example, true);
+    return { session, state };
+  };
+  const at = (state: { result: { days: readonly { day: number }[] } }, day: number) => {
+    const found = state.result.days.find((d) => d.day === day);
+    if (!found) throw new Error("No such day");
+    return found as (typeof state.result.days)[number] & { required: { value: number; decidedBy: { kind: string } } };
+  };
+
+  it("a note edit is one step with its label, marks the plan changed and is undone", () => {
+    const { session, state } = opened();
+    expect(state.byHand.notes).toEqual([dayFromYmd(2027, 5, 7), dayFromYmd(2027, 5, 28)]);
+    expect(state.byHand.overrides).toEqual([]);
+    const edit = { kind: "note", day: june(14), text: "Arzt" } as const;
+    const answer = respond(session, { id: 1, type: "edit", edit, names: NONE });
+    expect(answer).toMatchObject({ type: "state", step: { kind: "note", day: june(14), removed: false }, state: { changed: true, canUndo: true } });
+    if (answer.type !== "state") throw new Error(answer.type);
+    expect(answer.state.byHand.notes).toEqual([dayFromYmd(2027, 5, 7), dayFromYmd(2027, 5, 28), june(14)]);
+    const changed = session.edit({ kind: "note", day: june(14), text: "Zahnarzt" }, NONE);
+    expect(changed.canUndo).toBe(true);
+    const undone = session.undo();
+    expect(undone.step).toEqual({ kind: "note", day: june(14), removed: false });
+    // The old note is back: writing it again is no step.
+    expect(session.edit({ kind: "note", day: june(14), text: "Arzt" }, NONE)).toMatchObject({ canRedo: true });
+    const removed = respond(session, { id: 2, type: "edit", edit: { kind: "note", day: june(14), text: null }, names: NONE });
+    expect(removed).toMatchObject({ step: { kind: "note", day: june(14), removed: true } });
+    if (removed.type !== "state") throw new Error(removed.type);
+    expect(removed.state.byHand.notes).toEqual([dayFromYmd(2027, 5, 7), dayFromYmd(2027, 5, 28)]);
+    expect(session.undo().step).toEqual({ kind: "note", day: june(14), removed: true });
+    expect(session.undo().step).toEqual({ kind: "note", day: june(14), removed: false });
+    expect(session.undo().state).toMatchObject({ changed: false, canUndo: false, byHand: { notes: [dayFromYmd(2027, 5, 7), dayFromYmd(2027, 5, 28)] } });
+  });
+
+  it("a note edit, its undo and its redo keep the result, while byHand and changed follow", () => {
+    const { session, state } = opened();
+    const edited = session.edit({ kind: "note", day: june(14), text: "Arzt" }, NONE);
+    expect(edited.result).toBe(state.result);
+    expect(edited).toMatchObject({ changed: true, byHand: { notes: [dayFromYmd(2027, 5, 7), dayFromYmd(2027, 5, 28), june(14)] } });
+    const undone = session.undo().state;
+    expect(undone.result).toBe(state.result);
+    expect(undone).toMatchObject({ changed: false, byHand: { notes: [dayFromYmd(2027, 5, 7), dayFromYmd(2027, 5, 28)] } });
+    const redone = session.redo().state;
+    expect(redone.result).toBe(state.result);
+    expect(redone).toMatchObject({ changed: true, byHand: { notes: [dayFromYmd(2027, 5, 7), dayFromYmd(2027, 5, 28), june(14)] } });
+  });
+
+  it("an override set to the value and part it means, with the default part applied, makes no step", () => {
+    const text = example.replace('"overrides": []', '"overrides": [{ "date": "2027-06-14", "required": "1/2" }, { "date": "2027-06-15", "required": "0", "part": "start" }]');
+    expect(text).not.toBe(example);
+    const session = new Session();
+    const state = openPlan(session, text, true);
+    expect(state.byHand.overrides).toEqual([june(14), june(15)]);
+    expect(session.edit({ kind: "override", day: june(14), required: 240, part: "end" }, NONE)).toMatchObject({ canUndo: false, changed: false });
+    expect(session.edit({ kind: "override", day: june(15), required: 0 }, NONE)).toMatchObject({ canUndo: false, changed: false });
+    expect(session.edit({ kind: "override", day: june(14), required: 240, part: "start" }, NONE)).toMatchObject({ canUndo: true, changed: true });
+  });
+
+  it("an override edit counts the day with the new required work, and undo restores it", () => {
+    const { session } = opened();
+    const leave = session.apply([{ day: june(14), take: 480 }]);
+    expect(at(leave, june(14)).required).toMatchObject({ value: 480, decidedBy: { kind: "workWeek" } });
+    const answer = respond(session, { id: 1, type: "edit", edit: { kind: "override", day: june(14), required: 240, part: "start" }, names: NONE });
+    expect(answer).toMatchObject({ type: "state", step: { kind: "override", day: june(14), removed: false }, state: { changed: true } });
+    if (answer.type !== "state") throw new Error(answer.type);
+    expect(at(answer.state, june(14)).required).toMatchObject({ value: 240, decidedBy: { kind: "override", value: 240, part: "start" } });
+    expect(answer.state.result.totals.planned).toBe(leave.result.totals.planned - 240);
+    expect(answer.state.byHand.overrides).toEqual([june(14)]);
+    const undone = session.undo();
+    expect(undone.step).toEqual({ kind: "override", day: june(14), removed: false });
+    expect(at(undone.state, june(14)).required).toMatchObject({ value: 480, decidedBy: { kind: "workWeek" } });
+    expect(undone.state.result.totals).toEqual(leave.result.totals);
+    expect(undone.state.byHand.overrides).toEqual([]);
+    const redone = session.redo();
+    expect(redone.state.result.totals).toEqual(answer.state.result.totals);
+    const removed = respond(session, { id: 2, type: "edit", edit: { kind: "override", day: june(14), required: null }, names: NONE });
+    expect(removed).toMatchObject({ step: { kind: "override", day: june(14), removed: true } });
+    if (removed.type !== "state") throw new Error(removed.type);
+    expect(removed.state.result.totals).toEqual(leave.result.totals);
+    expect(removed.state.byHand.overrides).toEqual([]);
+  });
+
+  it("setting a note or an override to what it is, or removing one that isn't there, makes no step", () => {
+    const { session, state } = opened();
+    expect(session.edit({ kind: "note", day: dayFromYmd(2027, 5, 7), text: "Brückentag" }, NONE)).toMatchObject({ canUndo: false, changed: false });
+    expect(session.edit({ kind: "note", day: june(14), text: null }, NONE)).toMatchObject({ canUndo: false, changed: false });
+    expect(session.edit({ kind: "override", day: june(14), required: null }, NONE)).toMatchObject({ canUndo: false, changed: false });
+    session.edit({ kind: "override", day: june(14), required: 0 }, NONE);
+    expect(session.edit({ kind: "override", day: june(14), required: 0 }, NONE)).toMatchObject({ canUndo: true, changed: true });
+    expect(session.undo().state).toMatchObject({ canUndo: false, changed: false });
+    expect(state.changed).toBe(false);
+    // After a leave change the plan is changed; a no-op edit leaves it so.
+    session.apply([{ day: june(15), take: 480 }]);
+    expect(session.edit({ kind: "note", day: june(14), text: null }, NONE)).toMatchObject({ changed: true });
+    session.undo();
+    expect(session.undo().state.canUndo).toBe(false);
+  });
+
+  it("a note edit after a save, undone, leaves the plan unchanged", () => {
+    const session = new Session();
+    openPlan(session, planFile({}, { revision: 4 }), false);
+    session.apply([{ day: june(14), take: 480 }]);
+    session.saved(session.save("same").token);
+    expect(session.edit({ kind: "note", day: june(14), text: "Arzt" }, NONE).changed).toBe(true);
+    expect(session.undo().state.changed).toBe(false);
+    expect(session.redo().state.changed).toBe(true);
+    expect(session.edit({ kind: "override", day: june(14), required: 240 }, NONE).changed).toBe(true);
+    session.undo();
+    expect(session.undo().state.changed).toBe(false);
+  });
+
+  it("labels the exceptions with the sources' names", () => {
+    const { session } = opened();
+    session.edit({ kind: "sourceAdd", source: need("kita", KITA) }, KITA);
+    session.edit({ kind: "sourceAdd", source: need("school", SCHOOL) }, SCHOOL);
+    const edit = { kind: "needException", day: june(14), sourceIds: ["kita", "school", "kita"] } as const;
+    expect(respond(session, { id: 1, type: "edit", edit, names: NONE })).toMatchObject({ type: "state", step: { kind: "needException", day: june(14), names: [KITA, SCHOOL] }, state: { changed: true } });
+    const remove = { kind: "needExceptionRemove", day: june(14), sourceId: "school" } as const;
+    expect(respond(session, { id: 2, type: "edit", edit: remove, names: NONE })).toMatchObject({ type: "state", step: { kind: "needExceptionRemove", day: june(14), name: SCHOOL } });
+    expect(session.undo().step).toEqual({ kind: "needExceptionRemove", day: june(14), name: SCHOOL });
+    expect(session.undo().step).toEqual({ kind: "needException", day: june(14), names: [KITA, SCHOOL] });
+  });
+
+  it("answers an exception refused for a full entry with the source it names", () => {
+    const { session } = opened();
+    session.edit({ kind: "sourceAdd", source: need("kita", KITA) }, KITA);
+    const school = need("school", SCHOOL);
+    const [entry] = school.entries as readonly object[];
+    const except = Array.from({ length: LIMITS.exceptPerEntry }, (_, i) => dayFromYmd(2020, 1, 1) + i);
+    session.edit({ kind: "sourceAdd", source: { ...school, entries: [{ ...entry, except }] } as unknown as FileSource }, SCHOOL);
+    const edit = { kind: "needException", day: june(14), sourceIds: ["kita", "school"] } as const;
+    expect(respond(session, { id: 1, type: "edit", edit, names: NONE })).toMatchObject({ id: 1, type: "failed", edit: "except", sourceId: "school" });
+    const unknown = { kind: "needException", day: june(14), sourceIds: ["nope"] } as const;
+    expect(respond(session, { id: 2, type: "edit", edit: unknown, names: NONE })).not.toHaveProperty("sourceId");
+  });
+
+  it("with a rule set on screen, refuses the four edits as the other plan-only work", () => {
+    const session = new Session();
+    expect(session.open(ruleSetText, false).kind).toBe("ruleSet");
+    const opened = session.editRuleSet(2027);
+    if (opened.kind !== "plan") throw new Error("Not opened");
+    expect(opened.state.byHand).toEqual({ notes: [], overrides: [] });
+    const day = dayFromYmd(2027, 6, 14);
+    const edits = [
+      { kind: "note", day, text: "Arzt" },
+      { kind: "override", day, required: 0 },
+      { kind: "needException", day, sourceIds: ["kita"] },
+      { kind: "needExceptionRemove", day, sourceId: "kita" },
+    ] as const;
+    for (const edit of edits) {
+      const answer = respond(session, { id: 1, type: "edit", edit, names: NONE });
+      expect(answer).toMatchObject({ type: "failed" });
+      expect(answer).not.toHaveProperty("edit");
+    }
+    expect(session.undo().state).toMatchObject({ canUndo: false, changed: false });
+  });
+});
+
+describe("dayByHand and byHandList", () => {
+  const KITA = { de: "Kita", en: "Daycare" };
+  const SCHOOL = { de: "Schule", en: "School" };
+  const LONG = "ä".repeat(99) + "😀" + "b".repeat(20);
+  const range = (from: string, to: string) => ({ type: "range", from: { type: "once", date: from }, to: { type: "once", date: to } });
+  /**
+   * The example plan with notes (a short one, a long line, two lines, one before the period), overrides (240 with
+   * the free part at the start on a Monday the rules give 480, one before the period) and two time-off needs whose
+   * `except` dates repeat a day across entries, one before and one after the period, plus an Info entry with an
+   * `except` date that no row shows.
+   */
+  const text = (() => {
+    const file = JSON.parse(example) as {
+      sources: Record<string, unknown>[];
+      plan: { overrides: unknown[]; notes: unknown[] };
+    };
+    file.plan.notes = [
+      { date: "2026-12-30", text: "Alt" },
+      { date: "2027-05-07", text: "Brückentag" },
+      { date: "2027-06-14", text: LONG },
+      { date: "2027-06-15", text: "Arzt\nZahnarzt um 9" },
+    ];
+    file.plan.overrides = [
+      { date: "2026-12-30", required: "0" },
+      { date: "2027-06-14", required: "1/2", part: "start" },
+    ];
+    const project = file.sources.find((s) => s["id"] === "project") as { entries: Record<string, unknown>[] };
+    const [projectEntry] = project.entries;
+    if (!projectEntry) throw new Error("No project entry");
+    projectEntry["except"] = ["2027-09-07"];
+    file.sources.push(
+      {
+        id: "kita",
+        name: KITA,
+        type: "needed",
+        color: { slot: "accent-1" },
+        visible: true,
+        entries: [
+          { match: range("2027-06-01", "2027-06-30"), except: ["2027-06-16", "2027-06-14", "2026-12-30"] },
+          { match: range("2027-06-10", "2027-06-20"), except: ["2027-06-14"] },
+        ],
+      },
+      {
+        id: "school",
+        name: SCHOOL,
+        type: "needed",
+        color: { slot: "accent-4" },
+        visible: true,
+        entries: [
+          { match: range("2027-06-01", "2027-06-30"), except: ["2027-06-14"] },
+          { match: range("2027-12-01", "2028-01-31"), except: ["2028-01-03"] },
+        ],
+      },
+    );
+    return JSON.stringify(file);
+  })();
+  const opened = () => {
+    const session = new Session();
+    const state = openPlan(session, text, false);
+    return { session, state };
+  };
+  const ruleSetOnScreen = () => {
+    const session = new Session();
+    expect(session.open(ruleSetText, false).kind).toBe("ruleSet");
+    session.editRuleSet(2027);
+    return session;
+  };
+
+  it("dayByHand on a day without a note or an override gives only the computed value", () => {
+    const { session, state } = opened();
+    const day = state.result.days.find((d) => d.day === june(16));
+    if (!day) throw new Error("No such day");
+    const answer = respond(session, { id: 1, type: "dayByHand", day: june(16) });
+    expect(answer).toEqual({ id: 1, type: "dayByHand", dayByHand: { computed: { required: day.required.value, free: day.required.freePart } } });
+  });
+
+  it("dayByHand gives the override and the value the rules give without it", () => {
+    const { session } = opened();
+    expect(session.dayByHand(june(14))).toEqual({ note: LONG, override: { required: 240, part: "start" }, computed: { required: 480, free: "end" } });
+    session.edit({ kind: "override", day: june(15), required: 0 }, { de: "", en: "" });
+    expect(session.dayByHand(june(15))).toEqual({ note: "Arzt\nZahnarzt um 9", override: { required: 0, part: "end" }, computed: { required: 480, free: "end" } });
+    expect(session.dayByHand(dayFromYmd(2027, 5, 7))).toMatchObject({ note: "Brückentag" });
+    expect(session.dayByHand(dayFromYmd(2027, 5, 7))).not.toHaveProperty("override");
+  });
+
+  it("dayByHand refuses a day outside the period and a rule set", () => {
+    const { session } = opened();
+    expect(respond(session, { id: 1, type: "dayByHand", day: dayFromYmd(2026, 12, 30) })).toMatchObject({ id: 1, type: "failed" });
+    expect(respond(session, { id: 2, type: "dayByHand", day: dayFromYmd(2028, 1, 1) })).toMatchObject({ id: 2, type: "failed" });
+    const answer = respond(ruleSetOnScreen(), { id: 3, type: "dayByHand", day: june(14) });
+    expect(answer).toMatchObject({ id: 3, type: "failed" });
+    expect(answer).not.toHaveProperty("edit");
+  });
+
+  it("byHandList gives the rows by day, then note, override and exception in source order, the exceptions outside the period too", () => {
+    const { session } = opened();
+    const answer = respond(session, { id: 1, type: "byHandList" });
+    expect(answer).toEqual({
+      id: 1,
+      type: "byHandList",
+      list: {
+        moreExceptions: 0,
+        rows: [
+        { kind: "note", day: dayFromYmd(2026, 12, 30), inPeriod: false, text: "Alt", cut: false },
+        { kind: "override", day: dayFromYmd(2026, 12, 30), inPeriod: false, required: 0, part: "end" },
+        { kind: "exception", day: dayFromYmd(2026, 12, 30), inPeriod: false, sourceId: "kita", name: KITA },
+        { kind: "note", day: dayFromYmd(2027, 5, 7), inPeriod: true, text: "Brückentag", cut: false },
+        { kind: "note", day: june(14), inPeriod: true, text: "ä".repeat(99) + "😀", cut: true },
+        { kind: "override", day: june(14), inPeriod: true, required: 240, part: "start", computed: 480 },
+        { kind: "exception", day: june(14), inPeriod: true, sourceId: "kita", name: KITA },
+        { kind: "exception", day: june(14), inPeriod: true, sourceId: "school", name: SCHOOL },
+        { kind: "note", day: june(15), inPeriod: true, text: "Arzt", cut: true },
+        { kind: "exception", day: june(16), inPeriod: true, sourceId: "kita", name: KITA },
+        { kind: "exception", day: dayFromYmd(2028, 1, 3), inPeriod: false, sourceId: "school", name: SCHOOL },
+        ],
+      },
+    });
+  });
+
+  it("byHandList gives at most 2000 exception rows, those inside the period first by date, and counts the rest", () => {
+    // Seven time-off needs over 2027, each with every day of the period in `except` (365), and one date after the
+    // period: 2555 exceptions inside the period take the bound, and the rest counts the seven outside it too.
+    const file = JSON.parse(text) as { sources: Record<string, unknown>[] };
+    const year = Array.from({ length: 365 }, (_, i) => isoFromDay(dayFromYmd(2027, 1, 1) + i));
+    const needs = Array.from({ length: 7 }, (_, i) => ({
+      id: `need${String(i)}`,
+      name: `Need ${String(i)}`,
+      type: "needed",
+      color: { slot: "accent-1" },
+      visible: true,
+      entries: [{ match: range("2027-01-01", "2027-12-31"), except: year }, { match: range("2028-01-01", "2028-01-31"), except: ["2028-01-10"] }],
+    }));
+    file.sources = [...file.sources.filter((s) => s["type"] !== "needed"), ...needs];
+    const session = new Session();
+    openPlan(session, JSON.stringify(file), false);
+    const { rows, moreExceptions } = session.byHandList();
+    const exceptions = rows.filter((row) => row.kind === "exception");
+    expect(exceptions).toHaveLength(2000);
+    expect(moreExceptions).toBe(562);
+    expect(exceptions.every((row) => row.inPeriod)).toBe(true);
+    expect(exceptions[0]).toEqual({ kind: "exception", day: dayFromYmd(2027, 1, 1), inPeriod: true, sourceId: "need0", name: "Need 0" });
+    // The 2000th row: day 285 of the year (1999 / 7), the fifth source (1999 % 7).
+    expect(exceptions[1999]).toEqual({ kind: "exception", day: dayFromYmd(2027, 1, 1) + 285, inPeriod: true, sourceId: "need4", name: "Need 4" });
+    // Notes and overrides stay, all of them.
+    expect(rows.filter((row) => row.kind !== "exception")).toHaveLength(6);
+  });
+
+  it("byHandList lists the exceptions outside the period without one inside it", () => {
+    const file = JSON.parse(text) as { sources: Record<string, unknown>[] };
+    file.sources = file.sources.filter((s) => s["id"] !== "kita");
+    const school = file.sources.find((s) => s["id"] === "school") as { entries: unknown[] };
+    school.entries = [{ match: range("2027-12-01", "2028-01-31"), except: ["2028-01-03"] }];
+    const session = new Session();
+    openPlan(session, JSON.stringify(file), false);
+    const { rows, moreExceptions } = session.byHandList();
+    expect(rows.filter((row) => row.kind === "exception")).toEqual([
+      { kind: "exception", day: dayFromYmd(2028, 1, 3), inPeriod: false, sourceId: "school", name: SCHOOL },
+    ]);
+    expect(moreExceptions).toBe(0);
+  });
+
+  it("byHandList fills the bound with the exceptions outside the period, the earliest first, after those inside", () => {
+    // One need with 1990 dates inside 2027 and 20 outside it, ten in 2026 and ten in 2028: all 1990 inside, then the
+    // ten of 2026, leave no room for those of 2028, which the count holds.
+    const file = JSON.parse(text) as { sources: Record<string, unknown>[] };
+    const start = dayFromYmd(2027, 1, 1);
+    const inside = Array.from({ length: 365 }, (_, i) => isoFromDay(start + i));
+    const before = Array.from({ length: 10 }, (_, i) => isoFromDay(dayFromYmd(2026, 12, 1) + i));
+    const after = Array.from({ length: 10 }, (_, i) => isoFromDay(dayFromYmd(2028, 2, 1) + i));
+    // 1990 = 5 × 365 + 165: five needs with the whole year, a sixth with 165 days of it and the 20 outside.
+    const needs = Array.from({ length: 6 }, (_, i) => ({
+      id: `need${String(i)}`,
+      name: `Need ${String(i)}`,
+      type: "needed",
+      color: { slot: "accent-1" },
+      visible: true,
+      entries: [{ match: range("2027-01-01", "2027-12-31"), except: i < 5 ? inside : [...after, ...inside.slice(0, 165), ...before] }],
+    }));
+    file.sources = [...file.sources.filter((s) => s["type"] !== "needed"), ...needs];
+    const session = new Session();
+    openPlan(session, JSON.stringify(file), false);
+    const { rows, moreExceptions } = session.byHandList();
+    const exceptions = rows.filter((row) => row.kind === "exception");
+    expect(exceptions).toHaveLength(2000);
+    expect(exceptions.filter((row) => row.inPeriod)).toHaveLength(1990);
+    // The rows come in date order: the ten of December 2026 first, then the year.
+    expect(exceptions.slice(0, 10).map((row) => [row.day, row.inPeriod])).toEqual(before.map((_, i) => [dayFromYmd(2026, 12, 1) + i, false]));
+    expect(exceptions[10]).toEqual({ kind: "exception", day: start, inPeriod: true, sourceId: "need0", name: "Need 0" });
+    expect(exceptions.some((row) => row.day >= dayFromYmd(2028, 1, 1))).toBe(false);
+    expect(moreExceptions).toBe(10);
+  });
+
+  it("byHandList cuts a note only when more follows its first 100 code points", () => {
+    const { session } = opened();
+    const NONE = { de: "", en: "" };
+    session.edit({ kind: "note", day: june(21), text: "x".repeat(100) }, NONE);
+    session.edit({ kind: "note", day: june(22), text: "x".repeat(101) }, NONE);
+    session.edit({ kind: "note", day: june(23), text: "x".repeat(100) + "\ny" }, NONE);
+    const notes = session.byHandList().rows.filter((row) => row.kind === "note" && row.day >= june(21));
+    expect(notes).toEqual([
+      { kind: "note", day: june(21), inPeriod: true, text: "x".repeat(100), cut: false },
+      { kind: "note", day: june(22), inPeriod: true, text: "x".repeat(100), cut: true },
+      { kind: "note", day: june(23), inPeriod: true, text: "x".repeat(100), cut: true },
+    ]);
+  });
+
+  it("byHandList takes a hand-written note's first line after trimming", () => {
+    const file = JSON.parse(text) as { plan: { notes: unknown[] } };
+    file.plan.notes = [
+      { date: "2027-06-21", text: "\n\n  Arzt\nZahnarzt" },
+      { date: "2027-06-22", text: "Termin\n \n" },
+      { date: "2027-06-23", text: "\r\nKita zu" },
+    ];
+    const session = new Session();
+    openPlan(session, JSON.stringify(file), false);
+    expect(session.byHandList().rows.filter((row) => row.kind === "note")).toEqual([
+      { kind: "note", day: june(21), inPeriod: true, text: "Arzt", cut: true },
+      { kind: "note", day: june(22), inPeriod: true, text: "Termin", cut: false },
+      { kind: "note", day: june(23), inPeriod: true, text: "Kita zu", cut: false },
+    ]);
+  });
+
+  it("byHandList follows the edits and is refused for a rule set", () => {
+    const { session } = opened();
+    session.edit({ kind: "needExceptionRemove", day: june(14), sourceId: "kita" }, { de: "", en: "" });
+    expect(session.byHandList().rows.filter((row) => row.kind === "exception" && row.day === june(14))).toEqual([
+      { kind: "exception", day: june(14), inPeriod: true, sourceId: "school", name: SCHOOL },
+    ]);
+    const answer = respond(ruleSetOnScreen(), { id: 1, type: "byHandList" });
+    expect(answer).toMatchObject({ id: 1, type: "failed" });
+    expect(answer).not.toHaveProperty("edit");
+  });
+});

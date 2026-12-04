@@ -65,6 +65,8 @@ SPDX-License-Identifier: EUPL-1.2
     previewed?: boolean;
     removing?: boolean;
     problems?: Problem["code"][];
+    note?: boolean;
+    override?: boolean;
   }
 
   const required = $derived<Sample[]>([
@@ -119,18 +121,31 @@ SPDX-License-Identifier: EUPL-1.2
     { caption: i18n.t("gallery.cell.selected"), day: stub({ day: may(26), leave: [own(480, "end")] }), selected: true, problems: need },
   ]);
 
+  // The mark of a note or a change by hand, beside a ¼ share at the start, the "+", the problem box and the rings.
+  const byHand = $derived<Sample[]>([
+    { caption: i18n.t("gallery.cell.quarterStart"), day: stub({ day: may(3), leave: [own(120, "start")] }), note: true },
+    { caption: i18n.t("gallery.cell.halfRequired"), day: stub({ day: may(4), required: 240 }), override: true },
+    { caption: i18n.t("gallery.cell.lanesMore"), day: stub({ day: may(21) }), lanes: lanes(4), note: true },
+    { caption: i18n.t("gallery.cell.group.problems"), day: stub({ day: may(18) }), problems: need, note: true, override: true },
+    { caption: i18n.t("gallery.cell.full"), day: stub({ day: may(11), leave: [own(480, "end")] }), note: true },
+    { caption: i18n.t("gallery.cell.selected"), day: stub({ day: may(26) }), selected: true, note: true },
+    { caption: i18n.t("gallery.cell.today"), day: stub({ day: may(24) }), today: true, override: true },
+  ]);
+
   const groups = $derived([
     { title: i18n.t("gallery.cell.group.required"), samples: required },
     { title: i18n.t("gallery.cell.group.leave"), samples: leave },
     { title: i18n.t("gallery.cell.group.sources"), samples: sources },
     { title: i18n.t("gallery.cell.group.states"), samples: states },
     { title: i18n.t("gallery.cell.group.problems"), samples: problems },
+    { title: i18n.t("gallery.cell.group.byHand"), samples: byHand },
   ]);
 
   const columnSamples = $derived<Sample[]>([
     { caption: i18n.t("gallery.cell.full"), day: stub({ day: may(11), leave: [own(480, "end")] }), lanes: lanes(2) },
     { caption: i18n.t("gallery.cell.weekend"), day: stub({ day: may(8), required: 0 }), lanes: lanes(1) },
     { caption: i18n.t("gallery.cell.group.problems"), day: stub({ day: may(12), leave: [own(240, "end")] }), problems: need },
+    { caption: i18n.t("gallery.cell.group.byHand"), day: stub({ day: may(3), leave: [own(120, "start")] }), problems: need, note: true },
   ]);
 
   let section = $state<HTMLElement>();
@@ -158,6 +173,8 @@ SPDX-License-Identifier: EUPL-1.2
                   today={sample.today ?? false}
                   previewed={sample.previewed ?? false}
                   problems={sample.problems ?? []}
+                  note={sample.note ?? false}
+                  override={sample.override ?? false}
                 />
               </div>
             </div>
@@ -182,6 +199,8 @@ SPDX-License-Identifier: EUPL-1.2
             today={false}
             previewed={false}
             problems={sample.problems ?? []}
+            note={sample.note ?? false}
+            override={sample.override ?? false}
           />
         </div>
       {/each}

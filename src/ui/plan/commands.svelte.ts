@@ -5,7 +5,8 @@
 // on screen: "Planeinstellungen…" opens the Plan settings dialog (docs/dev/en/reference/plan-settings.md), and
 // "Kalenderquellen…" the Kalenderquellen dialog (docs/dev/en/reference/calendar-sources.md), which the legend's
 // button opens too. "Regeln aus Regelwerk aktualisieren…" opens the picker for a rule set, then the dialog "Regeln
-// aktualisieren" (docs/dev/en/reference/rule-sets.md, "The dialog of the update").
+// aktualisieren" (docs/dev/en/reference/rule-sets.md, "The dialog of the update"). "Notizen und von Hand geänderte
+// Tage…" opens the list of the plan's notes, changes by hand and exceptions of time-off needs.
 import { fileCommands } from "../files/commands.svelte.ts";
 import type { FileLike } from "../files/opening.ts";
 import { hasFilePicker, showReadPicker, type PickerScope, type UnreadablePick } from "../files/picker.ts";
@@ -25,6 +26,8 @@ class PlanCommands {
   opener: HTMLElement | undefined;
   /** The Kalenderquellen dialog shows right after a Create of this way, which asked for it; else `undefined`. */
   sourcesCreated = $state<NewWay | undefined>(undefined);
+  /** The dialog "Notizen und von Hand geänderte Tage" shows. */
+  byHandOpen = $state(false);
   /** The dialog "Regeln aktualisieren" shows. */
   updateRulesOpen = $state(false);
   /**
@@ -71,6 +74,17 @@ class PlanCommands {
   closeSources(): void {
     this.sourcesOpen = false;
     this.sourcesCreated = undefined;
+  }
+
+  /** "Notizen und von Hand geänderte Tage…": the list opens on the plan on screen; nothing happens without one or for a rule set. */
+  openByHand(opener: HTMLElement): void {
+    if (app.state === undefined || app.state.meta.kind === "ruleSet") return;
+    this.opener = opener;
+    this.byHandOpen = true;
+  }
+
+  closeByHand(): void {
+    this.byHandOpen = false;
   }
 
   /**

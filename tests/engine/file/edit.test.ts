@@ -581,3 +581,320 @@ describe("applyEdit: ruleSetUpdate", () => {
     expect(refusal(same, { kind: "ruleSetUpdate", ruleSet, chosen: [] })).toBe("noChoice");
   });
 });
+
+describe("applyEdit: notes and overrides", () => {
+  /** `file` with `notes` as its plan's notes, in the order given. */
+  const withPlanNotes = (file: PlanFile, notes: PlanFile["plan"]["notes"]): PlanFile => ({ ...file, plan: { ...file.plan, notes } });
+  const withPlanOverrides = (file: PlanFile, overrides: PlanFile["plan"]["overrides"]): PlanFile => ({ ...file, plan: { ...file.plan, overrides } });
+  /** 2000 dates from 2025-01-01 on, 2027-06-01 (in the example plan's period) left out. */
+  const fullDates = (): number[] => {
+    const free = d("2027-06-01");
+    return Array.from({ length: LIMITS.notes + 1 }, (_, i) => d("2025-01-01") + i).filter((day) => day !== free);
+  };
+
+  it("sets a note, replaces it and keeps the notes sorted with one entry per date", () => {
+    const file = examplePlan();
+    const set = applied(file, { kind: "note", day: d("2027-03-01"), text: "Arzt" });
+    expect(set.plan.notes).toEqual([
+      { day: d("2027-03-01"), text: "Arzt" },
+      { day: d("2027-05-07"), text: "Brückentag" },
+      { day: d("2027-05-28"), text: "Brückentag" },
+    ]);
+    const replaced = applied(set, { kind: "note", day: d("2027-05-07"), text: "Kita zu" });
+    expect(replaced.plan.notes.map((note) => [isoFromDay(note.day), note.text])).toEqual([
+      ["2027-03-01", "Arzt"],
+      ["2027-05-07", "Kita zu"],
+      ["2027-05-28", "Brückentag"],
+    ]);
+    expect(replaced.plan.days).toBe(file.plan.days);
+    expect(replaced.plan.overrides).toBe(file.plan.overrides);
+    expect(replaced.sources).toBe(file.sources);
+  });
+
+  it("trims the text at both ends and keeps inner line breaks", () => {
+    const file = examplePlan();
+    expect(applied(file, { kind: "note", day: d("2027-03-01"), text: "  Kita zu \n" }).plan.notes[0]).toEqual({ day: d("2027-03-01"), text: "Kita zu" });
+    expect(applied(file, { kind: "note", day: d("2027-03-01"), text: "\tKita\nzu\r\n" }).plan.notes[0]).toEqual({ day: d("2027-03-01"), text: "Kita\nzu" });
+  });
+
+  it.each([["null", null], ["an empty text", ""], ["only white space", " \n\t "]])("%s removes the note, and changes nothing on a day without one", (_, text) => {
+    const file = examplePlan();
+    expect(applied(file, { kind: "note", day: d("2027-05-07"), text }).plan.notes).toEqual([{ day: d("2027-05-28"), text: "Brückentag" }]);
+    expect(applyEdit(file, { kind: "note", day: d("2027-03-01"), text })).toEqual(file);
+  });
+
+  it("takes 2000 code points and refuses 2001 (text)", () => {
+    const file = examplePlan();
+    const long = "😀".repeat(LIMITS.longText);
+    expect(applied(file, { kind: "note", day: d("2027-03-01"), text: long }).plan.notes[0]?.text).toBe(long);
+    expect(refusal(file, { kind: "note", day: d("2027-03-01"), text: `${long}😀` })).toBe("text");
+    expect(refusal(file, { kind: "note", day: d("2027-03-01"), text: `${long}a` })).toBe("text");
+  });
+
+  it("refuses the 2001st note (notes) and replaces a note on a plan with 2000", () => {
+    const file = withPlanNotes(examplePlan(), fullDates().map((day) => ({ day, text: "n" })));
+    expect(file.plan.notes).toHaveLength(LIMITS.notes);
+    expect(refusal(file, { kind: "note", day: d("2027-06-01"), text: "eins zu viel" })).toBe("notes");
+    const replaced = applyEdit(file, { kind: "note", day: d("2027-05-07"), text: "neu" });
+    expect(replaced.plan.notes).toHaveLength(LIMITS.notes);
+    expect(replaced.plan.notes.find((note) => note.day === d("2027-05-07"))?.text).toBe("neu");
+    expect(applyEdit(file, { kind: "note", day: d("2027-05-07"), text: null }).plan.notes).toHaveLength(LIMITS.notes - 1);
+  });
+
+  it("refuses a note set outside the period (outsidePeriod) and removes one there", () => {
+    const file = examplePlan();
+    expect(refusal(file, { kind: "note", day: d("2026-12-31"), text: "x" })).toBe("outsidePeriod");
+    expect(refusal(file, { kind: "note", day: d("2028-01-01"), text: "x" })).toBe("outsidePeriod");
+    const outside = withPlanNotes(file, [{ day: d("2026-12-31"), text: "alt" }, ...file.plan.notes]);
+    expect(refusal(outside, { kind: "note", day: d("2026-12-31"), text: "neu" })).toBe("outsidePeriod");
+    expect(applied(outside, { kind: "note", day: d("2026-12-31"), text: null }).plan.notes).toEqual(file.plan.notes);
+  });
+
+  it("sets, replaces and removes an override", () => {
+    const file = examplePlan();
+    const set = applied(file, { kind: "override", day: d("2027-03-01"), required: 240, part: "start" });
+    expect(set.plan.overrides).toEqual([{ day: d("2027-03-01"), required: 240, part: "start" }]);
+    const two = applied(set, { kind: "override", day: d("2027-02-01"), required: 480 });
+    expect(two.plan.overrides.map((override) => isoFromDay(override.day))).toEqual(["2027-02-01", "2027-03-01"]);
+    const replaced = applied(two, { kind: "override", day: d("2027-03-01"), required: 0 });
+    expect(replaced.plan.overrides).toEqual([{ day: d("2027-02-01"), required: 480 }, { day: d("2027-03-01"), required: 0 }]);
+    expect(applied(replaced, { kind: "override", day: d("2027-03-01"), required: null }).plan.overrides).toEqual([{ day: d("2027-02-01"), required: 480 }]);
+    expect(applyEdit(file, { kind: "override", day: d("2027-03-01"), required: null })).toEqual(file);
+    expect(replaced.plan.notes).toBe(file.plan.notes);
+  });
+
+  it("stores 0 and 480 without a part, and a part day without one with the end", () => {
+    const file = examplePlan();
+    expect(applied(file, { kind: "override", day: d("2027-03-01"), required: 0, part: "start" }).plan.overrides).toEqual([{ day: d("2027-03-01"), required: 0 }]);
+    expect(applied(file, { kind: "override", day: d("2027-03-01"), required: 480, part: "end" }).plan.overrides).toEqual([{ day: d("2027-03-01"), required: 480 }]);
+    expect(applied(file, { kind: "override", day: d("2027-03-01"), required: 240 }).plan.overrides).toEqual([{ day: d("2027-03-01"), required: 240, part: "end" }]);
+  });
+
+  it.each([-1, 481, 1.5, Number.NaN])("refuses a required work of %s (units)", (required) => {
+    expect(refusal(examplePlan(), { kind: "override", day: d("2027-03-01"), required })).toBe("units");
+  });
+
+  it("refuses a part that is neither start nor end (units)", () => {
+    expect(refusal(examplePlan(), { kind: "override", day: d("2027-03-01"), required: 240, part: "middle" as "start" })).toBe("units");
+  });
+
+  it("refuses the 2001st override (overrides) and replaces one on a plan with 2000", () => {
+    const file = withPlanOverrides(examplePlan(), fullDates().map((day) => ({ day, required: 0 })));
+    expect(refusal(file, { kind: "override", day: d("2027-06-01"), required: 0 })).toBe("overrides");
+    const replaced = applyEdit(file, { kind: "override", day: d("2027-05-07"), required: 240, part: "start" });
+    expect(replaced.plan.overrides).toHaveLength(LIMITS.overrides);
+    expect(replaced.plan.overrides.find((override) => override.day === d("2027-05-07"))).toEqual({ day: d("2027-05-07"), required: 240, part: "start" });
+  });
+
+  it("refuses an override set outside the period (outsidePeriod) and removes one there", () => {
+    const file = examplePlan();
+    expect(refusal(file, { kind: "override", day: d("2028-01-01"), required: 0 })).toBe("outsidePeriod");
+    const outside = withPlanOverrides(file, [{ day: d("2028-01-01"), required: 0 }]);
+    expect(applied(outside, { kind: "override", day: d("2028-01-01"), required: null }).plan.overrides).toEqual([]);
+  });
+
+  it("reads back the notes and overrides it writes, without an Error", () => {
+    let file = examplePlan();
+    file = applyEdit(file, { kind: "note", day: d("2027-12-31"), text: " Silvester\n\n„Feier“ 😀 " });
+    file = applyEdit(file, { kind: "note", day: d("2027-01-01"), text: "Neujahr" });
+    file = applyEdit(file, { kind: "override", day: d("2027-12-24"), required: 240, part: "start" });
+    file = applyEdit(file, { kind: "override", day: d("2027-01-04"), required: 0 });
+    const read = readFile(writeFile(file));
+    if (!read.ok || read.file.kind !== "plan") throw new Error("refused");
+    expect(read.report).toEqual([]);
+    expect(read.file.plan.notes).toEqual(file.plan.notes);
+    expect(read.file.plan.overrides).toEqual(file.plan.overrides);
+  });
+
+  describe("the file's size", () => {
+    const PER_EMOJI = utf8Length("😀");
+    /** A text of `bytes` UTF-8 bytes, as many emoji as fit and the rest in ASCII. */
+    const textOf = (bytes: number): string => "😀".repeat(Math.floor(bytes / PER_EMOJI)) + "a".repeat(bytes % PER_EMOJI);
+    const compact = (file: PlanFile): number => utf8Length(`${JSON.stringify(JSON.parse(writeFile(file)))}\n`);
+    /**
+     * The example plan with full-length notes before its period that bring the compact file close to its limit,
+     * and the text of a note on 2027-03-01 that fills it up to exactly `LIMITS.fileBytes`.
+     */
+    function nearLimit(): { file: PlanFile; filling: string } {
+      const base = examplePlan();
+      const full = "😀".repeat(LIMITS.longText);
+      const one = compact(withPlanNotes(base, [{ day: d("2020-01-01"), text: full }, ...base.plan.notes])) - compact(base);
+      const count = Math.floor((LIMITS.fileBytes - compact(base) - one / 2) / one);
+      const notes = Array.from({ length: count }, (_, i) => ({ day: d("2020-01-01") + i, text: full }));
+      const file = withPlanNotes(base, [...notes, ...base.plan.notes]);
+      const empty = compact(withPlanNotes(file, [...notes, { day: d("2027-03-01"), text: "" }, ...base.plan.notes]));
+      const gap = LIMITS.fileBytes - empty;
+      expect(gap).toBeGreaterThan(0);
+      expect(gap).toBeLessThanOrEqual(LIMITS.longText * PER_EMOJI);
+      const filling = textOf(gap);
+      return { file, filling };
+    }
+
+    it("sets a note that fills the compact file up to its limit, and refuses one byte more (fileBytes)", () => {
+      const { file, filling } = nearLimit();
+      expect(compact(applyEdit(file, { kind: "note", day: d("2027-03-01"), text: filling }))).toBe(LIMITS.fileBytes);
+      expect(refusal(file, { kind: "note", day: d("2027-03-01"), text: `${filling}a` })).toBe("fileBytes");
+    });
+
+    it("takes an edit on a file already over its limit when the file doesn't grow, and refuses one that grows it", () => {
+      const { file, filling } = nearLimit();
+      const over = applyEdit(file, { kind: "note", day: d("2027-03-01"), text: filling });
+      const bigger = { ...over, plan: { ...over.plan, notes: over.plan.notes.map((note) => (note.day === d("2027-03-01") ? { ...note, text: `${filling}a` } : note)) } };
+      expect(compact(bigger)).toBe(LIMITS.fileBytes + 1);
+      expect(applyEdit(bigger, { kind: "note", day: d("2027-03-01"), text: `${filling}a` }).plan.notes).toEqual(bigger.plan.notes);
+      expect(applyEdit(bigger, { kind: "note", day: d("2027-03-01"), text: filling }).plan.notes).toEqual(over.plan.notes);
+      expect(applyEdit(bigger, { kind: "note", day: d("2027-03-01"), text: null }).plan.notes).toHaveLength(bigger.plan.notes.length - 1);
+      expect(refusal(bigger, { kind: "note", day: d("2027-03-01"), text: `${filling}aa` })).toBe("fileBytes");
+      expect(refusal(bigger, { kind: "override", day: d("2027-03-01"), required: 0 })).toBe("fileBytes");
+    });
+  });
+});
+
+describe("applyEdit: exceptions of time-off needs", () => {
+  /** A Tuesday in the example plan's period, a full working day. */
+  const DAY = d("2027-03-02");
+  type NeedEntry = Extract<FileSource, { type: "mandatory" | "needed" }>["entries"][number];
+  function needSource(id: string, entries: readonly NeedEntry[], visible = true): FileSource {
+    return { id, name: id, type: "needed", color: { slot: "accent-4" }, visible, entries };
+  }
+  /** Every Tuesday of a year. */
+  const weekly = (except?: readonly number[]): NeedEntry => ({
+    match: { type: "range", from: { type: "fixed", month: 1, day: 1 }, to: { type: "fixed", month: 12, day: 31 }, weekdays: ["tue"] },
+    take: FULL,
+    ...(except === undefined ? {} : { except }),
+  });
+  /** `count` days from `from`. */
+  const span = (from: number, count: number, except?: readonly number[]): NeedEntry => ({
+    match: { type: "range", from: { type: "once", date: isoFromDay(from) }, to: { type: "once", date: isoFromDay(from + count - 1) } },
+    take: FULL,
+    ...(except === undefined ? {} : { except }),
+  });
+  const single = (day: number): NeedEntry => ({ date: day, take: FULL });
+  const withSourcesAdded = (...sources: FileSource[]): PlanFile => {
+    const file = examplePlan();
+    return { ...file, sources: [...file.sources, ...sources] };
+  };
+  const entriesOf = (file: PlanFile, id: string): FileSource["entries"] => (file.sources.find((source) => source.id === id) as FileSource).entries;
+  const uncovered = (file: PlanFile, day: number) => computePlan(planInput(file)).problems.filter((problem) => problem.code === "uncoveredNeed" && problem.day === day);
+
+  it("removes a single-date entry and adds the day to every covering match entry once, so the need goes, for a hidden source too", () => {
+    const file = withSourcesAdded(needSource("kita", [single(DAY), weekly(), span(DAY - 1, 3)], false));
+    expect(uncovered(file, DAY)).toHaveLength(1);
+    const result = applied(file, { kind: "needException", day: DAY, sourceIds: ["kita"] });
+    expect(entriesOf(result, "kita")).toEqual([weekly([DAY]), span(DAY - 1, 3, [DAY])]);
+    expect(uncovered(result, DAY)).toEqual([]);
+    expect(result.sources[0]).toBe(file.sources[0]);
+    expect(result.plan).toBe(file.plan);
+  });
+
+  it("changes every source named in one edit", () => {
+    const file = withSourcesAdded(needSource("kita", [weekly()]), needSource("schule", [single(DAY), span(DAY, 1)]));
+    const result = applied(file, { kind: "needException", day: DAY, sourceIds: ["kita", "schule"] });
+    expect(entriesOf(result, "kita")).toEqual([weekly([DAY])]);
+    expect(entriesOf(result, "schule")).toEqual([span(DAY, 1, [DAY])]);
+    expect(uncovered(result, DAY)).toEqual([]);
+  });
+
+  it("writes `except` sorted and without duplicates, also when it was unsorted", () => {
+    const later = d("2027-03-16");
+    const earlier = d("2027-01-05");
+    const file = withSourcesAdded(needSource("kita", [weekly([later, earlier, later])]));
+    const result = applied(file, { kind: "needException", day: DAY, sourceIds: ["kita", "kita"] });
+    expect(entriesOf(result, "kita")).toEqual([weekly([earlier, DAY, later])]);
+  });
+
+  it("refuses an entry's 401st date (except) and changes nothing", () => {
+    const full = Array.from({ length: LIMITS.exceptPerEntry }, (_, i) => d("2020-01-01") + i);
+    const file = withSourcesAdded(needSource("kita", [weekly()]), needSource("schule", [weekly(full)]));
+    expect(refusal(file, { kind: "needException", day: DAY, sourceIds: ["kita", "schule"] })).toBe("except");
+    // An entry with 400 dates that doesn't cover the day is left alone.
+    const offDay = withSourcesAdded(needSource("kita", [weekly()]), needSource("schule", [span(DAY + 1, 3, full)]));
+    expect(entriesOf(applied(offDay, { kind: "needException", day: DAY, sourceIds: ["kita", "schule"] }), "schule")).toEqual([span(DAY + 1, 3, full)]);
+  });
+
+  it("names the first named source with a full entry in the except refusal, and no source for other refusals", () => {
+    const full = Array.from({ length: LIMITS.exceptPerEntry }, (_, i) => d("2020-01-01") + i);
+    const sourceIdOf = (file: PlanFile, edit: PlanEdit): string | undefined => {
+      try {
+        applyEdit(file, edit);
+      } catch (error) {
+        expect(error).toBeInstanceOf(EditError);
+        return (error as EditError).sourceId;
+      }
+      throw new Error("The edit was not refused");
+    };
+    const one = withSourcesAdded(needSource("kita", [weekly(full)]));
+    expect(sourceIdOf(one, { kind: "needException", day: DAY, sourceIds: ["kita"] })).toBe("kita");
+    const second = withSourcesAdded(needSource("kita", [weekly()]), needSource("schule", [single(DAY + 7), weekly(full)]));
+    expect(sourceIdOf(second, { kind: "needException", day: DAY, sourceIds: ["kita", "schule"] })).toBe("schule");
+    const both = withSourcesAdded(needSource("kita", [weekly(full)]), needSource("schule", [weekly(full)]));
+    expect(sourceIdOf(both, { kind: "needException", day: DAY, sourceIds: ["schule", "kita"] })).toBe("schule");
+    expect(sourceIdOf(one, { kind: "needException", day: DAY, sourceIds: ["nope"] })).toBeUndefined();
+  });
+
+  it("leaves an entry that doesn't cover the day alone, and gives the input back when none does", () => {
+    const file = withSourcesAdded(needSource("kita", [weekly(), span(DAY + 1, 3), single(DAY + 7)]));
+    expect(entriesOf(applied(file, { kind: "needException", day: DAY, sourceIds: ["kita"] }), "kita")).toEqual([weekly([DAY]), span(DAY + 1, 3), single(DAY + 7)]);
+    const wednesday = DAY + 1 + 7;
+    expect(applyEdit(file, { kind: "needException", day: wednesday, sourceIds: ["kita"] })).toBe(file);
+    // A day already in `except` isn't covered.
+    const excepted = withSourcesAdded(needSource("kita", [weekly([DAY])]));
+    expect(applyEdit(excepted, { kind: "needException", day: DAY, sourceIds: ["kita"] })).toBe(excepted);
+  });
+
+  it("refuses an unknown source (unknownSource) and a source that isn't a time-off need (source)", () => {
+    const file = withSourcesAdded(needSource("kita", [weekly()]), infoSource("info", [range(DAY, 1)]));
+    expect(refusal(file, { kind: "needException", day: DAY, sourceIds: ["kita", "nope"] })).toBe("unknownSource");
+    expect(refusal(file, { kind: "needException", day: DAY, sourceIds: ["kita", "info"] })).toBe("source");
+  });
+
+  it("takes the day out of every match entry's `except` of the source", () => {
+    const other = d("2027-03-09");
+    const file = withSourcesAdded(needSource("kita", [weekly([DAY, other]), span(DAY - 1, 3, [DAY]), single(DAY + 7)]), needSource("schule", [weekly([DAY])]));
+    const result = applied(file, { kind: "needExceptionRemove", day: DAY, sourceId: "kita" });
+    expect(entriesOf(result, "kita")).toEqual([weekly([other]), span(DAY - 1, 3), single(DAY + 7)]);
+    expect(entriesOf(result, "schule")).toEqual([weekly([DAY])]);
+    expect(uncovered(result, DAY).map((problem) => problem.code === "uncoveredNeed" && problem.sourceIds)).toEqual([["kita"]]);
+    expect(applyEdit(result, { kind: "needExceptionRemove", day: DAY, sourceId: "kita" })).toBe(result);
+    expect(refusal(file, { kind: "needExceptionRemove", day: DAY, sourceId: "nope" })).toBe("unknownSource");
+  });
+
+  it("refuses to take a day back from a source that isn't a time-off need (source)", () => {
+    const entry = range(DAY - 1, 3);
+    const info = infoSource("info", ["match" in entry ? { ...entry, except: [DAY] } : entry]);
+    expect(refusal(withSourcesAdded(info), { kind: "needExceptionRemove", day: DAY, sourceId: "info" })).toBe("source");
+  });
+
+  it("refuses to take a day back when the sources would go over their day limit (sourceDays)", () => {
+    const base = withSourcesAdded(needSource("kita", [weekly([DAY])]));
+    const file = applied(base, { kind: "sourceAdd", source: sourceUpTo(base, LIMITS.sourceDays) });
+    expect(sourceDays(file)).toBe(LIMITS.sourceDays);
+    expect(refusal(file, { kind: "needExceptionRemove", day: DAY, sourceId: "kita" })).toBe("sourceDays");
+    // One day under the limit, the day comes back.
+    const under = applied(base, { kind: "sourceAdd", source: sourceUpTo(base, LIMITS.sourceDays - 1) });
+    expect(sourceDays(applied(under, { kind: "needExceptionRemove", day: DAY, sourceId: "kita" }))).toBe(LIMITS.sourceDays);
+  });
+
+  it("refuses an exception that grows a file over its limit (fileBytes), and removes one there", () => {
+    const base = withSourcesAdded(needSource("kita", [weekly([d("2027-03-09")])]));
+    const pad = "😀".repeat(LIMITS.longText);
+    const padded = (count: number): PlanFile => ({ ...base, plan: { ...base.plan, notes: Array.from({ length: count }, (_, i) => ({ day: d("2020-01-01") + i, text: pad })) } });
+    const compact = (file: PlanFile): number => utf8Length(`${JSON.stringify(JSON.parse(writeFile(file)))}\n`);
+    let count = Math.ceil((LIMITS.fileBytes - compact(base)) / (compact(padded(1)) - compact(base)));
+    while (compact(padded(count)) <= LIMITS.fileBytes) count++;
+    const over = padded(count);
+    expect(refusal(over, { kind: "needException", day: DAY, sourceIds: ["kita"] })).toBe("fileBytes");
+    expect(entriesOf(applyEdit(over, { kind: "needExceptionRemove", day: d("2027-03-09"), sourceId: "kita" }), "kita")).toEqual([weekly()]);
+  });
+
+  it("reads back what it writes, without an Error", () => {
+    let file = withSourcesAdded(needSource("kita", [single(DAY), weekly([d("2027-12-28"), d("2027-01-05")])]));
+    file = applyEdit(file, { kind: "needException", day: DAY, sourceIds: ["kita"] });
+    file = applyEdit(file, { kind: "needException", day: d("2027-03-09"), sourceIds: ["kita"] });
+    file = applyEdit(file, { kind: "needExceptionRemove", day: d("2027-01-05"), sourceId: "kita" });
+    const read = readFile(writeFile(file));
+    if (!read.ok || read.file.kind !== "plan") throw new Error("refused");
+    expect(read.report).toEqual([]);
+    expect(read.file.sources).toEqual(file.sources);
+  });
+});

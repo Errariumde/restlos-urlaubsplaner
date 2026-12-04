@@ -125,7 +125,7 @@ The compact toolbar has no groups ([More menu](#more-menu)).
 "Plan" (`toolbar.plan`) is a `Button` on the wide toolbar, after "Datei" ("File"). It opens and closes the Plan menu, a dialog named "Planbefehle" ("Plan commands", `toolbar.planLabel`) with the id `toolbar-plan`. The button is pressed (`aria-pressed="true"`) while the menu is open.
 
 - **Form:** like the [File menu](#file-menu), a bottom sheet when the primary pointer is coarse, a popover at "Plan" otherwise. Escape closes it, and the focus goes back to "Plan".
-- **Content:** three plain buttons, "Planeinstellungen…" ("Plan settings…", `toolbar.planSettings`), which opens the [Plan settings](plan-settings.md) dialog, "Kalenderquellen…" ("Calendar sources…", `toolbar.planSources`), which opens the [Kalenderquellen](calendar-sources.md) dialog, and "Regeln aus Regelwerk aktualisieren…" ("Update rules from rule set…", `toolbar.updateRules`), which picks a rule set for the dialog [Regeln aktualisieren](rule-sets.md#the-dialog-of-the-update).
+- **Content:** four plain buttons, "Planeinstellungen…" ("Plan settings…", `toolbar.planSettings`), which opens the [Plan settings](plan-settings.md) dialog, "Kalenderquellen…" ("Calendar sources…", `toolbar.planSources`), which opens the [Kalenderquellen](calendar-sources.md) dialog, "Notizen und von Hand geänderte Tage…" ("Notes and days changed by hand…", `toolbar.byHand`), which opens the dialog of the same name ([Notes and days changed by hand](notes-and-changes.md)), and "Regeln aus Regelwerk aktualisieren…" ("Update rules from rule set…", `toolbar.updateRules`), which picks a rule set for the dialog [Regeln aktualisieren](rule-sets.md#the-dialog-of-the-update).
 - **A command's click** closes the menu first, gives the focus to "Plan" and opens its dialog, or the picker of the rule set, with "Plan" as the opener (`src/ui/plan/commands.svelte.ts`).
 - **Compact toolbar:** there is no Plan menu. Its commands follow the file commands in the More menu.
 - **Narrowing:** when the toolbar becomes compact, the Plan menu closes, and it stays closed when the toolbar is wide again.
@@ -138,7 +138,7 @@ The compact toolbar changes the toolbar (`src/ui/screens/Toolbar.svelte`):
 
 - The view switch shows only its icons. The names "Kacheln" and "Spalten" ("Tiles" and "Columns") stay as accessible names and titles.
 - The [Save button](#save-button) stays on the bar as an icon button, its first control.
-- The File menu's "Neuer Plan…" ("New plan…"), the button "Öffnen" ("Open"), and the File menu's "Speichern unter" ("Save as"), "Als Regelwerk speichern…" ("Save as rule set…"), "Als Kalenderdatei exportieren…" ("Export as calendar file…"), "Drucken…" ("Print…") and "Datei schließen" ("Close file") move to the top of the More menu, in this order. The Plan menu's "Planeinstellungen…" ("Plan settings…"), "Kalenderquellen…" ("Calendar sources…") and "Regeln aus Regelwerk aktualisieren…" ("Update rules from rule set…") follow them, in this order, set apart from them by a gap twice the menu's own. A click on "Neuer Plan…", "Speichern unter", "Als Regelwerk speichern…", "Als Kalenderdatei exportieren…", "Drucken…", "Datei schließen", "Planeinstellungen…", "Kalenderquellen…" or "Regeln aus Regelwerk aktualisieren…" closes the menu, gives the focus to "Mehr" ("More") and runs its command with "Mehr" as the opener, as "Öffnen" does.
+- The File menu's "Neuer Plan…" ("New plan…"), the button "Öffnen" ("Open"), and the File menu's "Speichern unter" ("Save as"), "Als Regelwerk speichern…" ("Save as rule set…"), "Als Kalenderdatei exportieren…" ("Export as calendar file…"), "Drucken…" ("Print…") and "Datei schließen" ("Close file") move to the top of the More menu, in this order. The Plan menu's "Planeinstellungen…" ("Plan settings…"), "Kalenderquellen…" ("Calendar sources…"), "Notizen und von Hand geänderte Tage…" ("Notes and days changed by hand…") and "Regeln aus Regelwerk aktualisieren…" ("Update rules from rule set…") follow them, in this order, set apart from them by a gap twice the menu's own. A click on "Neuer Plan…", "Speichern unter", "Als Regelwerk speichern…", "Als Kalenderdatei exportieren…", "Drucken…", "Datei schließen", "Planeinstellungen…", "Kalenderquellen…", "Notizen und von Hand geänderte Tage…" or "Regeln aus Regelwerk aktualisieren…" closes the menu, gives the focus to "Mehr" ("More") and runs its command with "Mehr" as the opener, as "Öffnen" does.
 - The checkboxes "Kalenderwochen" ("Calendar weeks") and "Nach Wochentag ausrichten" ("Align by weekday"), the mode switch and the language switch move into the More menu.
 - "Hilfe" ("Help", `help.name`) and "Einstellungen…" ("Settings…") are the last controls of the More menu, in this order, set apart by the same gap. "Hilfe" opens the [help](help.md#entry-points) on its Contents page, and "Einstellungen…" the [settings dialog](settings.md). A click on either closes the menu and gives the focus to "Mehr", the opener.
 - "Rückgängig" ("Undo") and "Wiederholen" ("Redo") stay on the bar, and so does "Auswählen" ("Select") when it shows ([Touch](calendar-interaction.md#touch)).
@@ -179,46 +179,48 @@ The More menu shows the same checkboxes. The app has no menu with `menuitemcheck
 
 ## Form fields
 
-The form fields are three components in `src/ui/controls/`, each around a native element:
+The form fields are four components in `src/ui/controls/`, each around a native element:
 
 | Component | Element | Props |
 | --- | --- | --- |
 | `Select` | `<select>` | `label`, `options` (value, label and an optional `disabled`), `value`, `onchange`, `hint`, `error`, `placeholder`, `describedby`, `invalid`, `labelledby` |
 | `TextField` | `<input type="text">` | `label`, `value`, `oninput`, `inputmode` (`text`, `decimal` or `numeric`), `hint`, `error`, `width` (`short` or `full`), `onkeydown`, `onblur` |
+| `TextArea` | `<textarea>` | `label`, `value`, `oninput`, `rows`, `hint`, `error`, `counter`, `describedby`, `invalid` |
 | `RadioGroup` | `<fieldset>` of `<input type="radio">` | `legend`, `options` (value, label, an optional hint, an optional description and an optional column), `value`, `onchange`, `hint`, `error`, `layout` (`column`, `row` or `wrap`), `legendSize`, `columns`, `swatch` |
 
-- **Owner:** the owner holds the value. `Select` and `RadioGroup` show the value the owner left after `onchange`, as the [settings switches](#settings-switches) do. `TextField` passes each edit's text to `oninput`; an edit the owner ignores stays in the field until `value` changes.
+- **Owner:** the owner holds the value. `Select` and `RadioGroup` show the value the owner left after `onchange`, as the [settings switches](#settings-switches) do. `TextField` and `TextArea` pass each edit's text to `oninput`; an edit the owner ignores stays in the field until `value` changes.
 - **Placeholder:** while its `value` is `undefined`, `Select` shows the `placeholder` as a disabled first option.
 - **Disabled options:** an option with `disabled` shows but can't be chosen; its label says why.
-- **Focus:** each component has a bindable `element` for the owner's focus: the `<select>`, the `<input>`, or in `RadioGroup` the radio that Tab reaches: the chosen one, else the first.
+- **Focus:** each component has a bindable `element` for the owner's focus: the `<select>`, the `<input>`, the `<textarea>`, or in `RadioGroup` the radio that Tab reaches: the chosen one, else the first.
 - **Ids:** each component makes its ids with `$props.id()`.
 
 **Label, hint and error:**
 
 - The label is a `<label>` above the field, in bold. In `RadioGroup` it is the fieldset's `<legend>`.
 - The hint is a line below the field in `--r-text-muted`.
-- The error is a line below the hint in `--r-overdraft`, in bold, after the icon `warning`, so it doesn't rely on the colour alone. The field's border then has the colour `--r-overdraft`.
+- `TextArea`'s `counter` is a line below the hint in `--r-text-muted`, such as how many characters are left. It is not a live region; an owner that announces it does so itself.
+- The error is a line below the hint (in `TextArea` below the counter) in `--r-overdraft`, in bold, after the icon `warning`, so it doesn't rely on the colour alone. The field's border then has the colour `--r-overdraft`.
 - In `RadioGroup`, an option's hint is a line below its label, inside the `<label>`, so it is part of the radio's accessible name. An option's description is a line below the `<label>`, always shown, that describes its radio (`aria-describedby`) and isn't part of its name; it is meant for the `column` layout. The group's own `hint` is a line below the options, and its `error` a line below the hint; both describe the fieldset (`aria-describedby`), and the error describes each radio too, so the radio that has the focus carries it. The fieldset gets no `aria-invalid`.
 
 **ARIA:**
 
-- `aria-describedby` on the field names the hint's id and then the error's id, each when it shows. Without a hint and an error it is not set. `Select` puts the ids of its `describedby`, texts outside the field such as a line of the page, before them.
+- `aria-describedby` on the field names the hint's id, in `TextArea` the counter's id, and then the error's id, each when it shows. While none of them shows it is not set. `Select` and `TextArea` put the ids of their `describedby`, texts outside the field such as a line of the page, before them.
 - `Select` with `labelledby` gets `aria-labelledby` with those ids and then its label's, so its name starts with the item it sets, such as a group's name before "Umfang".
-- `aria-invalid="true"` is set while an error shows, and is not set otherwise. `Select` with `invalid` sets it too, for an error outside the field that its `describedby` names, such as the line of an iCal read without groups ([Adding](calendar-sources.md#adding)).
+- `aria-invalid="true"` is set while an error shows, and is not set otherwise. `Select` with `invalid` sets it too, for an error outside the field that its `describedby` names, such as the line of an iCal read without groups ([Adding](calendar-sources.md#adding)). `TextArea` with `invalid` sets it for a value that is invalid before an error shows, such as a note over its limit while the counter says how much.
 
 **Look:** the classes `field`, `field-label`, `field-input`, `field-hint` and `field-error` in `src/ui/controls/control.css`.
 
 - `field-input` has the border, fill and corner radius of a [button](#buttons), without the darker bottom edge, and the same height.
 - The focus outline is the default one under [Contrast and focus](accessibility.md#contrast-and-focus).
 - A radio is 1.125rem square in the accent colour `--r-primary`, as a checkbox is.
-- `TextField` with `width="short"` is 8rem wide, with `full` as wide as its container. `Select` is at least 12rem wide.
+- `TextField` with `width="short"` is 8rem wide, with `full` as wide as its container. `Select` is at least 12rem wide. `TextArea` is as wide as its container and `rows` lines high; the user can make it taller, not wider. It has no `maxlength`. It takes the direction of its text (`dir="auto"`), so a text in Hebrew or Arabic is written right to left on a left-to-right page.
 - `RadioGroup` with `layout="column"`, the default, puts its options below the legend, one per row. With `row` the legend floats at the inline start, `legendSize` wide (8rem by default), and the options follow it on one line that wraps below it when it is too narrow. Groups with the same `legendSize` line up as a grid, as the weekdays of the [New dialog](new-plan.md#working-time) do. With `columns`, one label per column, the row layout's options sit in a grid of those columns, each as wide as its options, on one line that doesn't wrap. Each option takes the column it names; an empty column keeps its label's width with an invisible copy, so the columns of groups with the same labels line up. In a window narrower than 32.5rem the legend is at most 6rem wide and the options sit closer. With `wrap` the options follow the legend side by side and wrap where the line ends.
 - `RadioGroup` with `swatch`, a snippet of the option's value, draws it between each radio and its label, hidden from screen readers, such as the colour swatches of the [Kalenderquellen](calendar-sources.md#panel) dialog.
 - On a coarse pointer every radio row, and the legend of the row layout, is at least 2.5rem high ([Tap targets](screen-sizes.md#tap-targets)).
 
 **Keyboard:** the browser's own keys.
 
-- `Select` and `TextField` are one Tab stop each.
+- `Select`, `TextField` and `TextArea` are one Tab stop each. In `TextArea`, Enter starts a new line.
 - `RadioGroup` is one Tab stop for Tab and Shift+Tab, on the chosen radio. With none chosen, Tab lands on the first radio and Shift+Tab on the last. The arrow keys move to the previous or next radio and choose it (`e2e/gallery.spec.ts`).
 
 ## Icons
@@ -257,7 +259,7 @@ The app's dialogs are three components, each with an accessible name of its own.
 - The script puts it below the anchor, or above it when only there is room, at least `--space-1` from the window's edges. It follows scrolling, the window's size and the popover's own size.
 - A popover taller than the window keeps its top at that distance and runs past the window's bottom; its content doesn't scroll. Issue 0088 (dialogs at 200 % text on a phone's width) records this for the More menu.
 - It does not shade the page.
-- On opening, the focus goes to the first enabled control in it outside an element marked `data-help-button`, such as the day detail's "?", else to the popover.
+- On opening, the focus goes to the first enabled control in it outside an element marked `data-help-button`, such as the day detail's "?", or `data-not-first`, such as the day detail's buttons at its end, else to the popover.
 - Escape and a click outside close it. The focus then goes back to the anchor when it was inside the popover or nowhere.
 - While it is open, it is a layer for the key `?`, with `help` as its target, or none ([The key `?`](help.md#the-key-)). Its anchor is the layer's opener: the help's opening closes the popover, so the focus goes to the anchor when the help closes.
 
@@ -294,6 +296,7 @@ The app's dialogs are three components, each with an accessible name of its own.
 | prompt over unsaved changes before Open, before New and before Close | dialog |
 | New dialog | dialog |
 | Plan settings dialog | dialog |
+| [notes and days changed by hand](notes-and-changes.md) | dialog |
 | [settings dialog](settings.md) | dialog |
 | [dialog of the calendar file](calendar-file.md#the-dialog) | dialog |
 

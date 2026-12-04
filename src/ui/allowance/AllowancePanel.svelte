@@ -12,7 +12,7 @@ SPDX-License-Identifier: EUPL-1.2
   import type { Units } from "../../engine/weight.ts";
   import type { PlanMeta } from "../worker/protocol.ts";
   import { pluralCount, formatDate, formatDays } from "../i18n/format.ts";
-  import { problemRow } from "../calendar/problems.ts";
+  import { dismissNeedLabel, problemControls, problemRow, type NeedProblem } from "../calendar/problems.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import AllowanceBar from "./AllowanceBar.svelte";
   import LegendList from "./Legend.svelte";
@@ -30,6 +30,8 @@ SPDX-License-Identifier: EUPL-1.2
     onproblem?: ((day: DayNumber) => void) | undefined;
     /** Removes a day's own leave; leave outside the plan period offers it, as the calendar can't show that day. */
     onremove?: ((day: DayNumber) => Promise<void> | void) | undefined;
+    /** Dismisses a time-off need on its day (docs/dev/en/reference/problems.md, "Allowance panel"): true when the problem went, false when it was refused or not made. */
+    onexcept?: ((problem: NeedProblem) => Promise<boolean>) | undefined;
     period?: { readonly from: DayNumber; readonly to: DayNumber } | undefined;
     /** What the calendar draws in the plan period; the panel ends with it when there is anything. */
     legend?: Legend | undefined;
@@ -39,7 +41,7 @@ SPDX-License-Identifier: EUPL-1.2
     onsources?: ((opener: HTMLElement) => void) | undefined;
   }
 
-  let { allowance, totals, stretches, showBar = true, problems = [], onproblem, onremove, period, legend, meta, onsources }: Props = $props();
+  let { allowance, totals, stretches, showBar = true, problems = [], onproblem, onremove, onexcept, period, legend, meta, onsources }: Props = $props();
 
   const sourceCount = $derived(meta?.sources.length ?? 0);
 
@@ -66,6 +68,20 @@ SPDX-License-Identifier: EUPL-1.2
     const rows = problemList ? [...problemList.children] : [];
     const row = rows[Math.min(index, rows.length - 1)];
     (row?.querySelector<HTMLElement>("button") ?? stretchesHeading)?.focus();
+  }
+
+  /**
+   * "An diesem Tag nicht nötig" on a time-off need's row. When the problem went, the focus moves to the row now in its
+   * place, else to the row before, else (no problem left) to the stretches heading, as after removing leave; there it
+   * goes to the row's own "An diesem Tag nicht nötig" when it has one, so the next need can be dismissed in turn. A
+   * refusal keeps the row, and the focus on its button, while the hint line says why.
+   */
+  async function dismiss(problem: NeedProblem, index: number): Promise<void> {
+    if (onexcept === undefined || !(await onexcept(problem))) return;
+    await tick();
+    const rows = problemList ? [...problemList.children] : [];
+    const row = rows[Math.min(index, rows.length - 1)];
+    (row?.querySelector<HTMLElement>("button[data-dismiss]") ?? row?.querySelector<HTMLElement>("button") ?? stretchesHeading)?.focus();
   }
 
   const listed = $derived(stretches.filter((stretch) => stretch.listed));
@@ -114,10 +130,16 @@ SPDX-License-Identifier: EUPL-1.2
       <h3 id={problemsId} class="problems-heading">{i18n.t("allowance.problems", { count: problems.length })}</h3>
       <ul class="problems" aria-labelledby={problemsId} bind:this={problemList}>
         {#each problems as problem, index (index)}
-          <li>
-            {#if showable(problem.day)}
+          {@const controls = problemControls(problem, { showable: showable(problem.day), remove: onremove !== undefined, dismiss: onexcept !== undefined })}
+          <li class:split={controls.jump && controls.action === "dismissNeed"}>
+            {#if controls.jump && controls.action === "dismissNeed" && problem.code === "uncoveredNeed"}
               <button type="button" class="jump" onclick={() => onproblem?.(problem.day)}>{problemRow(problem, i18n, meta)}</button>
-            {:else if problem.code === "leaveOutsidePeriod" && onremove}
+              <button type="button" class="jump" data-dismiss aria-label={dismissNeedLabel(problem, i18n)} onclick={() => void dismiss(problem, index)}
+                >{i18n.t("needException.dismiss")}</button
+              >
+            {:else if controls.jump}
+              <button type="button" class="jump" onclick={() => onproblem?.(problem.day)}>{problemRow(problem, i18n, meta)}</button>
+            {:else if controls.action === "removeLeave"}
               {problemRow(problem, i18n, meta)}
               <button
                 type="button"
@@ -220,7 +242,10 @@ SPDX-License-Identifier: EUPL-1.2
       color: var(--r-overdraft);
     }
 
-    /* One row per problem; a row that can show its day is a button that reads like a link. */
+    /*
+     * One row per problem; a row that can show its day is a button that reads like a link, and a row's action (remove
+     * the leave, dismiss the need) is one more such button after it.
+     */
     .problems,
     .stretches {
       display: flex;
@@ -231,6 +256,14 @@ SPDX-License-Identifier: EUPL-1.2
       font-size: var(--font-size-1);
       /* Long words (long translations) wrap instead of running past the sidebar, which scrolls. */
       overflow-wrap: anywhere;
+    }
+
+    /* A row with the jump and an action: each on its own line, so the two links don't read as one. */
+    .split {
+      display: flex;
+      flex-direction: column;
+      align-items: start;
+      gap: var(--space-1);
     }
 
     .jump {

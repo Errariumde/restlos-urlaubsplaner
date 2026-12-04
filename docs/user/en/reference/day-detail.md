@@ -31,18 +31,35 @@ The detail is a bottom sheet when one of these holds, and a pop-up next to the d
 From top to bottom:
 
 1. **The date** as the heading.
-2. **{ui:detail.required.label}:** the day's required work, then a bar of its work and free time ([Required work](#required)).
-3. **{ui:detail.leave.label}:** the share of the day that leave of any kind covers: own leave, mandatory leave and other plans' leave. On a leave bar with more than one part and at least one switch, the line holds the checkbox {ui:detail.fullDay}. The [leave bar](#leave-bar) lies below it.
-4. **{ui:detail.cost.label}:** the cost of the day. Then **{ui:detail.remaining.label}:** the work that no leave covers.
-5. **{ui:detail.sources}:** one item for each [calendar source](calendar-sources) with an entry on the day. An item names the source, then the names of its entries on the day. Below the name, a thin bar marks where the entries lie in the day, in the source's colour and line style.
-6. **{ui:detail.reasons}:** what decided the required work, then the mandatory leave and other plans' leave ([Reasons](#reasons)).
-7. **{ui:detail.problems}:** one sentence for each problem of the day, in the overdraft colour. The sentence for mandatory leave on time without work names its day rules and calendar sources. The list shows only on a day with a problem.
+2. **Note:** the day's note, when it has one ([Note](#note)).
+3. **{ui:detail.required.label}:** the day's required work, then a bar of its work and free time ([Required work](#required)). When a change by hand decides the required work, {ui:detail.required.byHand} follows the amount ([Change by hand](#by-hand)).
+4. **{ui:detail.leave.label}:** the share of the day that leave of any kind covers: own leave, mandatory leave and other plans' leave. On a leave bar with more than one part and at least one switch, the line holds the checkbox {ui:detail.fullDay}. The [leave bar](#leave-bar) lies below it.
+5. **{ui:detail.cost.label}:** the cost of the day. Then **{ui:detail.remaining.label}:** the work that no leave covers.
+6. **{ui:detail.sources}:** one item for each [calendar source](calendar-sources) with an entry on the day. An item names the source, then the names of its entries on the day. Below the name, a thin bar marks where the entries lie in the day, in the source's colour and line style.
+7. **{ui:detail.reasons}:** what decided the required work, then the mandatory leave and other plans' leave ([Reasons](#reasons)).
+8. **{ui:detail.problems}:** one sentence for each problem of the day, in the overdraft colour. The sentence for mandatory leave on time without work names its day rules and calendar sources. The list shows only on a day with a problem. Time off needed that the day doesn't cover has the button {ui:needException.dismiss} below its sentence ([Exceptions](notes-and-changes#exceptions)).
+9. **Buttons:** {ui:detail.note.add}, or {ui:detail.note.edit} on a day with a note, and {ui:detail.override} ([Note](#note), [Change by hand](#by-hand)).
 
 A value line whose amount is 0 shows {ui:detail.zero}. Screen readers hear words instead, such as {ui:detail.leave.none} or {ui:detail.cost.none}.
 
 A day without leave of any kind and without required work has no leave part and no lines for the cost and the work left. It says {ui:detail.notNeeded} instead. A day with leave keeps its leave part, where its own leave can be taken away.
 
 Amounts are shares of a day. A day has 480 units, and every amount is a whole number of them. An amount shows as whole days, then the fraction in lowest terms, such as 12¾ or 3/32.
+
+## Note {#note}
+
+A day of a plan can have a note, such as a reminder of an appointment. The detail shows it under the date, with its line breaks, in at most four lines. Screen readers hear all of it. In the calendar, a day with a note has a small triangle in its top corner at the start ([Day cells](calendar)).
+
+{ui:detail.note.add} or {ui:detail.note.edit} opens a dialog with the date in its title. It has the field {ui:dayNote.label}, which has the focus. Its hint says: {ui:dayNote.hint}
+
+- **Length:** a note has at most 2,000 characters. From 1,800 characters, a line below the field says how many are left. Past 2,000, it says how many are too many, and {ui:dayNote.save} refuses to save.
+- **{ui:dayNote.save}:** saves the text without the spaces and line breaks at its start and its end. An empty text deletes the note.
+- **{ui:dayNote.delete}:** shows on a day with a note and deletes it.
+- **{ui:dialog.cancel} and Escape:** close only the dialog, without a change.
+
+**Draft:** a text that differs from the note stays as a draft of that date until the page closes or another plan or a rule set is on screen. The dialog shows it again the next time it opens, with the line {ui:dayNote.restored} The button {ui:dayNote.discard} brings back the note and drops the draft. The draft is never saved in a file.
+
+A plan has at most 2,000 notes. A rule set on screen has no notes, and its detail has no buttons.
 
 ## Required work {#required}
 
@@ -57,9 +74,37 @@ The required work comes from layers. It is the lowest value of these:
 - the share of a calendar source of the type that gives a day off like a holiday;
 - the value of each day rule that lowers the required work to at most a value.
 
-A day rule that sets the required work to exactly a value comes after these layers. When several such rules give different values, the lower one wins, and the day has a problem. A change by hand of the single date comes last. Mandatory leave, other plans' leave, time off needed and calendar sources that only show their days don't change the required work. Why the lowest value decides is explained in [How restlos counts leave](counting). Where public holidays and day rules come from is in [Holidays and day rules](day-rules).
+A day rule that sets the required work to exactly a value comes after these layers. When several such rules give different values, the lower one wins, and the day has a problem. A change by hand of the single date comes last ([Change by hand](#by-hand)). Mandatory leave, other plans' leave, time off needed and calendar sources that only show their days don't change the required work. Why the lowest value decides is explained in [How restlos counts leave](counting). Where public holidays and day rules come from is in [Holidays and day rules](day-rules).
 
 The work lies in one block. On a day with less than a full day of work, the free time lies at the end, unless the layer that decides the required work puts it at the start. On a part-time weekday of the work week, the work lies at the start of the day.
+
+### Change by hand {#by-hand}
+
+A change by hand sets the required work of one date in the plan. It replaces all layers and day rules for that day, and it can raise the required work as well as lower it. Raising it to a full day turns a public holiday into a working day. In the calendar, the day has the small triangle in its top corner at the start, as a day with a note has.
+
+{ui:detail.override} opens a dialog with the date in its title. It has the choice {ui:override.legend}:
+
+- **As computed:** the first option, with the value the rules give. It follows the rules, also when they change.
+- **{ui:override.none}:** no required work on the day.
+- **The multiples of the plan's [smallest leave unit](plan-settings#working-time)** up to a full day.
+
+With up to five options, each option is a radio button. With more, the options are in a list. The choice starts at the day's current state and has the focus. Without a change, that is “As computed”. Its hint says: {ui:override.hint}
+
+**{ui:override.partLegend}:** for a fixed value between 0 and a full day, a second choice says which part of the day is free. For ½ day it offers the morning or the afternoon, for other values the start or the end of the day. It starts at the part of the change, else at the free part of the computed day, else at the end. Its hint says: {ui:override.partHint}
+
+- **{ui:override.save}:** sets the change. “As computed” removes it.
+- **{ui:override.remove}:** shows on a day with a change and removes it.
+- **{ui:dialog.cancel} and Escape:** close only the dialog, without a change.
+
+After the change, the line {ui:detail.required.label} shows {ui:detail.required.byHand}, and the list {ui:detail.reasons} names the change with its value ([Reasons](#reasons)). The cost of the day follows the new required work. Leave that lay on the day stays. When the change leaves it on time without work, the day has a problem ([Problems](calendar#problems)).
+
+A plan has at most 2,000 days changed by hand. A rule set on screen has no changes by hand.
+
+## Saving a note or a change
+
+After {ui:dayNote.save}, the dialog closes and the detail shows the day after the change. The focus goes back to the button that opened the dialog. The hint line, or the bottom sheet's own line, says what changed, such as that the note on a date was saved. When a change of required work gives the plan more problems than before, it also says how many the plan has.
+
+Each save is one undo step. A save that changes nothing makes no step and says nothing.
 
 ## Cost and work left
 

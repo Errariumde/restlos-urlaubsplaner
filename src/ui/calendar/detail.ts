@@ -31,6 +31,8 @@ export interface RequiredView {
   readonly off: OffKind;
   /** Where the work lies on a day with less than a full day of it and more than none. */
   readonly where?: "morning" | "afternoon" | "start" | "end";
+  /** A change by hand of this date decides the required work ("(von Hand)" on its line). */
+  readonly byHand?: true;
 }
 
 export interface DetailCalendar {
@@ -68,6 +70,11 @@ export interface DayDetailData {
 const FULL = UNITS_PER_DAY;
 
 function requiredView(day: DayResult, meta: PlanMeta): RequiredView {
+  const view = blocksView(day, meta);
+  return day.required.decidedBy.kind === "override" ? { ...view, byHand: true } : view;
+}
+
+function blocksView(day: DayResult, meta: PlanMeta): RequiredView {
   const { value, freePart } = day.required;
   const kind = kindOf(day, meta);
   const off: OffKind = kind === "holiday" || kind === "halfRequiredHoliday" ? "holiday" : kind === "workday" ? "weekend" : kind;

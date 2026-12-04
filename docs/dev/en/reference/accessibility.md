@@ -29,23 +29,25 @@ The [open dialog](file-operations.md#opening) is such a dialog, named by its hea
 Each day cell has an accessible label, the catalog key `day.label` (`cellLabel` in `src/ui/calendar/label.ts`). It is also the [day cell's](day-cell.md) tooltip. The English pattern:
 
 ```text
-{date}, {kind, select, workday {working day} weekend {weekend} holiday {holiday {name}} halfRequired {half working day} halfRequiredHoliday {half working day, {name}} free {day off} other {working day}}, {leave}{hasCost, select, yes {, costs {cost}} other {}}{hasSources, select, yes {, calendars {sources}} other {}}{problemCount, plural, =0 {} one {, problem: {problems}} other {, problems: {problems}}}
+{date}, {kind, select, workday {working day} weekend {weekend} holiday {holiday {name}} halfRequired {half working day} halfRequiredHoliday {half working day, {name}} free {day off} other {working day}}, {override, select, yes {required work changed by hand, } other {}}{note, select, yes {with note, } other {}}{leave}{hasCost, select, yes {, costs {cost}} other {}}{hasSources, select, yes {, calendars {sources}} other {}}{problemCount, plural, =0 {} one {, problem: {problems}} other {, problems: {problems}}}
 ```
 
 The parts, in this order:
 
 1. **Date:** weekday, day, month and year, such as "Friday, 7 May 2027" or "Freitag, 7. Mai 2027".
 2. **Day type:** by the required work. A day with part of a day of required work is a half working day, whatever the part. A holiday adds its name, as under [Layers](day-cell.md#layers).
-3. **Leave:** own and mandatory leave with their amounts and where they lie, as under [Layers](day-cell.md#layers), then "leave from another plan". The items are joined as a list in the UI language. A day without leave says "no leave" ("kein Urlaub").
-4. **Cost:** "costs" and the amount, only when the day costs leave.
-5. **Calendars:** "calendars" and the names of the sources whose lanes the cell draws, as under [Layers](day-cell.md#layers).
-6. **Problems:** the day's problem sentences, as under [Day cell](problems.md#day-cell).
+3. **By hand:** "required work changed by hand" ("Soll von Hand geändert") on a day whose required work the plan sets by hand, then "with note" ("mit Notiz") on a day with a note, as under [Marks](day-cell.md#marks). The label never reads out the note's text.
+4. **Leave:** own and mandatory leave with their amounts and where they lie, as under [Layers](day-cell.md#layers), then "leave from another plan". The items are joined as a list in the UI language. A day without leave says "no leave" ("kein Urlaub").
+5. **Cost:** "costs" and the amount, only when the day costs leave.
+6. **Calendars:** "calendars" and the names of the sources whose lanes the cell draws, as under [Layers](day-cell.md#layers).
+7. **Problems:** the day's problem sentences, as under [Day cell](problems.md#day-cell).
 
 | Day | English | German |
 | --- | --- | --- |
 | full leave | "Friday, 7 May 2027, working day, leave full, costs 1" | "Freitag, 7. Mai 2027, Arbeitstag, ganzer Tag Urlaub, kostet 1" |
 | holiday | "Tuesday, 9 February 2027, holiday Shrove Tuesday, no leave" | "Dienstag, 9. Februar 2027, Feiertag Faschingsdienstag, kein Urlaub" |
 | half working day | "Friday, 24 December 2027, half working day, no leave" | "Freitag, 24. Dezember 2027, halber Arbeitstag, kein Urlaub" |
+| changed by hand, with a note | "Monday, 3 May 2027, half working day, required work changed by hand, with note, leave ¼, at the start of the day, costs ¼" | "Montag, 3. Mai 2027, halber Arbeitstag, Soll von Hand geändert, mit Notiz, ¼ Tag Urlaub, am Anfang des Tages, kostet ¼" |
 
 ## Calendar grid
 
@@ -120,6 +122,7 @@ In forced colours (Windows contrast themes) the browser replaces the tokens with
 | today's ring | `CanvasText` |
 | selection ring and preview ring | 3px of `Highlight` |
 | the problem box on the day number | as under [Day cell](problems.md#day-cell) |
+| the mark of a note or a change by hand | `CanvasText` with a `Canvas` edge, as under [Marks](day-cell.md#marks) |
 | legend swatches | as in the day cells; another plan's border in `CanvasText` (`src/ui/allowance/Legend.svelte`) |
 | the day detail's calendar marks | `CanvasText` (`src/ui/calendar/DayDetail.svelte`) |
 | the leave bar's own leave | `Highlight`; a pressed switch's text in `HighlightText`, without its shadow (`src/ui/calendar/LeaveBar.svelte`) |

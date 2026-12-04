@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { computePlan } from "../../../src/engine/counting/plan";
 import { dayFromIso, isoFromDay } from "../../../src/engine/days";
 import { checkRules } from "../../../src/engine/file/check";
+import { LIMITS, textLength, utf8Length } from "../../../src/engine/file/limits";
 import { planInput } from "../../../src/engine/file/model";
 import { readFile } from "../../../src/engine/file/read";
 import type { PlanFile } from "../../../src/engine/file/types";
@@ -12,7 +13,7 @@ import { readPlanDraft } from "../../../src/engine/file/read-plan";
 import { Report, type ReadResult } from "../../../src/engine/file/report";
 import { BAVARIA_CONTRACT, core, planFile, refusedWith } from "./helpers";
 import {
-  calendarRangesOffWeekday, earlyEasterRangesOffWeekday, easterRangesJustOutOfReach, entriesPlan, fillToLimits, limitsPlan,
+  calendarRangesOffWeekday, earlyEasterRangesOffWeekday, easterRangesJustOutOfReach, entriesPlan, fillToLimits, fullNotesPlan, limitsPlan, overridesPlan,
   type EntryShape,
 } from "./shapes";
 
@@ -293,6 +294,21 @@ describe("at the limits", () => {
     expect(result.ok && result.report.some((entry) => entry.code === "partSuggested")).toBe(true);
     expect(file.plan.days).toHaveLength(2000);
     expect(file.plan.notes).toHaveLength(2000);
+  });
+
+  it("reads a file at the limits with 2000 overrides", () => {
+    const file = load(readFile(overridesPlan(2000)));
+    expect(file.plan.overrides).toHaveLength(2000);
+    computePlan(planInput(file));
+  });
+
+  it("reads a file at the limits with 2000 notes of 2000 code points, under the file's limit", () => {
+    const text = fullNotesPlan(2000);
+    expect(utf8Length(text)).toBeLessThan(LIMITS.fileBytes);
+    const file = load(readFile(text));
+    expect(file.plan.notes).toHaveLength(2000);
+    expect(file.plan.overrides).toHaveLength(2000);
+    expect(file.plan.notes.every((note) => textLength(note.text) === LIMITS.longText && note.text.includes("\n") && note.text.trim() === note.text)).toBe(true);
   });
 
   it.each([

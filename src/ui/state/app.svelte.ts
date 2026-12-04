@@ -30,6 +30,8 @@ import type { HeldCopy, Recovery } from "../recovery/recovery.svelte.ts";
 import { planPeriodText } from "../screens/period.ts";
 import { EngineError, startEngine, type Engine } from "../worker/client.ts";
 import type {
+  ByHandList,
+  DayByHand,
   Hint,
   IcsAddSetup,
   IcsExport,
@@ -154,6 +156,24 @@ const backFrom = (stage: OpenStage | undefined, state: OfferStage["state"]): Ope
 /** The name Save as suggests for a plan: its contract name in the UI language and the first year of its period. */
 const copyName = (meta: PlanState["meta"]): string =>
   saveAsName(meta.name === undefined ? undefined : textFor(meta.name, i18n.lang), meta.period.from.year);
+
+/**
+ * A `needException` the worker refused because an entry of the source `sourceId`, the first named one with such an
+ * entry, already has its 400 exceptions; the page names that source.
+ */
+export interface ExceptRefusal {
+  readonly reason: "except";
+  readonly sourceId: string;
+}
+
+/**
+ * How `app.edit` was asked: `listed`, a removal from the list of notes and days changed by hand; `withYear`, its
+ * result names the date with the year, as the row's remove button did.
+ */
+export interface EditOptions {
+  readonly listed?: boolean;
+  readonly withYear?: boolean;
+}
 
 /** The ways into a new plan, on the New dialog's ways-in page. */
 export type NewWay = "next" | "empty" | "ruleSet";
@@ -532,7 +552,7 @@ class App {
     return this.#freed;
   }
 
-  /** A rule set is on screen: it has no leave, so nothing books or previews any (`apply`, `preview`, `previewDay`). */
+  /** A rule set is on screen: it has no leave, so nothing books or previews any (`apply`, `preview`, `previewDay`), and it has no notes or changes by hand (`dayByHand`). */
   #leaveless(): boolean {
     return this.state?.meta.kind === "ruleSet";
   }
@@ -1516,13 +1536,15 @@ class App {
    * `status` may be a function of the answer's `step`, for an undo and a redo that name the step they moved over.
    * With `clearsHint`, the new state also clears a selection's `hint`, which
    * was computed for the plan before: an undo, a redo and an edit; a leave apply keeps it. Returns true when the
-   * state updated, the reason of a refused edit, which sets no `engineError`, and else false. A failure never
+   * state updated, the reason of a refused edit, which sets no `engineError` and is also handed to `refused` with
+   * its error, and else false. A failure never
    * rejects: it sets `engineError` (`#failed`).
    */
   async #change(
     request: (engine: Engine) => Promise<{ readonly state: PlanState; readonly step?: StepLabel | undefined }>,
     status: Status | ((step: StepLabel | undefined) => Status | undefined) | undefined,
     clearsHint = false,
+    refused?: (error: EngineError) => void,
   ): Promise<boolean | EditFailure> {
     const end = this.#begin();
     let engine: Engine | undefined;
@@ -1538,7 +1560,10 @@ class App {
       this.report(typeof status === "function" ? status(step) : status);
       return true;
     } catch (error) {
-      if (error instanceof EngineError && error.edit !== undefined && engine === this.#engine) return error.edit;
+      if (error instanceof EngineError && error.edit !== undefined && engine === this.#engine) {
+        refused?.(error);
+        return error.edit;
+      }
       this.#failed(engine, error);
       return false;
     } finally {
@@ -1735,20 +1760,55 @@ class App {
    * Edits the plan's terms or sources as one undo step; `names` is the edited source's name in German and English,
    * for the step's label. Returns true when the state updated, and the reason when the worker refused the edit; the
    * plan then stays as it was. A successful edit replaces the hint line's text: it clears a selection's hint, and
-   * the status names a settings edit; after a source edit there is no status until the Kalenderquellen dialog
+   * the status names a settings edit, a day's note, its required work or its exceptions that made a step (`listed`: a
+   * note, a change or an exception removed from the list of notes and days changed by hand, which the hint line shows
+   * unannounced, since the list's live line says it); after a source edit there is no status until the Kalenderquellen dialog
    * reports its result (`sourceResult`). On a new plan before its first leave change the line then keeps its
    * resting text; on any other plan it shows that result, unannounced.
    * Nothing happens, and false comes back, while a save runs, a file opens or New is open, and when the worker
-   * failed or died, which `engineError` shows.
+   * failed or died, which `engineError` shows. A `needException` refused because an entry is full comes back as an
+   * `ExceptRefusal`, which names the source, and the hint line says so with the source's name; refused for another
+   * reason, such as `fileBytes`, it comes back as that reason and the hint line says why as well.
    */
-  async edit(edit: PlanEdit, names: { readonly de: string; readonly en: string }): Promise<boolean | EditFailure> {
+  async edit(
+    edit: Extract<PlanEdit, { kind: "needException" }>,
+    names: { readonly de: string; readonly en: string },
+    options?: EditOptions,
+  ): Promise<boolean | EditFailure | ExceptRefusal>;
+  async edit(edit: PlanEdit, names: { readonly de: string; readonly en: string }, options?: EditOptions): Promise<boolean | EditFailure>;
+  async edit(edit: PlanEdit, names: { readonly de: string; readonly en: string }, options: EditOptions = {}): Promise<boolean | EditFailure | ExceptRefusal> {
     if (this.#occupied()) return false;
     const copy: PlanEdit = $state.snapshot(edit);
     const label = { de: names.de, en: names.en };
-    // The worker labels the step: a settings edit of the rule set on screen is the rule set's.
-    const status = (step: StepLabel | undefined): Status | undefined =>
-      copy.kind === "settings" ? { kind: "edited", step: step ?? { kind: "settings" } } : undefined;
-    return await this.#change(async (engine) => await engine.edit(copy, label), status, true);
+    // The worker labels the step: a settings edit of the rule set on screen is the rule set's. A day's note and its
+    // required work are named by their step; a change of required work that added problems counts them.
+    const problemsBefore = copy.kind === "override" ? (this.state?.result.problems.length ?? 0) : 0;
+    const status = (step: StepLabel | undefined): Status | undefined => {
+      if (copy.kind === "settings") return { kind: "edited", step: step ?? { kind: "settings" } };
+      // An edit that changed nothing makes no step and says nothing, such as "Wie berechnet" on a day without a change.
+      if (step === undefined || step.kind !== copy.kind) return undefined;
+      const listed = { ...(options.listed === true ? { listed: true } : {}), ...(options.withYear === true ? { withYear: true } : {}) };
+      if (step.kind === "needException" || step.kind === "needExceptionRemove") return { kind: "edited", step, ...listed };
+      if (step.kind !== "note" && step.kind !== "override") return undefined;
+      if (step.kind === "note") return { kind: "edited", step, ...listed };
+      const problems = this.state?.result.problems.length ?? 0;
+      return problems > problemsBefore ? { kind: "edited", step, problems, ...listed } : { kind: "edited", step, ...listed };
+    };
+    let sourceId: string | undefined;
+    const outcome = await this.#change(async (engine) => await engine.edit(copy, label), status, true, (error) => {
+      sourceId = error.sourceId;
+    });
+    if (copy.kind !== "needException" || typeof outcome !== "string") return outcome;
+    if (outcome !== "except" || sourceId === undefined) {
+      // Any other refusal, such as a file at its size limit, says why in the hint line too.
+      this.report({ kind: "exceptRefused", reason: outcome });
+      return outcome;
+    }
+    // The page names the source as the plan on screen does; an id it doesn't know stands for itself.
+    const refusedId = sourceId;
+    const source = this.state?.meta.sources.find((candidate) => candidate.id === refusedId);
+    this.report({ kind: "exceptRefused", reason: "except", name: source?.name ?? refusedId });
+    return { reason: "except", sourceId: refusedId };
   }
 
   /**
@@ -2003,6 +2063,27 @@ class App {
       if (this.#failed(engine, error)) throw error;
       return undefined;
     }
+  }
+
+  /**
+   * The note and the change by hand of `day` in the plan on screen, and the required work the rules give it without the
+   * change, for the day detail. Leaves `hint` and `status` as they are. `undefined` for a rule set, which has neither,
+   * and as for `template`: when the plan on screen changed meanwhile, when no plan is open (logged) and when the worker
+   * failed, which `engineError` shows.
+   */
+  async dayByHand(day: DayNumber): Promise<DayByHand | undefined> {
+    if (this.#leaveless()) return undefined;
+    return await this.#read((engine) => engine.dayByHand(day));
+  }
+
+  /**
+   * The rows of the list of notes and days changed by hand in the plan on screen and the count of the exceptions it
+   * leaves out. Leaves `hint` and `status` as they are. `undefined` as for `dayByHand`: for a rule set, when the plan
+   * on screen changed meanwhile, when no plan is open and when the worker failed.
+   */
+  async byHandList(): Promise<ByHandList | undefined> {
+    if (this.#leaveless()) return undefined;
+    return await this.#read((engine) => engine.byHandList());
   }
 
   /**

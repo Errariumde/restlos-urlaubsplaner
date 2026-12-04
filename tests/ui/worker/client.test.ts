@@ -465,6 +465,29 @@ describe("startEngine", () => {
     expect(await unnamed).toEqual({ text: "RULES", name: undefined });
   });
 
+  it("dayByHand and byHandList send the request, resolve with the answer and make no hint stale", async () => {
+    const { engine, worker } = setUp();
+    const inFlight = engine.preview([day(1)]);
+    const waiting = engine.preview([day(2)]);
+    const asked = engine.dayByHand(12_000);
+    const listed = engine.byHandList();
+    expect(worker().received[1]).toEqual({ id: 2, type: "dayByHand", day: 12_000 });
+    expect(worker().received[2]).toEqual({ id: 3, type: "byHandList" });
+    const dayByHand = { note: "Arzt", override: { required: 240, part: "start" }, computed: { required: 480, free: "end" } } as const;
+    const list = { rows: [{ kind: "note", day: 12_000, inPeriod: true, text: "Arzt", cut: false }], moreExceptions: 3 } as const;
+    worker().answer(1);
+    worker().answer(2, { type: "dayByHand", dayByHand });
+    worker().answer(3, { type: "byHandList", list });
+    expect(await inFlight).toBeDefined();
+    expect(await asked).toEqual(dayByHand);
+    expect(await listed).toEqual(list);
+    worker().answer(4);
+    expect(await waiting).toBeDefined();
+    const refused = engine.dayByHand(1);
+    worker().answer(5, { type: "failed", message: "The day lies outside the plan period" });
+    await expect(refused).rejects.toBeInstanceOf(EngineError);
+  });
+
   it("sends another plan's add and replace with plain copies, resolves with the state and rejects a refusal with its reason", async () => {
     const { engine, worker } = setUp();
     const setup = { name: "Urlaub 2027", color: { slot: "accent-4" } };
@@ -503,12 +526,20 @@ describe("startEngine", () => {
     expect(await data).toEqual(setupData);
   });
 
+  it("rejects an exception refused for a full entry with the source it names", async () => {
+    const { engine, worker } = setUp();
+    const edited = engine.edit({ kind: "needException", day: 9500, sourceIds: ["kita", "schule"] }, { de: "", en: "" });
+    worker().answer(1, { type: "failed", message: "An entry of schule already has 400 except dates", edit: "except", sourceId: "schule" });
+    await expect(edited).rejects.toBeInstanceOf(EngineError);
+    await expect(edited).rejects.toMatchObject({ edit: "except", sourceId: "schule", reason: undefined });
+  });
+
   it("rejects a refused edit with its reason", async () => {
     const { engine, worker } = setUp();
     const edited = engine.edit({ kind: "sourceRemove", id: "nowhere" }, { de: "", en: "" });
     worker().answer(1, { type: "failed", message: "The plan has no source nowhere", edit: "unknownSource" });
     await expect(edited).rejects.toBeInstanceOf(EngineError);
-    await expect(edited).rejects.toMatchObject({ message: "The plan has no source nowhere", edit: "unknownSource", reason: undefined });
+    await expect(edited).rejects.toMatchObject({ message: "The plan has no source nowhere", edit: "unknownSource", reason: undefined, sourceId: undefined });
     // The engine takes the next request.
     const applied = engine.apply([day(1)]);
     worker().answer(2);

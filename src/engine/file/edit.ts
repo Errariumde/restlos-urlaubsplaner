@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 import { countries } from "../../data/holidays";
-import type { PlanPeriod } from "../counting/types";
+import { periodBounds } from "../counting/plan";
+import type { Part, PlanPeriod, RequiredOverride } from "../counting/types";
 import { WEEKDAYS, dayFromYmd, type DayNumber, type Weekday } from "../days";
 import { UNITS_PER_DAY, checkUnits, type Units } from "../weight";
 import { EditError, type EditFailure } from "./edit-error";
-import { LIMITS } from "./limits";
-import { freeSourceId, sourceDaysFit } from "./model";
+import { LIMITS, textLength } from "./limits";
+import { entryDays, freeSourceId, sourceDaysFit } from "./model";
 import { isLocalRule, isMinUnit, isState } from "./read-contract";
 import { checkPeriod } from "./read-plan";
 import { readColor, readSource } from "./read-sources";
@@ -17,7 +18,7 @@ import { applyRuleSetUpdate } from "./rule-set-update";
 import type { RowKey } from "./rule-set-diff";
 import { readText } from "./text";
 import { compactBytes, writeSource, writeTemplate } from "./write";
-import type { Color, FileContract, FilePlan, FileRegion, FileSource, OtherPlanRef, PlanFile, RuleSetFile, Template, TemplateImage, Text } from "./types";
+import type { Color, FileContract, FilePlan, FileRegion, FileSource, Note, OtherPlanRef, PlanFile, RuleSetFile, Template, TemplateImage, Text } from "./types";
 
 /**
  * One edit of a plan's terms, calendar sources or templates. A `settings` edit changes the fields it has and keeps
@@ -26,7 +27,21 @@ import type { Color, FileContract, FilePlan, FileRegion, FileSource, OtherPlanRe
  * when `range` is given too). A `state` of `null` removes the state and the local rules, leaving the country alone:
  * it is for a rule set, and the worker keeps it from a plan (the engine can't tell the two apart). A `templateReplace` keeps the template's id, origin, images and place; a `templateImages` replaces
  * its whole image list. A `ruleSetUpdate` applies the rows of the plan's difference with `ruleSet` whose keys are
- * in `chosen` (`applyRuleSetUpdate` in `rule-set-update.ts`).
+ * in `chosen` (`applyRuleSetUpdate` in `rule-set-update.ts`). A `note` sets the note of `day` to `text` trimmed at both
+ * ends, or removes it when `text` is `null` or trims to nothing; it refuses a text over 2000 code points (`text`), a
+ * 2001st note (`notes`) and a note set outside the period (`outsidePeriod`). An `override` sets the required work of
+ * `day` to `required` units with the free time at `part` (the end when not given; none for 0 and 480), or removes the
+ * override when `required` is `null`; it refuses a value outside 0 … 480 units or a part other than start and end
+ * (`units`), a 2001st override (`overrides`) and an override set outside the period (`outsidePeriod`). Both remove
+ * outside the period too, and both refuse with `fileBytes` as the template edits do. A `needException` takes `day`
+ * out of the time-off needs `sourceIds`: of each, it removes the date entries of `day` and adds `day` to the `except`
+ * of every match entry that covers it (`entryDays`, the expansion the counting uses), writing `except` sorted and
+ * without duplicates; it refuses an id the plan doesn't have (`unknownSource`), a source of another type than
+ * `needed` (`source`), an entry's 401st `except` date (`except`, with the id of the first named source that has such
+ * an entry as the error's `sourceId`) and, as the template edits do, `fileBytes`. A `needExceptionRemove` takes `day` out of the `except` of every match entry of the time-off need `sourceId` and
+ * drops an `except` it leaves empty; it refuses an unknown id (`unknownSource`), a source of another type (`source`)
+ * and sources whose days in the period's computation window would go over the limit (`sourceDays`). Both return
+ * `file` itself when they change nothing.
  */
 export type PlanEdit =
   | {
@@ -51,7 +66,11 @@ export type PlanEdit =
   | { readonly kind: "templateReplace"; readonly id: string; readonly typ: string; readonly api: number; readonly typst: string; readonly name: Text }
   | { readonly kind: "templateRemove"; readonly id: string }
   | { readonly kind: "templateImages"; readonly id: string; readonly images: readonly TemplateImage[] }
-  | { readonly kind: "ruleSetUpdate"; readonly ruleSet: RuleSetFile; readonly chosen: readonly RowKey[] };
+  | { readonly kind: "ruleSetUpdate"; readonly ruleSet: RuleSetFile; readonly chosen: readonly RowKey[] }
+  | { readonly kind: "note"; readonly day: DayNumber; readonly text: string | null }
+  | { readonly kind: "override"; readonly day: DayNumber; readonly required: Units | null; readonly part?: Part }
+  | { readonly kind: "needException"; readonly day: DayNumber; readonly sourceIds: readonly string[] }
+  | { readonly kind: "needExceptionRemove"; readonly day: DayNumber; readonly sourceId: string };
 
 type OtherPlanSource = Extract<FileSource, { type: "otherPlan" }>;
 
@@ -247,10 +266,128 @@ function checkTemplate(template: Template, others: readonly Template[]): Templat
  * doesn't grow a file already over the limit, such as one from another tool, makes it no worse.
  */
 function withTemplates(file: PlanFile, templates: readonly Template[]): PlanFile {
-  const next = { ...file, templates };
+  return checkedSize(file, { ...file, templates });
+}
+
+/**
+ * `next`, refused when it, written without indentation, the smallest form the writer writes, would be larger than
+ * the reader takes and larger than `file`: a saved file must open again, and an edit that doesn't grow a file
+ * already over the limit, such as one from another tool, makes it no worse.
+ */
+function checkedSize(file: PlanFile, next: PlanFile): PlanFile {
   const bytes = compactBytes(next);
   if (bytes > LIMITS.fileBytes && bytes > compactBytes(file)) refuse("fileBytes", `The file would be larger than ${String(LIMITS.fileBytes)} bytes`);
   return next;
+}
+
+/**
+ * `list`, sorted by day with at most one entry per day, with the entry of `day` replaced by `entry`, added at its
+ * place, or removed when `entry` is undefined. Refuses an entry set outside the period of `file` and an entry added
+ * to a list of `limit` entries, with `reason`. Returns `list` itself when there is nothing to remove.
+ */
+function withDayEntry<T extends { readonly day: DayNumber }>(
+  file: PlanFile, list: readonly T[], day: DayNumber, entry: T | undefined, limit: number, reason: EditFailure,
+): readonly T[] {
+  const index = list.findIndex((item) => item.day >= day);
+  const at = index < 0 ? list.length : index;
+  const exists = list[at]?.day === day;
+  if (entry === undefined) return exists ? [...list.slice(0, at), ...list.slice(at + 1)] : list;
+  const bounds = periodBounds(file.plan.range);
+  if (day < bounds.from || day > bounds.to) refuse("outsidePeriod", "Only a day in the plan period can be set");
+  if (!exists && list.length >= limit) refuse(reason, `A plan may have at most ${String(limit)} ${reason}`);
+  return [...list.slice(0, at), entry, ...list.slice(exists ? at + 1 : at)];
+}
+
+function editNote(file: PlanFile, edit: Extract<PlanEdit, { kind: "note" }>): PlanFile {
+  const text = edit.text?.trim() ?? "";
+  if (textLength(text) > LIMITS.longText) refuse("text", `A note may have at most ${String(LIMITS.longText)} characters`);
+  const entry: Note | undefined = text === "" ? undefined : { day: edit.day, text };
+  const notes = withDayEntry(file, file.plan.notes, edit.day, entry, LIMITS.notes, "notes");
+  if (notes === file.plan.notes) return file;
+  const next = { ...file, plan: { ...file.plan, notes } };
+  // A removal makes the file smaller.
+  return entry === undefined ? next : checkedSize(file, next);
+}
+
+function editOverride(file: PlanFile, edit: Extract<PlanEdit, { kind: "override" }>): PlanFile {
+  const { day, required, part } = edit;
+  if (required !== null) guard("units", () => { checkUnits(required, "The required work"); });
+  // The page hands in what its controls hold; a part that isn't one of the two is refused, not taken as the end.
+  if (part !== undefined && part !== "start" && part !== "end") refuse("units", "The free part must be start or end");
+  let entry: RequiredOverride | undefined;
+  if (required !== null) entry = required === 0 || required === UNITS_PER_DAY ? { day, required } : { day, required, part: part ?? "end" };
+  const overrides = withDayEntry(file, file.plan.overrides, day, entry, LIMITS.overrides, "overrides");
+  if (overrides === file.plan.overrides) return file;
+  const next = { ...file, plan: { ...file.plan, overrides } };
+  return entry === undefined ? next : checkedSize(file, next);
+}
+
+type SourceEntry = FileSource["entries"][number];
+
+/** `entry` with `except` as its exceptions, sorted and without duplicates; without the key when there are none. */
+function withExcept(entry: SourceEntry, except: readonly DayNumber[]): SourceEntry {
+  const copy = { ...entry } as Record<string, unknown>;
+  if (except.length === 0) delete copy["except"];
+  else copy["except"] = [...new Set(except)].sort((a, b) => a - b);
+  return copy as unknown as SourceEntry;
+}
+
+/** `file` with the entries of the sources in `changed`, by index; the other sources stay the same objects. */
+function withEntries(file: PlanFile, changed: ReadonlyMap<number, readonly SourceEntry[]>): PlanFile {
+  if (changed.size === 0) return file;
+  const sources = file.sources.map((source, index) => {
+    const entries = changed.get(index);
+    return entries === undefined ? source : ({ ...source, entries } as FileSource);
+  });
+  return { ...file, sources };
+}
+
+function editNeedException(file: PlanFile, edit: Extract<PlanEdit, { kind: "needException" }>): PlanFile {
+  const { day } = edit;
+  const indexes = [...new Set(edit.sourceIds)].map((id) => sourceIndex(file, id));
+  for (const index of indexes) {
+    const source = file.sources[index] as FileSource;
+    if (source.type !== "needed") refuse("source", `The source ${source.id} is not a time-off need`);
+  }
+  const changed = new Map<number, readonly SourceEntry[]>();
+  for (const index of indexes) {
+    const source = file.sources[index] as FileSource;
+    let touched = false;
+    const entries: SourceEntry[] = [];
+    for (const entry of source.entries as readonly SourceEntry[]) {
+      if (entryDays(entry, day, day).length === 0) {
+        entries.push(entry);
+        continue;
+      }
+      touched = true;
+      // A date entry of the day goes; a match entry that covers it gets the day among its exceptions.
+      if ("date" in entry) continue;
+      const except = entry.except ?? [];
+      if (except.length >= LIMITS.exceptPerEntry) {
+        throw new EditError("except", `An entry of ${source.id} already has ${String(LIMITS.exceptPerEntry)} except dates`, source.id);
+      }
+      entries.push(withExcept(entry, [...except, day]));
+    }
+    if (touched) changed.set(index, entries);
+  }
+  if (changed.size === 0) return file;
+  return checkedSize(file, withEntries(file, changed));
+}
+
+function editNeedExceptionRemove(file: PlanFile, edit: Extract<PlanEdit, { kind: "needExceptionRemove" }>): PlanFile {
+  const { day } = edit;
+  const index = sourceIndex(file, edit.sourceId);
+  const source = file.sources[index] as FileSource;
+  if (source.type !== "needed") refuse("source", `The source ${source.id} is not a time-off need`);
+  let touched = false;
+  const entries = (source.entries as readonly SourceEntry[]).map((entry) => {
+    if ("date" in entry || entry.except?.includes(day) !== true) return entry;
+    touched = true;
+    return withExcept(entry, entry.except.filter((other) => other !== day));
+  });
+  if (!touched) return file;
+  // Fewer dates make the file smaller, but the entry covers one day more, which may take the sources over their limit.
+  return withSources(file, withEntries(file, new Map([[index, entries]])).sources);
 }
 
 /** `file` with the template at `index` replaced by `template`, checked as the reader would check it. */
@@ -341,5 +478,13 @@ export function applyEdit(file: PlanFile, edit: PlanEdit): PlanFile {
     }
     case "ruleSetUpdate":
       return applyRuleSetUpdate(file, edit.ruleSet, new Set(edit.chosen));
+    case "note":
+      return editNote(file, edit);
+    case "override":
+      return editOverride(file, edit);
+    case "needException":
+      return editNeedException(file, edit);
+    case "needExceptionRemove":
+      return editNeedExceptionRemove(file, edit);
   }
 }

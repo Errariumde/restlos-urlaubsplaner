@@ -46,8 +46,11 @@ import {
   earlyEasterRangesOffWeekday,
   easterRangesJustOutOfReach,
   entriesPlan,
+  fullNote,
+  fullNotesPlan,
   limitsPlan,
   mandatoryOnFreeTimePlan,
+  overridesPlan,
   takeEntries,
 } from "../engine/file/shapes";
 
@@ -139,6 +142,9 @@ function ruleSetUpdateInput(n: number): string {
 /** The plan period a settings edit gives `limitsPlan`: 2027 to 2028, whose window still holds all of its source days. */
 const TWO_YEARS = { from: { year: 2027, month: 1 }, to: { year: 2028, month: 12 } };
 
+/** A day in the period of `overridesPlan` that has a note and an override at both sizes the gate measures. */
+const EDITED_DAY = dayFromIso("2027-01-05");
+
 /**
  * `limitsPlan(n)` without its last source, and that source to add again: the add brings the plan to 25 × n source
  * days, 50,000 at n = 2000, the limit.
@@ -148,6 +154,63 @@ function sourceAddInput(n: number): string {
   if (file.kind !== "plan") throw new Error("perf scenario input is not a plan file");
   const source = file.sources[file.sources.length - 1];
   return JSON.stringify({ file: { ...file, sources: file.sources.slice(0, -1) }, source });
+}
+
+/** The day `needExceptionInput` takes out of its time-off need. */
+const EXCEPTION_DAY = dayFromIso("2027-01-01");
+
+/**
+ * `limitsPlan(n)` with its last source turned into a time-off need: the same two ranges from 2027-01-01 over
+ * floor(n / 4) days, each with its last floor(n / 5) - 1 days in `except`, 399 at n = 2000. The edit adds 2027-01-01,
+ * which both cover, as the 400th.
+ */
+function needExceptionInput(n: number): string {
+  const file = read(limitsPlan(n));
+  if (file.kind !== "plan") throw new Error("perf scenario input is not a plan file");
+  const last = file.sources[file.sources.length - 1] as FileSource;
+  const end = EXCEPTION_DAY + Math.floor(n / 4) - 1;
+  const except = Array.from({ length: Math.floor(n / 5) - 1 }, (_, i) => end - i).reverse();
+  const entries = last.entries.map((entry) => ({ ...entry, take: 480, except }));
+  const need = { id: last.id, name: last.name, color: last.color, visible: last.visible, type: "needed", entries } as FileSource;
+  return JSON.stringify({ ...file, sources: [...file.sources.slice(0, -1), need] });
+}
+
+/** How many of the last sources `byHandInput` turns into time-off needs. */
+const BY_HAND_NEEDS = 12;
+
+/**
+ * `fullNotesPlan(n)` with its last `BY_HAND_NEEDS` sources turned into time-off needs: each the same two ranges from
+ * 2027-01-01 over floor(n / 4) days, both with the same floor(n / 5) days from 2027-01-01 in `except`, 400 at
+ * n = 2000. The 12 needs give 12 × floor(n / 5) exceptions inside the period, 2400 at n = 1000 and 4800 at n = 2000,
+ * so the list's bound of 2000 exception rows is reached at both sizes the gate measures.
+ */
+function byHandInput(n: number): string {
+  const file = JSON.parse(fullNotesPlan(n)) as { sources: { type: string; entries: Record<string, unknown>[] }[] };
+  if (file.sources.length < BY_HAND_NEEDS) throw new Error("perf scenario plan has too few sources");
+  const except = Array.from({ length: Math.floor(n / 5) }, (_, i) => isoFromDay(EXCEPTION_DAY + i));
+  for (const source of file.sources.slice(-BY_HAND_NEEDS)) {
+    source.type = "needed";
+    source.entries = source.entries.map((entry) => ({ ...entry, except }));
+  }
+  return JSON.stringify(file);
+}
+
+/**
+ * How often `byHandList` builds the list on its one opened session: the harness measures the whole run and has no
+ * setup outside it, so the list is built often enough that its work, not the open's, makes most of the count, and
+ * a list that grows faster than its input shows in the growth.
+ */
+const BY_HAND_LISTS = 300;
+
+/** The worker's rows of the list of notes and days changed by hand, built `BY_HAND_LISTS` times on a plan opened in a new session. */
+function byHandList(text: string): void {
+  const { session } = opened(text);
+  for (let i = 0; i < BY_HAND_LISTS; i++) {
+    const { rows, moreExceptions } = session.byHandList();
+    if (moreExceptions === 0 || !rows.some((row) => row.kind === "exception") || !rows.some((row) => row.kind === "override" && row.computed !== undefined)) {
+      throw new Error("perf scenario list misses its exceptions beyond the bound or its overrides");
+    }
+  }
 }
 
 /** The plan period 2027 in Berlin with the default half-day times: the read window runs from 2026-11-02 to 2028-02-29. */
@@ -852,6 +915,52 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    // A note replaced on a plan with n notes of 2000 code points: the size check writes the whole file.
+    name: "edit:noteLimitsPlan",
+    base: 125,
+    input: (n) => modelJson(fullNotesPlan(n)),
+    run: (text) => {
+      const file = JSON.parse(text) as PlanFile;
+      if (applyEdit(file, { kind: "note", day: EDITED_DAY, text: fullNote(1) }) === file) throw new Error("perf scenario note isn't replaced");
+    },
+  },
+  {
+    // An override replaced on `limitsPlan` with n overrides, which the other scenarios of `limitsPlan` don't hold.
+    name: "edit:overrideLimitsPlan",
+    base: 125,
+    input: (n) => modelJson(overridesPlan(n)),
+    run: (text) => {
+      const file = JSON.parse(text) as PlanFile;
+      if (applyEdit(file, { kind: "override", day: EDITED_DAY, required: 240, part: "end" }) === file) throw new Error("perf scenario override isn't replaced");
+    },
+  },
+  {
+    // A day taken out of a time-off need on a plan at the limits: two match entries get their 400th `except` date,
+    // and the size check writes the whole file.
+    name: "edit:needExceptionLimits",
+    base: 125,
+    input: needExceptionInput,
+    run: (text) => {
+      const file = JSON.parse(text) as PlanFile;
+      if (applyEdit(file, { kind: "needException", day: EXCEPTION_DAY, sourceIds: ["s49"] }) === file) throw new Error("perf scenario exception isn't added");
+    },
+  },
+  {
+    // An exception taken back on the same plan: the edit walks the need's entries, takes the latest `except` date out
+    // of both, and checks the calendar sources' days in the computation window.
+    name: "edit:needExceptionRemoveLimits",
+    base: 125,
+    input: needExceptionInput,
+    run: (text) => {
+      const file = JSON.parse(text) as PlanFile;
+      const need = file.sources.at(-1);
+      const first = need?.entries[0];
+      const day = first !== undefined && "except" in first ? first.except?.at(-1) : undefined;
+      if (need === undefined || day === undefined) throw new Error("perf scenario need has no exception");
+      if (applyEdit(file, { kind: "needExceptionRemove", day, sourceId: need.id }) === file) throw new Error("perf scenario exception isn't removed");
+    },
+  },
+  {
     name: "edit:sourceAddLimits",
     base: 125,
     input: sourceAddInput,
@@ -926,6 +1035,15 @@ export const SCENARIOS: readonly Scenario[] = [
     base: 125,
     input: datedSourcesPlan,
     run: sourceMove,
+  },
+  {
+    // The worker's rows of the list of notes and days changed by hand: n notes of 2000 code points, n overrides and
+    // 12 time-off needs with floor(n / 5) exceptions each, more than the list's 2000 exception rows, built
+    // `BY_HAND_LISTS` times after one open.
+    name: "session:byHandListLimitsPlan",
+    base: 125,
+    input: byHandInput,
+    run: byHandList,
   },
   {
     // The worker's check of the Plan settings dialog before an edit that touches the leave.
