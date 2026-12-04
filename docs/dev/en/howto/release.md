@@ -7,7 +7,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 1. Working tree clean, on `main`, CI green.
 2. Choose the version (SemVer). File format changes → check the `schema` version (`"restlos/1"`, see `docs/dev/en/reference/file-format.md`) and migration tests.
-3. Update `CHANGELOG.md` (move "Unreleased" entries, date in ISO format) and `package.json` version; check the data status of the holiday rules: the `checked` date of each rule in `src/data/holidays/`.
+3. Update `CHANGELOG.md` (move "Unreleased" entries, date in ISO format) and `package.json` version; check the data status of the holiday rules: the `checked` date of each rule in `src/data/holidays/`. Open every reference of the rule sets from restlos (`BUNDLED_RULE_SETS` in `scripts/build/vite-restlos.ts`), set its `checked`, and change a rule set whose basis changed, with `revision` + 1, by [Holiday data](holiday-data.md#example-rule-sets).
 4. Run in the dev shell:
    - `npm ci`
    - `npm run check` (lint, types, tests, catalog, CSS, reference, citation, spec status, docs style and help checks, `reuse lint`, performance gate)

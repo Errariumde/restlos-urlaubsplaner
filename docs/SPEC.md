@@ -173,11 +173,9 @@ Status: moved to `docs/dev/en/reference/screen-sizes.md`.
 
 ### First start
 
-Status: partly implemented; a rule set that leaves out the local rules and the rule sets that come with restlos offered as templates are not built, planned for version 1; the start with "New → From rule set" from an HTML self-copy, planned for version 3.
+Status: partly implemented; the built parts moved to `docs/dev/en/reference/new-plan.md` and `docs/dev/en/reference/start-screen.md`; the start with "New → From rule set" from an HTML self-copy, planned for version 3.
 
 1. If the HTML already contains a rule set (HTML self-copy, version 3), it starts directly with "New → From rule set".
-
-A rule set that leaves out the local rules asks for them. When the rule sets that come with restlos are offered as templates, each one shows its basis (agreement or law with the paragraph), the version, the date it was checked and the warning that users must check it against their own contract and that there is no guarantee.
 
 ### Calendar interaction
 

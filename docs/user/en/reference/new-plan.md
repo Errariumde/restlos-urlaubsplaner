@@ -13,6 +13,7 @@ The dialog opens on the page {ui:new.ways.question}. Its ways act at once:
 
 - **{ui:new.ways.next}:** builds the next period's plan from the plan on screen ([Next period](#next-period)). It shows only while a plan other than the example is on screen, never with a rule set on screen.
 - **{ui:new.ways.empty}:** leads to three steps: the place of work, the working time, and the period with the allowance.
+- **{ui:new.ways.bundled}:** lists the rule sets that come with restlos ([Rule sets from restlos](#bundled)).
 - **{ui:new.ways.ruleSet}:** opens the file picker for a rule set, a `.regeln.json` file ([From a rule set](#rule-set)).
 
 The language switch at the top of this page and of the first step of {ui:new.ways.empty} changes the language at once. The answers stay.
@@ -65,6 +66,19 @@ A rule set is a file with the rules of an employer or a collective agreement, wi
 {ui:new.back} on the first step returns to the ways. {ui:dialog.cancel} and Escape close the dialog. In both cases the rule set's answers are not kept.
 
 The plan records the rule set. {ui:toolbar.updateRules} takes the changes of a later file of the rule set into the plan ([Update rules from a rule set](rule-sets#update)).
+
+## Rule sets from restlos {#bundled}
+
+The page {ui:new.bundled.question} lists the rule sets that come with restlos. They hold the rules of some collective agreements and trades, such as the public sector, banks and construction.
+
+- **The list:** each rule set shows when it was last checked, and the state it applies in, if it fixes one. No rule set is chosen at the start.
+- **The chosen rule set:** below the list, its name shows as a heading. Under it, a line says whether the rule set fixes the state. Its description and its basis follow. The basis names each source with its version and the day it was last checked, and links the source, which opens in a new tab. A choice with the mouse or by touch scrolls the name into view.
+- **The warning:** above the list, a line asks to check the rule set against the employment contract and collective agreement that apply. There is no guarantee that a rule set from restlos is correct, complete or up to date. The summary repeats the warning with the date of the last check.
+- **{ui:new.next}:** opens the chosen rule set. Without a choice, an error asks for one.
+
+A plan takes exactly one rule set and records it. The steps after the list are those of a rule set ([From a rule set](#rule-set)). {ui:new.back} on their first step returns to the list, with the choice kept.
+
+An agreement that the list doesn't offer goes through {ui:new.ways.empty}, or through {ui:new.ways.ruleSet} with a rule set file from the employer.
 
 ## Next period {#next-period}
 

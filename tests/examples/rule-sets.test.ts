@@ -3,6 +3,7 @@
 
 import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { BUNDLED_RULE_SETS } from "../../scripts/build/vite-restlos";
 import { computePlan, type PlanResult } from "../../src/engine/counting/plan";
 import { dayFromIso } from "../../src/engine/days";
 import { planInput } from "../../src/engine/file/model";
@@ -29,6 +30,14 @@ const bothLanguages = (text: Text | undefined): boolean =>
 describe("example rule sets: files", () => {
   it("are exactly the seven of the design", () =>
     expect(readdirSync(RULE_SET_DIR).filter((name) => name.endsWith(".regeln.json")).sort()).toEqual([...FILES].sort()));
+
+  it("bundles every file but beispiel-gmbh, sorted", () => {
+    expect([...BUNDLED_RULE_SETS]).toEqual(
+      FILES.filter((name) => name !== "beispiel-gmbh.regeln.json")
+        .map((name) => name.replace(/\.regeln\.json$/, ""))
+        .sort(),
+    );
+  });
 
   it.each(FILES)("%s loads with an empty report and is written canonically", (name) => {
     const file = readRuleSet(path(name));
@@ -118,19 +127,24 @@ describe("example rule sets: hand-worked plans", () => {
     expect(result.totals.planned).toBe(1920);
   });
 
-  it("Metall-Elektro BW, Mon–Sat week, 2028: the Saturdays before Christmas and New Year end at noon", () => {
-    // 24 and 31 Dec 2028 are Sundays, so the working days (Werktage) right before Christmas Day and New Year's Day are
-    // Sat 23 and Sat 30 Dec; the Sundays themselves are no working days by the work week.
+  it("Metall-Elektro BW, Mon–Sat week, 2028: the Saturdays before a Sunday 24 and 31 Dec are full working days", () => {
+    // 24 and 31 Dec 2028 are Sundays. The rule set reads § 27 this way: § 27 and § 35.4 of the MTV name 24 and 31 December
+    // themselves, and a Saturday before a Sunday is not "unmittelbar vor" Christmas Day or New Year's Day, so Sat 23 and
+    // Sat 30 Dec keep their full day, and the Sundays are no working days by the work week.
     const result = run("metall-elektro-bw", { state: "BW", week: MON_SAT, range: year(2028), allowance: "30", days: [] });
-    expect(required(result, "2028-12-23")).toEqual({ value: 240, freePart: "end", by: "ruleAtMost" });
-    expect(required(result, "2028-12-30")).toEqual({ value: 240, freePart: "end", by: "ruleAtMost" });
+    expect(required(result, "2028-12-23")).toEqual({ value: 480, freePart: "end", by: "workWeek" });
+    expect(required(result, "2028-12-30")).toEqual({ value: 480, freePart: "end", by: "workWeek" });
     expect(required(result, "2028-12-24").value).toBe(0);
     expect(required(result, "2028-12-31").value).toBe(0);
-    // In 2027 the Saturday rules don't apply: Thu 23 Dec is a full working day, Fri 24 Dec ends at noon.
+    expect(listed(result)).toEqual([]);
+    // A Saturday 24 or 31 December is itself the Werktag right before the holiday: 2033.
+    const saturday = run("metall-elektro-bw", { state: "BW", week: MON_SAT, range: year(2033), allowance: "30", days: [] });
+    expect(required(saturday, "2033-12-24")).toEqual({ value: 240, freePart: "end", by: "ruleAtMost" });
+    expect(required(saturday, "2033-12-31")).toEqual({ value: 240, freePart: "end", by: "ruleAtMost" });
+    // 2027: Thu 23 Dec is a full working day, Fri 24 Dec ends at noon.
     const previous = run("metall-elektro-bw", { state: "BW", week: MON_SAT, range: year(2027), allowance: "30", days: [] });
     expect(required(previous, "2027-12-23")).toEqual({ value: 480, freePart: "end", by: "workWeek" });
     expect(required(previous, "2027-12-24")).toEqual({ value: 240, freePart: "end", by: "ruleAtMost" });
-    expect(listed(result)).toEqual([]);
   });
 
   it("Banken, HE, 2027: as Öffentlicher Dienst 2027", () => {

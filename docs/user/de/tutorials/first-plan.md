@@ -13,7 +13,7 @@ Um hierher zurückzukommen, wähle {ui:help.name} oben auf dem Bildschirm. Endet
 
 Ein Plan enthält deinen Arbeitsort, deine Arbeitszeit, einen Zeitraum und dein Kontingent. Der Dialog {ui:new.title} fragt sie in drei Schritten ab:
 
-1. Wähle auf der Seite {ui:new.ways.question} den Weg {ui:new.ways.empty}.
+1. Wähle auf der Seite {ui:new.ways.question} den Weg {ui:new.ways.empty}. Steht dein Tarifvertrag unter {ui:new.ways.bundled}, wähle stattdessen diesen Weg: Er beginnt mit den Regeln des Tarifvertrags, und die Schritte sind andere ([Regelwerke von restlos](new-plan#bundled)).
 2. Wähle im Schritt {ui:new.place.question} unter {ui:new.place.state} dein Bundesland. Hake die örtlichen Feiertage an, die für dich gelten, falls der Schritt welche zeigt. Drücke {ui:new.next}.
 3. Im Schritt {ui:new.workingTime.question} beginnt jeder Wochentag unter {ui:new.workingTime.week} mit der üblichen Arbeitswoche deines Landes. Ändere die Wochentage, die dein Vertrag anders regelt, und drücke {ui:new.next}.
 4. Wähle im Schritt {ui:new.periodAndAllowance.question} die Option {ui:new.period.calendarYear} unter {ui:new.period.legend} und das Jahr unter {ui:new.period.year}. Trage deine Urlaubstage in {ui:new.allowance.label} ein, etwa 30, und drücke {ui:new.create}.

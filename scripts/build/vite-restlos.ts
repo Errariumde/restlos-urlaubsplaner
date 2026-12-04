@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// The Vite plugins of the restlos build: the engine worker as a string module, the example plan and the help as
-// data blocks (the help's plugin: scripts/build/help/plugin.ts), the Content Security Policy
-// with the hashes of the inline scripts, the output file name and the size limit of the single HTML file
-// (the worker and the size limit: docs/dev/en/reference/architecture.md;
+// The Vite plugins of the restlos build: the engine worker as a string module, the example plan, the rule sets
+// from restlos and the help as data blocks (the help's plugin: scripts/build/help/plugin.ts), the Content
+// Security Policy with the hashes of the inline scripts, the output file name and the size limit of the single
+// HTML file (the worker and the size limit: docs/dev/en/reference/architecture.md;
 // the CSP: docs/dev/en/reference/security.md, "Content Security Policy").
 import { build, type Logger, type Plugin, type ResolvedConfig } from "vite";
 import { readFile } from "node:fs/promises";
@@ -172,16 +172,71 @@ function exampleData(): Plugin {
   };
 }
 
-/** The restlos plugins, to be listed after `svelte()` and `viteSingleFile()`. */
-export function restlos(): Plugin[] {
-  return [engineWorker(), exampleData(), helpBlocks(), contentSecurityPolicy({ fileName: OUTPUT_FILE, maxBytes: MAX_BYTES })];
+/** The id of the data block with the rule sets from restlos. */
+export const RULE_SETS_BLOCK_ID = "rule-sets";
+/** The folder of the example rule sets, relative to the project root. */
+export const RULE_SETS_DIR = "examples/rules";
+/**
+ * The rule sets from restlos: the example rule sets in {@link RULE_SETS_DIR} that the page carries, as file
+ * names without `.regeln.json`, sorted. Every example rule set but the fictional `beispiel-gmbh`
+ * (docs/dev/en/reference/file-format.md, "Contract").
+ */
+export const BUNDLED_RULE_SETS: readonly string[] = [
+  "banken",
+  "bauhauptgewerbe",
+  "karneval-rheinland",
+  "metall-elektro-bw",
+  "oeffentlicher-dienst",
+  "versicherungen",
+];
+
+/**
+ * The page with the rule sets as the non-executed data block `<script type="application/json"
+ * id="rule-sets">`: the JSON array `[{ "key": …, "file": … }, …]` in the given order, each `file` the parsed
+ * text. The JSON is written compactly; `insertDataBlock` escapes every `<`, so the text can't end the element.
+ * A text that isn't JSON fails the build.
+ */
+export function embedRuleSets(html: string, files: readonly { readonly key: string; readonly text: string }[]): string {
+  const entries = files.map(({ key, text }) => ({ key, file: JSON.parse(text) as unknown }));
+  return insertDataBlock(html, RULE_SETS_BLOCK_ID, JSON.stringify(entries));
 }
 
 /**
- * The plugins of the component gallery (dev only, not the app): the worker and the example, so gallery
+ * Embeds the rule sets from restlos ({@link BUNDLED_RULE_SETS}) in the page, in the build and on the dev
+ * server. It runs before vite-plugin-singlefile inlines the scripts, and the CSP hashes skip the data block
+ * (it doesn't execute).
+ */
+function ruleSetData(): Plugin {
+  let root: string | undefined;
+  return {
+    name: "restlos:rule-set-data",
+    configResolved(config) {
+      root = config.root;
+    },
+    transformIndexHtml: {
+      order: "post",
+      async handler(html) {
+        if (root === undefined) throw new Error("The page is transformed before the config is resolved.");
+        const files = [];
+        for (const key of BUNDLED_RULE_SETS) {
+          files.push({ key, text: await readFile(`${root}/${RULE_SETS_DIR}/${key}.regeln.json`, "utf8") });
+        }
+        return embedRuleSets(html, files);
+      },
+    },
+  };
+}
+
+/** The restlos plugins, to be listed after `svelte()` and `viteSingleFile()`. */
+export function restlos(): Plugin[] {
+  return [engineWorker(), exampleData(), ruleSetData(), helpBlocks(), contentSecurityPolicy({ fileName: OUTPUT_FILE, maxBytes: MAX_BYTES })];
+}
+
+/**
+ * The plugins of the component gallery (dev only, not the app): the worker, the example and the rule sets, so gallery
  * sections can run the real engine, the help data, and the app's exact CSP, so the components run under the real policy.
  * No file name and no size limit.
  */
 export function restlosGallery(): Plugin[] {
-  return [engineWorker(), exampleData(), helpBlocks(), contentSecurityPolicy({})];
+  return [engineWorker(), exampleData(), ruleSetData(), helpBlocks(), contentSecurityPolicy({})];
 }

@@ -4,7 +4,7 @@ SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
   import type { YearMonth } from "../../../engine/counting/types.ts";
-  import { dayFromYmd, WEEKDAYS, type Weekday } from "../../../engine/days.ts";
+  import { dayFromYmd, WEEKDAYS, type DayNumber, type Weekday } from "../../../engine/days.ts";
   import { UNITS_PER_DAY, type Units } from "../../../engine/weight.ts";
   import TextField from "../../controls/TextField.svelte";
   import { formatDate, formatDays, formatDecimal, formatList } from "../../i18n/format.ts";
@@ -16,7 +16,8 @@ SPDX-License-Identifier: EUPL-1.2
 
   // The third step of New, "Period and allowance": the period controls (`PeriodFields`), the allowance, and at the end
   // a summary of every answer. For a rule set, the summary starts with its name, marks the rows it fixes and says
-  // when the week replaces the rule set's, each mark on a line below its value. On a phone each row stacks.
+  // when the week replaces the rule set's, each mark on a line below its value; a rule set from restlos marks its name
+  // with its checked date and the warning. On a phone each row stacks.
 
   interface Props {
     country: CountryMeta;
@@ -38,6 +39,8 @@ SPDX-License-Identifier: EUPL-1.2
     ruleSet?: RuleSetMeta | undefined;
     /** The rule set's name in the UI language. */
     ruleSetName?: string | undefined;
+    /** The oldest checked day of a rule set from restlos: its "Regelwerk" row then says where it comes from. */
+    bundledChecked?: DayNumber | undefined;
     /** The rule set's week that the working time step offered: a week that differs from it replaces the rule set's. */
     preset?: Readonly<Record<Weekday, Units>> | undefined;
   }
@@ -54,6 +57,7 @@ SPDX-License-Identifier: EUPL-1.2
     allowanceElement = $bindable(),
     ruleSet,
     ruleSetName,
+    bundledChecked,
     preset,
   }: Props = $props();
 
@@ -85,6 +89,10 @@ SPDX-License-Identifier: EUPL-1.2
   const weekValue = $derived(i18n.t("new.summary.weekValue", { days: formatDecimal(weekDays, i18n.locale), count: weekDays }));
   /** The marks of the rows a rule set fixes or replaces, each on a line of its own below the value. */
   const fromRuleSet = $derived(i18n.t("new.summary.fromRuleSet"));
+  /** A rule set from restlos: the warning and its checked date again, just before Create. */
+  const bundledMark = $derived(
+    bundledChecked === undefined ? undefined : i18n.t("new.summary.bundledMark", { date: formatDate(bundledChecked, i18n.locale, "longNoWeekday") }),
+  );
   const minUnitValue = $derived.by(() => {
     if (ruleSet === undefined) return answers.minUnit === UNITS_PER_DAY ? i18n.t("new.workingTime.wholeDays") : i18n.t("new.workingTime.halfDays");
     const unit = unitKind(ruleSet.minUnit);
@@ -117,7 +125,7 @@ SPDX-License-Identifier: EUPL-1.2
     {#if ruleSetName !== undefined}
       <div>
         <dt>{i18n.t("new.summary.ruleSet")}</dt>
-        <dd>{ruleSetName}</dd>
+        {@render value(ruleSetName, bundledMark)}
       </div>
     {/if}
     <div>

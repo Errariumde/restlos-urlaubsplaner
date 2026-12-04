@@ -23,8 +23,8 @@ SPDX-License-Identifier: EUPL-1.2
 
   /**
    * Opens the first picked file, then clears the input, so the same file can be picked again. A change without a
-   * file counts as a cancel, as the input's `cancel` event does: during New's "Aus Regelwerk…" both go back to the
-   * ways-in page.
+   * file counts as a cancel, as the input's `cancel` event does: during New's "Aus Regelwerk-Datei…" both go back to
+   * the ways-in page.
    */
   function picked(event: Event & { currentTarget: HTMLInputElement }): void {
     const input = event.currentTarget;

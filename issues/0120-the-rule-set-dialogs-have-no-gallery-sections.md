@@ -22,6 +22,7 @@ The rule set commands and the rule set editing added no section, because a new s
 ## Context
 
 - The dialogs: `docs/dev/en/reference/rule-sets.md`, "The dialog" and "The dialog of the update".
+- The list of the rule sets from restlos: `docs/dev/en/reference/new-plan.md`, "Rule sets from restlos". No gallery section renders a page of the New dialog yet; the section needs the dialog's state set up outside New.
 - The rule set screen: `docs/dev/en/reference/rule-sets.md`, "The rule set on screen"; `docs/dev/en/reference/plan-settings.md`, "A rule set on screen"; `docs/dev/en/reference/print.md`, "The Vorlagen dialog".
 - The gallery runs every section in de, en, en-XA and en-XB, light and dark, through `e2e/gallery.spec.ts` (`docs/dev/en/reference/test-strategy.md`, "Test levels"). It skips WebKit.
 
@@ -32,7 +33,8 @@ The rule set commands and the rule set editing added no section, because a new s
   - "Regeln aktualisieren": rows in each group ("Vertrag", "Tagesregeln", "Kalenderquellen", "Vorlagen") and of each kind (not in the plan, differs, no longer in the rule set, an own part), with a contract row's hint and the warning; a refusal of the update and a refused file; a rule set that matches the plan, where nothing differs;
   - the main screen with a rule set on screen: the wide bar with "Regelwerk, Revision {n}" and "Vorschaujahr", the panel in the sidebar with a state and without one, and the compact bar with its sheet;
   - "Regelwerkseinstellungen": with "Kein Bundesland" chosen, and with the line on dated work weeks;
-  - "Vorlagen": without templates, and with a template and its confirmation of a removal.
+  - "Vorlagen": without templates, and with a template and its confirmation of a removal;
+  - the New dialog's list of the rule sets from restlos ("Welches Regelwerk passt zu dir?", `src/ui/files/new/BundledPage.svelte`): before a choice, after a choice with the details, and with the footer's alert of a rule set that failed to open.
 - [ ] Their screenshots and axe runs cover de, en, en-XA and en-XB, light and dark.
 - [ ] The maintainer approved the new baselines.
 

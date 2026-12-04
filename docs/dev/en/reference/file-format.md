@@ -98,14 +98,16 @@ Keys in the order the app writes them:
 | `week` | yes | The work week with validity, see [Work week](#work-week). |
 | `rules` | no, `[]` | List of day rules, see [Day rules](#day-rules). |
 
-`name`, `description` and `references` say what the file is about and what it is based on. Files written by hand may leave them out; the rule sets that come with restlos have all three, and every one of their rules cites a reference (a test enforces it).
+`name`, `description` and `references` say what the file is about and what it is based on. Files written by hand may leave them out; the example rule sets in `examples/rules/` have all three, and every one of their rules cites a reference (a test enforces it).
 
-Further rules for the rule sets that come with restlos:
+Further rules for the example rule sets:
 
 - `contract.name` holds the year of the version.
 - `description` has a German and an English text. It names who the rule set is for and what the model can't express. It says that the user must check it against their own contract, with no guarantee.
 
-The steps for their references and rules are in [Holiday data](../howto/holiday-data.md#rule-sets-that-come-with-restlos).
+The rule sets from restlos are the example rule sets listed in `BUNDLED_RULE_SETS` in `scripts/build/vite-restlos.ts`: every one but `beispiel-gmbh.regeln.json`, which is fictional. The build embeds them in the page as the data block `rule-sets` ([Architecture](architecture.md#single-file-build)).
+
+The steps for the example rule sets' references and rules are in [Holiday data](../howto/holiday-data.md#example-rule-sets).
 
 ### References
 

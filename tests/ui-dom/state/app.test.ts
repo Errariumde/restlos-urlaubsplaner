@@ -21,6 +21,8 @@ import { wrap } from "../../../src/ui/storage/records.ts";
 import type { EngineWorker } from "../../../src/ui/worker/client.ts";
 import type { Hint, LeaveChange, OpenList, PlanState, Request, Response, RuleSetMeta, SetupData } from "../../../src/ui/worker/protocol.ts";
 
+import bankenText from "../../../examples/rules/banken.regeln.json?raw";
+import metallText from "../../../examples/rules/metall-elektro-bw.regeln.json?raw";
 import { makeRecovery } from "../recovery/fakes.ts";
 
 /** A response without its id. */
@@ -2422,7 +2424,9 @@ describe("app.save", () => {
         return worker;
       }
 
-      /** "Aus Regelwerk…" and a rule set picked: the open dialog shows its list; returns the rule set's worker. */
+      /**
+       * "Aus Regelwerk-Datei…" and a rule set picked: the open dialog shows its list; returns the rule set's worker.
+       */
       async function ruleSetPicked(openList: OpenList = list(1)): Promise<FakeWorker> {
         await ways();
         app.leaveForRuleSet();
@@ -3025,7 +3029,7 @@ describe("app.save", () => {
           app.chooseWay("empty");
           app.backToWays();
           expect(app.newSources).toBe(true);
-          // "Aus Regelwerk…" and its picker cancelled: back on the ways.
+          // "Aus Regelwerk-Datei…" and its picker cancelled: back on the ways.
           fileCommands.fromRuleSet();
           expect(worker.terminated).toBe(true);
           expect(app.newSources).toBe(true);
@@ -3093,6 +3097,209 @@ describe("app.save", () => {
           expect(app.newBack).toBe("ruleSet");
           fileCommands.input = undefined;
         });
+      });
+    });
+
+    describe("the rule sets from restlos", () => {
+      const metall: RuleSetMeta = { name: "Metall- und Elektroindustrie BW", country: "DE", state: "BW", week: [], minUnit: 240 };
+      /** The page's data block: two of the example rule sets, as the build embeds them. */
+      const block = JSON.stringify([
+        { key: "metall-elektro-bw", file: JSON.parse(metallText) as unknown },
+        { key: "banken", file: JSON.parse(bankenText) as unknown },
+      ]);
+      const metallOpened = (openList: OpenList = list(0)): Answer => ({ type: "opened", opened: { kind: "ruleSet", list: openList, ruleSet: metall } });
+
+      beforeEach(() => {
+        // The list is read on its first use and kept; every test here gives the same block.
+        vi.stubGlobal("document", { getElementById: (id: string) => (id === "rule-sets" ? { textContent: block } : null) });
+      });
+
+      /** New on the ways-in page, its setupData answered, and the list shown; returns the ways-in page's worker. */
+      async function listed(): Promise<FakeWorker> {
+        app.startNew();
+        const worker = FakeWorker.all.at(-1)!;
+        worker.answer("setupData", { type: "setupData", data: setupData });
+        await drain();
+        app.chooseWay("bundled");
+        return worker;
+      }
+
+      /** The list, `metall-elektro-bw` chosen and "Weiter": returns the worker that opens it. */
+      async function opening(): Promise<FakeWorker> {
+        await listed();
+        app.selectBundled("metall-elektro-bw");
+        app.chooseBundled("metall-elektro-bw");
+        await settle();
+        return FakeWorker.all.at(-1)!;
+      }
+
+      /** The rule set's steps, ready; returns its worker. */
+      async function stepsReady(): Promise<FakeWorker> {
+        const worker = await opening();
+        worker.answer("open", metallOpened());
+        await drain();
+        worker.answer("setupData", { type: "setupData", data: setupData });
+        await drain();
+        return worker;
+      }
+
+      it('chooseWay("bundled") shows the list and keeps the ways-in page\'s worker', async () => {
+        const worker = await listed();
+        expect(app.newMode).toEqual({ kind: "bundled" });
+        expect(app.newBack).toBe("bundled");
+        expect(app.newBundled).toBeUndefined();
+        expect(worker.terminated).toBe(false);
+        expect(FakeWorker.all).toHaveLength(1);
+      });
+
+      it("chooseBundled opens the text in a fresh worker and shows the rule set's steps with its key", async () => {
+        const ways = await listed();
+        app.selectBundled("metall-elektro-bw");
+        expect(app.newBundled).toBe("metall-elektro-bw");
+        app.chooseBundled("metall-elektro-bw");
+        await settle();
+        expect(ways.terminated).toBe(true);
+        expect(app.newBundledOpening).toBe(true);
+        const worker = FakeWorker.all.at(-1)!;
+        expect(worker).not.toBe(ways);
+        expect(worker.received).toMatchObject([{ type: "open", text: JSON.stringify(JSON.parse(metallText)), example: false }]);
+        worker.answer("open", metallOpened());
+        await drain();
+        expect(app.newBundledOpening).toBe(false);
+        expect(app.newMode).toEqual({ kind: "ruleSet", meta: metall, name: "metall-elektro-bw.regeln.json", steps: ruleSetSteps(metall), bundled: "metall-elektro-bw" });
+        expect(app.newMode).toMatchObject({ steps: ["workingTime", "periodAndAllowance"] });
+        expect(app.newStage).toBe("loading");
+        expect(worker.received.map((r) => r.type)).toEqual(["open", "setupData"]);
+        worker.answer("setupData", { type: "setupData", data: setupData });
+        await drain();
+        expect(app.newStage).toBe("ready");
+        expect(app.newRuleSetAgain).toBe(false);
+      });
+
+      it("a report entry or a refusal fails the open and loads Empty again", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        for (const answer of [metallOpened(list(1)), { type: "refused", refusal: { code: "notJson" } } as Answer]) {
+          const worker = await opening();
+          worker.answer("open", answer);
+          await drain();
+          expect(worker.terminated).toBe(true);
+          expect(app.newBundledOpening).toBe(false);
+          expect(app.newBundledFailed).toBe("open");
+          expect(app.newMode?.kind).toBe("bundled");
+          expect(app.newBundled).toBe("metall-elektro-bw");
+          const fresh = FakeWorker.all.at(-1)!;
+          expect(fresh).not.toBe(worker);
+          expect(fresh.received.map((r) => r.type)).toEqual(["setupData"]);
+          // A new choice clears the failure.
+          app.selectBundled("banken");
+          expect(app.newBundledFailed).toBeUndefined();
+          app.cancelNew();
+        }
+        expect(console.error).toHaveBeenCalledTimes(2);
+      });
+
+      it("a worker that dies during the open shows the dead failure", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        const worker = await opening();
+        worker.onerror?.({});
+        await drain();
+        expect(app.newBundledOpening).toBe(false);
+        expect(app.newBundledFailed).toBe("dead");
+        expect(app.newMode?.kind).toBe("bundled");
+        const fresh = FakeWorker.all.at(-1)!;
+        expect(fresh).not.toBe(worker);
+        expect(fresh.received.map((r) => r.type)).toEqual(["setupData"]);
+        fresh.answer("setupData", { type: "setupData", data: setupData });
+        await drain();
+        expect(app.newStage).toBe("ready");
+      });
+
+      it("selectBundled during the open drops the old answer", async () => {
+        const worker = await opening();
+        app.selectBundled("banken");
+        expect(worker.terminated).toBe(true);
+        expect(app.newBundledOpening).toBe(false);
+        expect(app.newBundled).toBe("banken");
+        const fresh = FakeWorker.all.at(-1)!;
+        expect(fresh.received.map((r) => r.type)).toEqual(["setupData"]);
+        worker.answer("open", metallOpened());
+        await drain();
+        expect(app.newMode?.kind).toBe("bundled");
+        expect(app.newBundledFailed).toBeUndefined();
+      });
+
+      it("Back from the first step returns to the list with the choice, then Weiter opens it again", async () => {
+        const worker = await stepsReady();
+        app.backToWays();
+        expect(worker.terminated).toBe(true);
+        expect(app.newMode).toEqual({ kind: "bundled" });
+        expect(app.newBundled).toBe("metall-elektro-bw");
+        expect(app.newRuleSetAgain).toBe(false);
+        expect(app.newStage).toBe("loading");
+        const empty = FakeWorker.all.at(-1)!;
+        expect(empty.received.map((r) => r.type)).toEqual(["setupData"]);
+        empty.answer("setupData", { type: "setupData", data: setupData });
+        await drain();
+        app.chooseBundled("metall-elektro-bw");
+        await settle();
+        expect(empty.terminated).toBe(true);
+        const again = FakeWorker.all.at(-1)!;
+        expect(again.received.map((r) => r.type)).toEqual(["open"]);
+        again.answer("open", metallOpened());
+        await drain();
+        expect(app.newMode).toMatchObject({ kind: "ruleSet", bundled: "metall-elektro-bw" });
+      });
+
+      it("Back from the list returns to the ways with the focus way bundled", async () => {
+        const worker = await listed();
+        app.backToWays();
+        expect(app.newMode).toBeUndefined();
+        expect(app.newBack).toBe("bundled");
+        expect(worker.terminated).toBe(false);
+        expect(FakeWorker.all).toHaveLength(1);
+      });
+
+      it("Back from the list while it opens drops the open", async () => {
+        const worker = await opening();
+        app.backToWays();
+        expect(worker.terminated).toBe(true);
+        expect(app.newBundledOpening).toBe(false);
+        expect(app.newMode).toBeUndefined();
+        expect(FakeWorker.all.at(-1)!.received.map((r) => r.type)).toEqual(["setupData"]);
+        worker.answer("open", metallOpened());
+        await drain();
+        expect(app.newMode).toBeUndefined();
+      });
+
+      it("Back from the list clears its failure, so a later visit shows no old alert", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        const worker = await opening();
+        worker.answer("open", metallOpened(list(1)));
+        await drain();
+        expect(app.newBundledFailed).toBe("open");
+        app.backToWays();
+        expect(app.newMode).toBeUndefined();
+        expect(app.newBundledFailed).toBeUndefined();
+        FakeWorker.all.at(-1)!.answer("setupData", { type: "setupData", data: setupData });
+        await drain();
+        app.chooseWay("bundled");
+        expect(app.newMode).toEqual({ kind: "bundled" });
+        expect(app.newBundledFailed).toBeUndefined();
+        expect(app.newBundled).toBe("metall-elektro-bw");
+      });
+
+      it("Cancel forgets the choice", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        const worker = await opening();
+        worker.answer("open", metallOpened(list(1)));
+        await drain();
+        app.chooseBundled("metall-elektro-bw");
+        expect(app.newBundledOpening).toBe(true);
+        app.cancelNew();
+        expect(app.newBundled).toBeUndefined();
+        expect(app.newBundledOpening).toBe(false);
+        expect(app.newBundledFailed).toBeUndefined();
+        expect(FakeWorker.all.at(-1)!.terminated).toBe(true);
       });
     });
   });

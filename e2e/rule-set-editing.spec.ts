@@ -263,7 +263,7 @@ test.describe("the state", () => {
     await expect.poll(() => writes(page)).toHaveLength(1);
     const saved = JSON.parse((await writes(page))[0]?.text ?? "") as Written;
     expect(saved.contract.region).toEqual({ country: "DE" });
-    expect(saved.revision).toBe(2);
+    expect(saved.revision).toBe(beispiel.revision + 1);
     await expectNoPageProblems(page);
   });
 });
@@ -452,7 +452,7 @@ test.describe("unsaved changes", () => {
       "Dieses Regelwerk hat ungespeicherte Änderungen. Speichere es zuerst, wenn du sie behalten willst; der neue Plan ersetzt es auf dem Bildschirm.",
     );
     await expect(ways.getByRole("button", { name: /Plan für den nächsten Zeitraum/ })).toHaveCount(0);
-    await expect(ways.getByRole("button", { name: /Aus Regelwerk…/ })).toBeVisible();
+    await expect(ways.getByRole("button", { name: /Aus Regelwerk-Datei…/ })).toBeVisible();
     await expectNoPageProblems(page);
   });
 });

@@ -19,6 +19,7 @@ import type { Units } from "../../engine/weight.ts";
 import { announces, type Status, type TemplateResult } from "../calendar/status.ts";
 import { baseName, ruleSetName, safeBase, saveAsName, saveName } from "../files/names.ts";
 import { planName, ruleSetSteps } from "../files/new-bases.ts";
+import { bundledRuleSets, type BundledRuleSet } from "../files/new/bundled.ts";
 import { setupYear, type NewAnswers, type NewStep } from "../files/new-setup.ts";
 import { restorable, tooLargeToRead, type FileHandle, type OfferStage, type OpenStage, type PageRefusal, type PickedFile, type RestorePlace } from "../files/opening.ts";
 import type { RevisionNote, SeenPlan } from "../files/revisions.ts";
@@ -175,20 +176,29 @@ export interface EditOptions {
   readonly withYear?: boolean;
 }
 
-/** The ways into a new plan, on the New dialog's ways-in page. */
-export type NewWay = "next" | "empty" | "ruleSet";
+/** The ways into a new plan, on the New dialog's ways-in page; `bundled` is "Regelwerk von restlos". */
+export type NewWay = "next" | "empty" | "ruleSet" | "bundled";
 
-/** What the New dialog shows after the ways-in page: Empty's steps, the rule set's steps or the next-period page. */
+/**
+ * What the New dialog shows after the ways-in page: Empty's steps, the rule set's steps, the next-period page or the
+ * list of the rule sets from restlos.
+ */
 export type NewMode =
   | { readonly kind: "empty" }
   | {
       readonly kind: "ruleSet";
       readonly meta: RuleSetMeta;
-      /** The rule set's file name as picked; the dialog names the rule set from it and its meta in the UI language. */
+      /**
+       * The rule set's file name as picked, `<key>.regeln.json` for a rule set from restlos; the dialog names the
+       * rule set from it and its meta in the UI language.
+       */
       readonly name: string;
       readonly steps: readonly NewStep[];
+      /** The key of the rule set from restlos the steps came from; `undefined` for a picked file. */
+      readonly bundled?: string;
     }
-  | { readonly kind: "next" };
+  | { readonly kind: "next" }
+  | { readonly kind: "bundled" };
 
 /** What the next-period page knows of the plan on screen. */
 export interface NextBasis {
@@ -384,15 +394,28 @@ class App {
   /** The ways-in page asks to choose the rule set again: the user went back from its first step. */
   newRuleSetAgain = $state(false);
   /**
-   * New → "Aus Regelwerk…" runs: the New dialog closed for the file picker and the open dialog, and `back` is the way
-   * the ways-in page gives the focus to when they return to it. A plan file never opens during it.
+   * The key of the rule set from restlos chosen in the list. It stays while the dialog is open, also through the
+   * rule set's steps and Back to the list, and goes when New ends; it is never part of `newAnswers`.
+   */
+  newBundled = $state<string | undefined>(undefined);
+  /** "Weiter" of the list waits for the fresh worker that opens the chosen rule set from restlos. */
+  newBundledOpening = $state(false);
+  /**
+   * Why the last open of a rule set from restlos failed: `"open"`, a refusal, a report entry or any other answer
+   * than a rule set; `"dead"`, its worker died. The next choice and the next "Weiter" clear it.
+   */
+  newBundledFailed = $state<"open" | "dead" | undefined>(undefined);
+  /**
+   * New → "Aus Regelwerk-Datei…" runs: the New dialog closed for the file picker and the open dialog, and `back` is
+   * the way the ways-in page gives the focus to when they return to it. A plan file never opens during it.
    */
   newRun = $state.raw<{ readonly back: NewWay } | undefined>(undefined);
   /**
    * The box on New's last step asks for calendar sources: Create then opens the Kalenderquellen dialog on the new
    * plan (docs/dev/en/reference/calendar-sources.md, "Opening"). It lasts for the New run: Back, Next, the ways-in
-   * page, a failed Create and "Aus Regelwerk…" with its picker and open dialog keep it. A fresh New, a plain Open,
-   * Cancel and a successful Create end it. It lives in memory only, never in `newAnswers` or the browser's storage.
+   * page, a failed Create and "Aus Regelwerk-Datei…" with its picker and open dialog keep it. A fresh New, a plain
+   * Open, Cancel and a successful Create end it. It lives in memory only, never in `newAnswers` or the browser's
+   * storage.
    */
   newSources = $state(false);
   /**
@@ -504,7 +527,8 @@ class App {
    * one of the plan on screen the alert to reload. While the setup data loads, New's stage turns `"failed"`. While
    * Empty's Create waits, the Create failure `"other"` shows; while the rule set's Create waits, the stage turns
    * `"failed"`, since no worker holds the rule set any more. While the dialog is ready, it shows nothing: Empty's
-   * next Create starts a fresh engine, and the rule set's next Create turns the stage `"failed"`.
+   * next Create starts a fresh engine, and the rule set's next Create turns the stage `"failed"`. While a rule set
+   * from restlos opens, the list shows the `"dead"` failure, and a fresh engine is asked for Empty's setup data.
    */
   #died(engine: Engine, error: Error): void {
     if (engine === this.#nextEngine) {
@@ -522,6 +546,11 @@ class App {
       console.error(error);
     } else if (this.#isPending(engine) && this.opening !== undefined) {
       this.#fail(engine, (this.#restoring?.back ?? this.opening).name);
+      console.error(error);
+    } else if (this.#isPending(engine) && this.newBundledOpening) {
+      this.newBundledOpening = false;
+      this.newBundledFailed = "dead";
+      this.#loadSetup(this.#startPending());
       console.error(error);
     } else if (this.#isPending(engine) && this.newStage !== undefined) {
       this.#pending = undefined;
@@ -1257,11 +1286,13 @@ class App {
   /**
    * A way of the ways-in page that stays in the dialog: Empty's steps, or the next period's page, which needs a plan
    * on screen other than the example (`nextBasis`). The failure of an earlier Create goes; a failed setup data stays.
-   * Nothing happens while the ways-in page's save runs.
+   * Nothing happens while the ways-in page's save runs. `bundled` shows the list of the rule sets from restlos, on
+   * the ways-in page's engine; nothing happens when the page carries none.
    */
-  chooseWay(way: "empty" | "next"): void {
+  chooseWay(way: "empty" | "next" | "bundled"): void {
     if (this.newStage === undefined || this.newMode !== undefined || this.#newBusy() || this.#saving) return;
     if (way === "next" && this.nextBasis === undefined) return;
+    if (way === "bundled" && bundledRuleSets().length === 0) return;
     if (this.newStage !== "failed") this.newFailed = undefined;
     this.nextFailed = undefined;
     this.newBack = way;
@@ -1269,17 +1300,94 @@ class App {
   }
 
   /**
+   * The list's choice of a rule set from restlos, `key`; its failure goes. While the rule set chosen before opens,
+   * its engine stops, its answer is dropped, and a fresh engine is asked for Empty's setup data.
+   */
+  selectBundled(key: string): void {
+    if (this.newMode?.kind !== "bundled") return;
+    this.newBundled = key;
+    this.newBundledFailed = undefined;
+    if (this.newBundledOpening) this.#dropBundled();
+  }
+
+  /**
+   * The list's "Weiter" with the rule set from restlos `key`: the ways-in page's engine stops, and a fresh one opens
+   * the rule set's text as a picked file is opened. A rule set without report entries leads into its steps, with
+   * `name` `<key>.regeln.json` and `bundled` the key, and its engine is asked for the setup data, as after the open
+   * dialog's "Plan damit anlegen". Any other answer is an error in restlos: the engine stops, the list shows the
+   * `"open"` failure, and a fresh engine is asked for Empty's setup data. Nothing happens outside the list, while a
+   * rule set opens, a Create or the ways-in page's save runs, or for a key the page doesn't carry.
+   */
+  chooseBundled(key: string): void {
+    if (this.newMode?.kind !== "bundled" || this.newBundledOpening || this.#newBusy() || this.#saving) return;
+    const entry = bundledRuleSets().find((candidate) => candidate.key === key);
+    if (entry === undefined) return;
+    this.newBundled = key;
+    this.newBundledFailed = undefined;
+    this.newBundledOpening = true;
+    this.#pending?.stop();
+    void this.#openBundled(this.#startPending(), entry);
+  }
+
+  /**
+   * Opens the rule set from restlos `entry` on `engine`, the fresh engine of `chooseBundled`. A rule set without
+   * report entries leads into its steps and asks the same engine for the setup data; any other answer or an error
+   * logs, stops the engine, shows the `"open"` failure and asks a fresh engine for the setup data. A stop or a new
+   * choice meanwhile drops the answer.
+   */
+  async #openBundled(engine: Engine, entry: BundledRuleSet): Promise<void> {
+    let outcome: OpenOutcome | Error;
+    try {
+      outcome = await engine.open(entry.text, false);
+    } catch (error) {
+      outcome = error instanceof Error ? error : new Error(String(error));
+    }
+    // A stop drops the answer; a death was handled in `#died`.
+    if (!this.#isPending(engine) || !this.newBundledOpening) return;
+    this.newBundledOpening = false;
+    if (!(outcome instanceof Error) && outcome.kind === "ruleSet" && outcome.list.total === 0) {
+      const meta = outcome.ruleSet;
+      this.newMode = { kind: "ruleSet", meta, name: entry.fileName, steps: ruleSetSteps(meta), bundled: entry.key };
+      this.#loadSetup(engine);
+      return;
+    }
+    console.error(`The rule set from restlos "${entry.key}" didn't open as a rule set without report entries.`, outcome);
+    this.newBundledFailed = "open";
+    engine.stop();
+    this.#loadSetup(this.#startPending());
+  }
+
+  /** The open of a rule set from restlos is dropped: its engine stops, and a fresh one is asked for Empty's setup data. */
+  #dropBundled(): void {
+    this.newBundledOpening = false;
+    this.#pending?.stop();
+    this.#loadSetup(this.#startPending());
+  }
+
+  /**
    * Back to the ways-in page, with the focus on the way the user leaves. From a rule set, its engine stops: its
    * answers belong to a file that is closed now. A fresh engine is asked for Empty's setup data, and the page asks to
-   * choose the rule set again. The next period's answers and held text stay while the dialog is open.
+   * choose the rule set again; from a rule set from restlos, the list shows again instead, with its choice. From the
+   * list, the ways-in page shows on its engine, the list's failure goes, and an open that runs is dropped as by a new
+   * choice. The next period's answers and held text stay while the dialog is open.
    */
   backToWays(): void {
     const mode = this.newMode;
     if (mode === undefined || this.newStage === undefined || this.#newBusy()) return;
-    this.newMode = undefined;
-    this.newBack = mode.kind;
     if (this.newStage !== "failed") this.newFailed = undefined;
     this.nextFailed = undefined;
+    if (mode.kind === "ruleSet" && mode.bundled !== undefined) {
+      this.newMode = { kind: "bundled" };
+      this.#pending?.stop();
+      this.#loadSetup(this.#startPending());
+      return;
+    }
+    this.newMode = undefined;
+    this.newBack = mode.kind;
+    if (mode.kind === "bundled") {
+      this.newBundledFailed = undefined;
+      if (this.newBundledOpening) this.#dropBundled();
+    }
     if (mode.kind !== "ruleSet") return;
     this.newRuleSetAgain = true;
     this.#pending?.stop();
@@ -1287,9 +1395,10 @@ class App {
   }
 
   /**
-   * "Aus Regelwerk…": New ends as by Cancel, `answers` kept as there, so that the file picker and the open dialog can
-   * show. The New run starts: their Cancel returns to the ways-in page, with the focus on "Aus Regelwerk…". Nothing
-   * happens while the ways-in page's save runs, whose result would then belong to no page.
+   * "Aus Regelwerk-Datei…": New ends as by Cancel, `answers` kept as there, so that the file picker and the open
+   * dialog can show. The New run starts: their Cancel returns to the ways-in page, with the focus on
+   * "Aus Regelwerk-Datei…". Nothing happens while the ways-in page's save runs, whose result would then belong to no
+   * page.
    */
   leaveForRuleSet(answers?: NewAnswers): void {
     if (this.newStage === undefined || this.newMode !== undefined || this.#newBusy() || this.#saving) return;
@@ -1484,7 +1593,7 @@ class App {
     this.#stopNew(answers);
   }
 
-  /** Cancel without the end of the New run: "Aus Regelwerk…" goes on in the picker and the open dialog. */
+  /** Cancel without the end of the New run: "Aus Regelwerk-Datei…" goes on in the picker and the open dialog. */
   #stopNew(answers?: NewAnswers): void {
     if (this.newStage === undefined) return;
     if (answers !== undefined) this.newAnswers = answers;
@@ -1504,6 +1613,9 @@ class App {
     this.newMode = undefined;
     this.newBack = undefined;
     this.newRuleSetAgain = false;
+    this.newBundled = undefined;
+    this.newBundledOpening = false;
+    this.newBundledFailed = undefined;
     this.nextCreating = false;
     this.nextFailed = undefined;
     this.heldNext = undefined;

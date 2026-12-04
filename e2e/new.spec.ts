@@ -154,11 +154,13 @@ async function optionTexts(select: Locator): Promise<string[]> {
 
 const waysHeading = (page: Page): Locator => dialog(page).getByRole("heading", { name: /^(Wie willst du anfangen\?|How do you want to start\?)$/ });
 const emptyWay = (page: Page): Locator => dialog(page).getByRole("button", { name: /^(Leerer Plan|Empty plan)$/ });
-const ruleSetWay = (page: Page): Locator => dialog(page).getByRole("button", { name: /^(Aus Regelwerk…|From rule set…)$/ });
+const ruleSetWay = (page: Page): Locator => dialog(page).getByRole("button", { name: /^(Aus Regelwerk-Datei…|From rule set file…)$/ });
+const bundledWay = (page: Page): Locator => dialog(page).getByRole("button", { name: /^(Regelwerk von restlos|Rule set from restlos)$/ });
 const nextWay = (page: Page): Locator => dialog(page).getByRole("button", { name: /^(Plan für den nächsten Zeitraum|Plan for the next period)$/ });
-const ways = (page: Page): Locator => dialog(page).getByRole("button", { name: /^(Plan für den nächsten Zeitraum|Leerer Plan|Aus Regelwerk…)$/ });
+const ways = (page: Page): Locator => dialog(page).getByRole("button", { name: /^(Plan für den nächsten Zeitraum|Leerer Plan|Regelwerk von restlos|Aus Regelwerk-Datei…)$/ });
 const unsavedNote = (page: Page): Locator => dialog(page).getByRole("note");
 const EMPTY_HINT = "Du gibst Arbeitsort, Arbeitszeit, Zeitraum und Kontingent selbst an.";
+const BUNDLED_HINT = "Regeln für einige Tarifverträge und Branchen, etwa den öffentlichen Dienst, Banken und das Baugewerbe, mit ihren Quellen.";
 const RULE_SET_HINT = "Hat dein Arbeitgeber ein Regelwerk (.regeln.json), übernimmt der Plan dessen Regeln.";
 const UNSAVED =
   "Dieser Plan hat ungespeicherte Änderungen. Speichere ihn zuerst, wenn du sie behalten willst; der neue Plan ersetzt ihn auf dem Bildschirm.";
@@ -178,18 +180,19 @@ async function newFromFileMenu(page: Page): Promise<void> {
 }
 
 test.describe("the ways-in page", () => {
-  test("New opens on it, with the focus on its heading, and without a plan it offers two ways", async ({ page }) => {
+  test("New opens on it, with the focus on its heading, and without a plan it offers three ways", async ({ page }) => {
     await openApp(page);
     await page.getByRole("button", { name: "Neuer Plan" }).click();
     await expect(waysHeading(page)).toBeFocused();
     // No step line above the question.
     await expect(waysHeading(page)).toHaveText("Wie willst du anfangen?");
-    await expect(ways(page)).toHaveText([/^Leerer Plan/, /^Aus Regelwerk…/]);
+    await expect(ways(page)).toHaveText([/^Leerer Plan/, /^Regelwerk von restlos/, /^Aus Regelwerk-Datei…/]);
     await expect(emptyWay(page)).toHaveAccessibleDescription(EMPTY_HINT);
+    await expect(bundledWay(page)).toHaveAccessibleDescription(BUNDLED_HINT);
     await expect(ruleSetWay(page)).toHaveAccessibleDescription(RULE_SET_HINT);
     // The language switch above the heading; Cancel is the only action.
     // The first button is the title row's "?", an icon button without text.
-    await expect(dialog(page).getByRole("button")).toHaveText(["", "DE", "EN", /^Leerer Plan/, /^Aus Regelwerk…/, "Abbrechen"]);
+    await expect(dialog(page).getByRole("button")).toHaveText(["", "DE", "EN", /^Leerer Plan/, /^Regelwerk von restlos/, /^Aus Regelwerk-Datei…/, "Abbrechen"]);
     const [language, title] = await Promise.all([
       dialog(page).getByRole("group", { name: "Sprache / Language", exact: true }).boundingBox(),
       waysHeading(page).boundingBox(),
@@ -209,7 +212,7 @@ test.describe("the ways-in page", () => {
     await openExampleFromStart(page);
     await newFromFileMenu(page);
     await expect(waysHeading(page)).toBeFocused();
-    await expect(ways(page)).toHaveText([/^Leerer Plan/, /^Aus Regelwerk…/]);
+    await expect(ways(page)).toHaveText([/^Leerer Plan/, /^Regelwerk von restlos/, /^Aus Regelwerk-Datei…/]);
     await expect(nextWay(page)).toHaveCount(0);
     await expectNoPageProblems(page);
   });
@@ -218,7 +221,7 @@ test.describe("the ways-in page", () => {
     await testPlan(page);
     await newFromFileMenu(page);
     await expect(waysHeading(page)).toBeFocused();
-    await expect(ways(page)).toHaveText([/^Plan für den nächsten Zeitraum/, /^Leerer Plan/, /^Aus Regelwerk…/]);
+    await expect(ways(page)).toHaveText([/^Plan für den nächsten Zeitraum/, /^Leerer Plan/, /^Regelwerk von restlos/, /^Aus Regelwerk-Datei…/]);
     await expect(nextWay(page)).toHaveAccessibleDescription(
       "Übernimmt Arbeitswoche, Tagesregeln und Kalenderquellen aus „Test AG“. Zeitraum und Kontingent gibst du neu an; die verplanten Tage bleiben im alten Plan.",
     );
@@ -228,6 +231,9 @@ test.describe("the ways-in page", () => {
       "Keeps the work week, day rules and calendar sources of “Test AG”. You enter the period and allowance anew; the planned days stay in the old plan.",
     );
     await expect(emptyWay(page)).toHaveAccessibleDescription("You enter your place of work, working time, period and allowance.");
+    await expect(bundledWay(page)).toHaveAccessibleDescription(
+      "Rules for some collective agreements and trades, such as the public sector, banks and construction, with their sources.",
+    );
     await expect(ruleSetWay(page)).toHaveAccessibleDescription("If your employer has a rule set (.regeln.json), the plan takes its rules.");
     await expectNoPageProblems(page);
   });
@@ -279,7 +285,7 @@ test.describe("the ways-in page", () => {
     await expectNoPageProblems(page);
   });
 
-  test("Aus Regelwerk… opens the picker; its cancel returns with the focus on Aus Regelwerk…", async ({ page }) => {
+  test("Aus Regelwerk-Datei… opens the picker; its cancel returns with the focus on Aus Regelwerk-Datei…", async ({ page }) => {
     await useFileInput(page);
     await openApp(page);
     await page.getByRole("button", { name: "Neuer Plan" }).click();
@@ -298,7 +304,7 @@ test.describe("the ways-in page", () => {
   test.describe("in Chromium", () => {
     test.skip(({ browserName }) => browserName !== "chromium", "Only Chromium has File System Access.");
 
-    test("a cancelled open picker returns with the focus on Aus Regelwerk…, and the answers stay", async ({ page }) => {
+    test("a cancelled open picker returns with the focus on Aus Regelwerk-Datei…, and the answers stay", async ({ page }) => {
       await stubFilePicker(page, "cancel");
       await openNew(page);
       await stateSelect(page).selectOption("BY");
@@ -366,9 +372,10 @@ test.describe("the ways-in page with unsaved changes", () => {
     const hint = await nextWay(page).evaluate((way) => document.getElementById(way.getAttribute("aria-describedby") ?? "")?.textContent);
     await saveInNote(page).click();
     await expect.poll(() => page.evaluate(() => typeof (window as unknown as { releaseSave?: () => void }).releaseSave)).toBe("function");
-    for (const way of [nextWay(page), emptyWay(page), ruleSetWay(page)]) await expect(way).toBeDisabled();
+    for (const way of [nextWay(page), emptyWay(page), bundledWay(page), ruleSetWay(page)]) await expect(way).toBeDisabled();
     await expect(nextWay(page)).toHaveAccessibleDescription(hint ?? "");
     await expect(emptyWay(page)).toHaveAccessibleDescription(EMPTY_HINT);
+    await expect(bundledWay(page)).toHaveAccessibleDescription(BUNDLED_HINT);
     await expect(ruleSetWay(page)).toHaveAccessibleDescription(RULE_SET_HINT);
     await expect(dialog(page)).toBeVisible();
     const download = page.waitForEvent("download");
@@ -612,7 +619,7 @@ test("a failed setupData keeps the ways, and Leerer Plan shows its alert with Ba
   await page.getByRole("button", { name: "Neuer Plan" }).click();
   // The ways-in page needs nothing from the setup data: it shows as always, without an alert.
   await expect(waysHeading(page)).toBeFocused();
-  await expect(ways(page)).toHaveText([/^Leerer Plan/, /^Aus Regelwerk…/]);
+  await expect(ways(page)).toHaveText([/^Leerer Plan/, /^Regelwerk von restlos/, /^Aus Regelwerk-Datei…/]);
   await expect.poll(() => errors.length).toBe(1);
   await expect(dialog(page).getByRole("alert")).toHaveCount(0);
   await emptyWay(page).click();

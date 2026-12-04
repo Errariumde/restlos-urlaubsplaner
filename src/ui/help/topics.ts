@@ -16,7 +16,7 @@ export const HELP_TOPICS = {
   calendar: { quadrant: "reference", anchors: ["views", "marking", "selection", "allowance-bar", "problems"] },
   "day-detail": { quadrant: "reference", anchors: ["note", "required", "by-hand", "leave-bar", "reasons"] },
   "notes-and-changes": { quadrant: "reference", anchors: ["rows", "jump", "remove", "exceptions"] },
-  "new-plan": { quadrant: "reference", anchors: ["ways", "place", "working-time", "period", "rule-set", "next-period"] },
+  "new-plan": { quadrant: "reference", anchors: ["ways", "place", "working-time", "period", "rule-set", "bundled", "next-period"] },
   "plan-settings": { quadrant: "reference", anchors: ["name", "place", "working-time", "period", "apply", "rule-set"] },
   "calendar-sources": { quadrant: "reference", anchors: ["list", "ics", "other", "export", "refusals"] },
   "calendar-file": { quadrant: "reference", anchors: ["options", "left-out", "times"] },

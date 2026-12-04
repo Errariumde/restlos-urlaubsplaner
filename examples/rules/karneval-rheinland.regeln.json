@@ -2,11 +2,11 @@
   "schema": "restlos/1",
   "kind": "ruleSet",
   "id": "9ef969fc-7064-4776-a349-29e930e93403",
-  "revision": 1,
+  "revision": 2,
   "contract": {
     "name": {
-      "de": "Karneval im Rheinland (betriebliche Praxis, Vorschlag 2026)",
-      "en": "Carnival in the Rhineland (company practice, suggestion 2026)"
+      "de": "Karneval im Rheinland (betriebliche Praxis, Vorschlag, Stand 2026)",
+      "en": "Carnival in the Rhineland (company practice, suggestion, as of 2026)"
     },
     "description": {
       "de": "Vorschlag für Betriebe im Rheinland, die an Karneval freigeben: Weiberfastnacht ab Mittag und Rosenmontag frei. Das ist betriebliche Praxis, kein Recht: Weiberfastnacht, Rosenmontag und Karnevalsdienstag sind keine gesetzlichen Feiertage, auch nicht nach regionalem Gewohnheitsrecht. Einen Anspruch können nur Tarifvertrag, Betriebsvereinbarung, Arbeitsvertrag oder betriebliche Übung geben; eine Schriftformklausel für Nebenabreden, etwa in einem Tarifvertrag, kann verhindern, dass aus betrieblicher Übung ein Anspruch entsteht. Die Werte sind Vorschläge: Keine der Quellen nennt übliche Zeiten. Karnevalsdienstag ist nicht enthalten. Trage ein, was in deinem Betrieb gilt. Arbeitswoche Montag bis Freitag mit ganzen Tagen; arbeitest du in Teilzeit oder an anderen Tagen, passe die Arbeitswoche an. Prüfe alles an deinem eigenen Arbeitsvertrag und Tarifvertrag. Es gibt keine Gewähr, dass die Regeln stimmen, vollständig oder aktuell sind.",
@@ -20,7 +20,7 @@
           "en": "of 3 February 2016"
         },
         "url": "https://www.igmetall.de/service/ratgeber/alaaf-und-helau--karneval-auch-am-arbeitsplatz",
-        "checked": "2026-10-18"
+        "checked": "2026-12-01"
       },
       "lag-koeln-2003": {
         "title": "Landesarbeitsgericht Köln, 11 (12) Sa 239/03: „Die Arbeitsbefreiung an Rosenmontag ist eine Nebenabrede.“",
@@ -29,7 +29,16 @@
           "en": "judgment of 8 August 2003"
         },
         "url": "https://nrwe.justiz.nrw.de/arbgs/koeln/lag_koeln/j2003/11__12__Sa_239_03urteil20030808.html",
-        "checked": "2026-10-18"
+        "checked": "2026-12-01"
+      },
+      "ihk-koeln": {
+        "title": "IHK Köln: „Rosenmontag – Feiertag im Rheinland?“",
+        "version": {
+          "de": "Seite ohne Datum",
+          "en": "undated page"
+        },
+        "url": "https://www.ihk.de/koeln/hauptnavigation/recht-steuern/rosenmontag-5204174",
+        "checked": "2026-12-01"
       }
     },
     "region": {
@@ -69,7 +78,8 @@
         },
         "references": [
           "igmetall-guide",
-          "lag-koeln-2003"
+          "lag-koeln-2003",
+          "ihk-koeln"
         ]
       },
       {
@@ -89,7 +99,8 @@
         },
         "references": [
           "igmetall-guide",
-          "lag-koeln-2003"
+          "lag-koeln-2003",
+          "ihk-koeln"
         ]
       }
     ]

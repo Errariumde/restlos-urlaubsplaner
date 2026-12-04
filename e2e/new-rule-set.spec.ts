@@ -4,7 +4,7 @@
 // A plan from a rule set in the open dialog (docs/dev/en/reference/file-operations.md, "Rule sets"): the notice
 // with "Regelwerk bearbeiten" and "Plan damit anlegen", with an Error their forms "without these parts", within a New
 // run without editing, and the returns of a New run through
-// "Aus Regelwerk…": a cancelled picker, Cancel and Escape, a refusal's OK, and a plan file, which never opens there.
+// "Aus Regelwerk-Datei…": a cancelled picker, Cancel and Escape, a refusal's OK, and a plan file, which never opens there.
 // Then the rule set's steps (docs/dev/en/reference/new-plan.md, "From rule set"): the source line, the steps the rule
 // set leaves open, the week preset with a fourth choice and a later week entry, the unit line, the marked summary,
 // Back, Cancel, the language and Create. The dialog "Vorlagen" of a rule set on screen (docs/dev/en/reference/print.md,
@@ -64,7 +64,7 @@ const NOT_RULE_SET_MAIN = "Diese Datei ist eine Plandatei, kein Regelwerk. Um si
 const openDialog = (page: Page): Locator => page.getByRole("dialog", { name: /(öffnen|Open .*)$/ });
 const newDialog = (page: Page): Locator => page.getByRole("dialog", { name: /^(Neuer Plan|New plan)$/ });
 const waysHeading = (page: Page): Locator => newDialog(page).getByRole("heading", { name: "Wie willst du anfangen?" });
-const ruleSetWay = (page: Page): Locator => newDialog(page).getByRole("button", { name: "Aus Regelwerk…", exact: true });
+const ruleSetWay = (page: Page): Locator => newDialog(page).getByRole("button", { name: "Aus Regelwerk-Datei…", exact: true });
 const title = (page: Page): Locator => page.getByRole("heading", { level: 1 });
 const status = (page: Page): Locator => page.getByTestId("file-status");
 const button = (page: Page, name: string): Locator => openDialog(page).getByRole("button", { name, exact: true });
@@ -103,7 +103,7 @@ async function testPlan(page: Page): Promise<string> {
   return text;
 }
 
-/** "Aus Regelwerk…" on the ways-in page, and the picker it opens. */
+/** "Aus Regelwerk-Datei…" on the ways-in page, and the picker it opens. */
 async function pickFromWays(page: Page): Promise<FileChooser> {
   await expect(ruleSetWay(page)).toBeVisible();
   const chooser = page.waitForEvent("filechooser");
@@ -113,7 +113,7 @@ async function pickFromWays(page: Page): Promise<FileChooser> {
   return picker;
 }
 
-/** The ways-in page again, with the focus on "Aus Regelwerk…". */
+/** The ways-in page again, with the focus on "Aus Regelwerk-Datei…". */
 async function expectWays(page: Page): Promise<void> {
   await expect(openDialog(page)).toBeHidden();
   await expect(waysHeading(page)).toBeVisible();
@@ -211,7 +211,7 @@ test.describe("plain Open of a rule set", () => {
     await expect(page.getByText("Nur zur Ansicht, wird nicht gespeichert.")).toBeVisible();
     const panel = page.getByRole("complementary", { name: "Regelwerk" });
     await expect(panel).toContainText("Der Kalender zeigt, wie viel an jedem Tag des Jahres 2027 zu arbeiten ist.");
-    await expect(panel).toContainText("Einen eigenen Plan legst du mit „Neuer Plan…“ → „Aus Regelwerk…“ an.");
+    await expect(panel).toContainText("Einen eigenen Plan legst du mit „Neuer Plan…“ → „Aus Regelwerk-Datei…“ an.");
     await expect(panel).not.toContainText("Ohne Bundesland");
     await expect(panel.getByRole("button", { name: /Kalenderquelle/ })).toBeVisible();
     await expect(page.getByTestId("hint-line")).toHaveText("Wähle einen Tag, um zu sehen, wie viel an ihm zu arbeiten ist.");
@@ -280,7 +280,7 @@ test.describe("plain Open of a rule set", () => {
       await expect(openDialog(page)).toBeHidden();
 
       await page.getByRole("button", { name: "New plan" }).click();
-      const fromRuleSet = newDialog(page).getByRole("button", { name: "From rule set…", exact: true });
+      const fromRuleSet = newDialog(page).getByRole("button", { name: "From rule set file…", exact: true });
       await expect(fromRuleSet).toBeVisible();
       const chooser = page.waitForEvent("filechooser");
       await fromRuleSet.click();
@@ -293,7 +293,7 @@ test.describe("plain Open of a rule set", () => {
 });
 
 test.describe("within a New run", () => {
-  /** The start screen's "Neuer Plan", then "Aus Regelwerk…" and its picker. */
+  /** The start screen's "Neuer Plan", then "Aus Regelwerk-Datei…" and its picker. */
   async function startRun(page: Page): Promise<FileChooser> {
     await openApp(page);
     await page.getByRole("button", { name: "Neuer Plan" }).click();
@@ -499,7 +499,7 @@ test.describe("the rule set's steps", () => {
   const SOURCE = "Regelwerk: Beispiel GmbH (ohne Tarifvertrag, Stand 2026)";
   const FIRST_OF_TWO = "Schritt 1 von 2: Deine Arbeitszeit";
 
-  /** On the ways-in page: "Aus Regelwerk…", the file, "Plan damit anlegen", and the first step's heading `first` with the focus. */
+  /** On the ways-in page: "Aus Regelwerk-Datei…", the file, "Plan damit anlegen", and the first step's heading `first` with the focus. */
   async function fromWays(page: Page, file: ReturnType<typeof jsonFile>, first: string): Promise<void> {
     const picker = await pickFromWays(page);
     await picker.setFiles(file);
@@ -753,7 +753,7 @@ test.describe("the rule set's steps", () => {
     });
   });
 
-  test("Zurück on the first step returns to the ways, with the focus on Aus Regelwerk… and the hint to choose again", async ({ page }) => {
+  test("Zurück on the first step returns to the ways, with the focus on Aus Regelwerk-Datei… and the hint to choose again", async ({ page }) => {
     await startRuleSet(page, RULE_SET, FIRST_OF_TWO);
     await expect(workWeek(page)).toBeVisible();
     await backStep(page).click();
@@ -772,7 +772,7 @@ test.describe("the rule set's steps", () => {
     await page.getByRole("button", { name: "Neuer Plan" }).click();
     await expect(waysHeading(page)).toBeFocused();
     await newDialog(page).getByRole("button", { name: "EN", exact: true }).click();
-    const fromRuleSet = newDialog(page).getByRole("button", { name: "From rule set…", exact: true });
+    const fromRuleSet = newDialog(page).getByRole("button", { name: "From rule set file…", exact: true });
     await expect(fromRuleSet).toBeVisible();
     const chooser = page.waitForEvent("filechooser");
     await fromRuleSet.click();

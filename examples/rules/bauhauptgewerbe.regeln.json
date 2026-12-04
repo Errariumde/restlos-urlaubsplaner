@@ -2,7 +2,7 @@
   "schema": "restlos/1",
   "kind": "ruleSet",
   "id": "3b5b2b6f-8a21-4e5f-a6f0-b019be8bf7f5",
-  "revision": 1,
+  "revision": 2,
   "contract": {
     "name": {
       "de": "Bauhauptgewerbe (BRTV 2022)",
@@ -20,7 +20,7 @@
           "en": "of 28 September 2018 as amended on 5 November 2021 and 10 November 2022, in force since 1 January 2023 (copy)"
         },
         "url": "https://www.sozialkasse-berlin.de/fileadmin/pdf/tarifvertraege/Baugewerbe/2_BRTV_Bundesrahmentarifvertrag_10_Nov_2022.pdf",
-        "checked": "2026-10-18"
+        "checked": "2026-12-01"
       },
       "brtv-generally-binding": {
         "title": "Bekanntmachung über die Allgemeinverbindlicherklärung eines Tarifvertrags für das Baugewerbe (BRTV), BAnz AT 01.08.2023 B1, Tarifvertrag § 3 Nr. 1.7",
@@ -29,7 +29,7 @@
           "en": "of 12 July 2023: BRTV as amended by the agreements of 5 November 2021 and 10 November 2022, generally binding with effect from 1 January 2023"
         },
         "url": "https://bundesanzeiger.de/pub/publication/dRCa61hTZ5HybmTiPfK/content/dRCa61hTZ5HybmTiPfK/BAnz%20AT%2001.08.2023%20B1.pdf",
-        "checked": "2026-10-18"
+        "checked": "2026-12-01"
       }
     },
     "region": {

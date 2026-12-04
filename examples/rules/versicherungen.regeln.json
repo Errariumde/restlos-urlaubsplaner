@@ -2,25 +2,25 @@
   "schema": "restlos/1",
   "kind": "ruleSet",
   "id": "5328468f-7e91-4c49-95ad-782e5b737f5c",
-  "revision": 1,
+  "revision": 2,
   "contract": {
     "name": {
       "de": "Versicherungen (MTV 2026)",
       "en": "Insurance (MTV 2026)"
     },
     "description": {
-      "de": "Für Angestellte im Innendienst privater Versicherungsunternehmen, für die der Manteltarifvertrag in der Fassung vom Mai 2026 gilt: Heiligabend und Silvester sind frei; wer kraft Betriebsvereinbarung samstags arbeitet, hat auch die Samstage vor Ostern und Pfingsten frei. Nicht abgebildet: Sonderdienste am Pfingstsamstag, abweichende Verteilungen der Arbeitszeit durch Betriebsvereinbarung und der Werbeaußendienst (eigene Regeln). Arbeitswoche Montag bis Freitag mit ganzen Tagen. Arbeitest du samstags, lass den Samstag in der Arbeitswoche trotzdem auf 0: Nach § 13 Ziff. 1 sind Samstage keine Arbeitstage im Sinne der Urlaubsbestimmungen, ein freier Samstag kostet also keinen Urlaub. Deine Samstage erscheinen in restlos dann als frei, und die Regeln für die Samstage vor Ostern und Pfingsten ändern nichts; sie wirken nur, wenn du den Samstag als Arbeitstag einträgst, und dann kostet jeder Urlaubssamstag einen Tag. Arbeitest du in Teilzeit oder an anderen Wochentagen, passe die Arbeitswoche an. Prüfe alles an deinem eigenen Arbeitsvertrag und Tarifvertrag. Es gibt keine Gewähr, dass die Regeln stimmen, vollständig oder aktuell sind.",
-      "en": "For office staff of private insurance companies covered by the framework agreement (MTV) as in force since May 2026: Christmas Eve and New Year's Eve are days off; staff who work on Saturdays under a works agreement also have the Saturdays before Easter and Whit Sunday off. Not modelled: special duty on Whit Saturday, other distributions of working time by works agreement, and the field sales force (own rules). Work week Monday to Friday with full days. If you work on Saturdays, still keep Saturday at 0 in the work week: under § 13 no. 1 Saturdays are no working days for leave, so a Saturday off costs no leave. Your Saturdays then show as free in restlos, and the rules for the Saturdays before Easter and Whit Sunday change nothing; they only take effect if you enter Saturday as a working day, and then every Saturday of leave costs a day. If you work part-time or on other weekdays, adjust the work week. Check everything against your own employment contract and collective agreement. There is no guarantee that these rules are correct, complete or up to date."
+      "de": "Für Angestellte im Innendienst privater Versicherungsunternehmen, für die der Manteltarifvertrag in der seit November 2026 geltenden Fassung gilt: Heiligabend und Silvester sind frei; wer kraft Betriebsvereinbarung samstags arbeitet, hat auch die Samstage vor Ostern und Pfingsten frei. Nicht abgebildet: Sonderdienste am Pfingstsamstag, abweichende Verteilungen der Arbeitszeit durch Betriebsvereinbarung und der Werbeaußendienst (eigene Regeln). Arbeitswoche Montag bis Freitag mit ganzen Tagen. Arbeitest du samstags, lass den Samstag in der Arbeitswoche trotzdem auf 0: Nach § 13 Ziff. 1 sind Samstage keine Arbeitstage im Sinne der Urlaubsbestimmungen, ein freier Samstag kostet also keinen Urlaub. Deine Samstage erscheinen in restlos dann als frei, und die Regeln für die Samstage vor Ostern und Pfingsten ändern nichts; sie wirken nur, wenn du den Samstag als Arbeitstag einträgst, und dann kostet jeder Urlaubssamstag einen Tag. Hast du für die Samstagsarbeit einen anderen Wochentag frei, gilt die Empfehlung, den Samstag auf 0 zu lassen, nicht ohne Weiteres: Der MTV sagt nicht, wie Urlaub dann gezählt wird; frag deinen Arbeitgeber oder Betriebsrat. Arbeitest du in Teilzeit oder an anderen Wochentagen, passe die Arbeitswoche an. Prüfe alles an deinem eigenen Arbeitsvertrag und Tarifvertrag. Es gibt keine Gewähr, dass die Regeln stimmen, vollständig oder aktuell sind.",
+      "en": "For office staff of private insurance companies covered by the framework agreement (MTV) as in force since November 2026: Christmas Eve and New Year's Eve are days off; staff who work on Saturdays under a works agreement also have the Saturdays before Easter and Whit Sunday off. Not modelled: special duty on Whit Saturday, other distributions of working time by works agreement, and the field sales force (own rules). Work week Monday to Friday with full days. If you work on Saturdays, still keep Saturday at 0 in the work week: under § 13 no. 1 Saturdays are no working days for leave, so a Saturday off costs no leave. Your Saturdays then show as free in restlos, and the rules for the Saturdays before Easter and Whit Sunday change nothing; they only take effect if you enter Saturday as a working day, and then every Saturday of leave costs a day. If you have another weekday off in return for working on Saturday, the advice to keep Saturday at 0 doesn't simply apply: the MTV doesn't say how leave is counted then; ask your employer or works council. If you work part-time or on other weekdays, adjust the work week. Check everything against your own employment contract and collective agreement. There is no guarantee that these rules are correct, complete or up to date."
     },
     "references": {
       "mtv": {
         "title": "Manteltarifvertrag für das private Versicherungsgewerbe (MTV), § 12 und § 13 Ziff. 1",
         "version": {
-          "de": "in der seit 1. Mai 2026 geltenden Fassung",
-          "en": "as in force since 1 May 2026"
+          "de": "in der seit 3. November 2026 geltenden Fassung",
+          "en": "as in force since 3 November 2026"
         },
-        "url": "https://www.agv-vers.de/fileadmin/doc/tarifvertraege_downloads/tarifvertraege/MTV_20260501.pdf",
-        "checked": "2026-10-18"
+        "url": "https://www.agv-vers.de/fileadmin/doc/tarifvertraege_downloads/tarifvertraege/MTV_20261103.pdf",
+        "checked": "2026-12-01"
       }
     },
     "region": {

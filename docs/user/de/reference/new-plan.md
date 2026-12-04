@@ -13,6 +13,7 @@ Der Dialog öffnet sich auf der Seite {ui:new.ways.question}. Ihre Wege wirken s
 
 - **{ui:new.ways.next}:** legt aus dem Plan auf dem Bildschirm den Plan für den nächsten Zeitraum an ([Nächster Zeitraum](#next-period)). Der Weg erscheint nur, solange ein anderer Plan als das Beispiel auf dem Bildschirm ist, nie bei einem Regelwerk auf dem Bildschirm.
 - **{ui:new.ways.empty}:** führt durch drei Schritte: den Arbeitsort, die Arbeitszeit sowie den Zeitraum mit dem Kontingent.
+- **{ui:new.ways.bundled}:** zeigt die Regelwerke, die restlos mitbringt ([Regelwerke von restlos](#bundled)).
 - **{ui:new.ways.ruleSet}:** öffnet die Dateiauswahl für ein Regelwerk, eine Datei `.regeln.json` ([Aus einem Regelwerk](#rule-set)).
 
 Die Sprachauswahl oben auf dieser Seite und im ersten Schritt von {ui:new.ways.empty} wechselt die Sprache sofort. Die Angaben bleiben.
@@ -65,6 +66,19 @@ Ein Regelwerk ist eine Datei mit den Regeln eines Arbeitgebers oder eines Tarifv
 {ui:new.back} im ersten Schritt führt zurück zu den Wegen. {ui:dialog.cancel} und Escape schließen den Dialog. In beiden Fällen bleiben die Angaben zum Regelwerk nicht erhalten.
 
 Der Plan vermerkt das Regelwerk. {ui:toolbar.updateRules} übernimmt die Änderungen einer späteren Datei des Regelwerks in den Plan ([Regeln aus einem Regelwerk aktualisieren](rule-sets#update)).
+
+## Regelwerke von restlos {#bundled}
+
+Die Seite {ui:new.bundled.question} zeigt die Regelwerke, die restlos mitbringt. Sie enthalten die Regeln einiger Tarifverträge und Branchen, etwa des öffentlichen Diensts, der Banken und des Baugewerbes.
+
+- **Die Liste:** Jedes Regelwerk zeigt, wann es zuletzt geprüft wurde. Legt es ein Bundesland fest, nennt es auch dieses. Anfangs ist kein Regelwerk gewählt.
+- **Das gewählte Regelwerk:** Unter der Liste erscheint sein Name als Überschrift. Darunter sagt eine Zeile, ob das Regelwerk das Bundesland festlegt. Es folgen seine Beschreibung und seine Grundlagen. Die Grundlagen nennen jede Quelle mit Fassung und dem Tag der letzten Prüfung. Jede Grundlage verlinkt ihre Quelle, die sich in einem neuen Tab öffnet. Eine Wahl mit der Maus oder per Fingertipp rollt den Namen ins Bild.
+- **Die Warnung:** Über der Liste bittet eine Zeile, das Regelwerk am geltenden Arbeitsvertrag und Tarifvertrag zu prüfen. Es gibt keine Gewähr, dass ein Regelwerk von restlos stimmt, vollständig oder aktuell ist. Die Zusammenfassung wiederholt die Warnung mit dem Datum der letzten Prüfung.
+- **{ui:new.next}:** öffnet das gewählte Regelwerk. Ohne Wahl bittet ein Fehler um eine.
+
+Ein Plan übernimmt genau ein Regelwerk und vermerkt es. Nach der Liste folgen die Schritte eines Regelwerks ([Aus einem Regelwerk](#rule-set)). {ui:new.back} im ersten dieser Schritte führt zurück zur Liste, und die Wahl bleibt.
+
+Ein Tarifvertrag, den die Liste nicht anbietet, geht über {ui:new.ways.empty}. Oder er geht über {ui:new.ways.ruleSet} mit einer Regelwerk-Datei des Arbeitgebers.
 
 ## Nächster Zeitraum {#next-period}
 

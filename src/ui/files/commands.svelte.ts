@@ -137,9 +137,9 @@ class FileCommands {
   }
 
   /**
-   * New's "Aus Regelwerk…", inside its click: New ends as by Cancel, keeping `answers`, Empty's answers, and the
-   * picker opens. A picked file opens as a rule set; a cancel reopens New on its ways-in page, with the focus on
-   * "Aus Regelwerk…". The file commands are busy while New shows, so this doesn't wait for them.
+   * New's "Aus Regelwerk-Datei…", inside its click: New ends as by Cancel, keeping `answers`, Empty's answers, and
+   * the picker opens. A picked file opens as a rule set; a cancel reopens New on its ways-in page, with the focus on
+   * "Aus Regelwerk-Datei…". The file commands are busy while New shows, so this doesn't wait for them.
    */
   fromRuleSet(answers?: NewAnswers): void {
     if (app.newStage === undefined) return;

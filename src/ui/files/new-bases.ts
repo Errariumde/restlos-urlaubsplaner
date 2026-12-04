@@ -177,7 +177,7 @@ export function nextSetupOf(
 }
 
 /** The text in `locale`, or else the first language it has. */
-function textIn(text: Text, locale: "de" | "en"): string | undefined {
+export function textIn(text: Text, locale: "de" | "en"): string | undefined {
   if (typeof text === "string") return text;
   return text[locale] ?? Object.values(text)[0];
 }

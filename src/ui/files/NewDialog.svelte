@@ -19,12 +19,14 @@ SPDX-License-Identifier: EUPL-1.2
   import { today } from "../state/today.ts";
   import type { SetupData } from "../worker/protocol.ts";
   import { fileCommands } from "./commands.svelte.ts";
+  import BundledPage from "./new/BundledPage.svelte";
+  import { bundledRuleSets } from "./new/bundled.ts";
   import NextPage from "./new/NextPage.svelte";
   import PeriodStep from "./new/PeriodStep.svelte";
   import PlaceStep from "./new/PlaceStep.svelte";
   import WaysPage from "./new/WaysPage.svelte";
   import WorkingTimeStep from "./new/WorkingTimeStep.svelte";
-  import { laterWeekChange, nextAnswers, personalSetupOf, planName, ruleSetAnswers, type NextAnswers } from "./new-bases.ts";
+  import { laterWeekChange, nextAnswers, personalSetupOf, planName, ruleSetAnswers, textIn, type NextAnswers } from "./new-bases.ts";
   import { NEW_STEPS, answersFor, periodOf, setupOf, type NewAnswers, type NewStep } from "./new-setup.ts";
 
   // The New dialog. It opens on the ways-in page (`app.newMode` undefined), whose heading takes the focus on opening,
@@ -42,6 +44,11 @@ SPDX-License-Identifier: EUPL-1.2
   // "Plan für den nächsten Zeitraum" shows the next period's page (`app.newMode.kind === "next"`), whose heading
   // takes the focus. Its answers stay in this component while the dialog is open, through Back and the way again;
   // Cancel drops them, as they belong to the plan on screen.
+  //
+  // "Regelwerk von restlos" shows the list of the rule sets from restlos (`app.newMode.kind === "bundled"`), whose
+  // heading takes the focus. Its "Weiter" opens the chosen one into a rule set's steps, whose first step's heading
+  // then takes the focus; their Back returns to the list, with the focus on the chosen radio. The footer says when
+  // the open takes a while and when it failed.
 
   interface Props {
     open: boolean;
@@ -54,6 +61,7 @@ SPDX-License-Identifier: EUPL-1.2
   const uid = $props.id();
   const formId = `${uid}-form`;
   const nextFormId = `${uid}-next`;
+  const bundledFormId = `${uid}-bundled`;
   const sourceId = `${uid}-source`;
   const sourcesHintId = `${uid}-sources-hint`;
   /** How long the setup data may take before the dialog says that it loads, so a fast start doesn't flash the text. */
@@ -66,6 +74,9 @@ SPDX-License-Identifier: EUPL-1.2
   let error = $state.raw<{ step: NewStep; code: string } | undefined>(undefined);
   let heading = $state<HTMLHeadingElement>();
   let nextHeading = $state<HTMLHeadingElement>();
+  let bundledHeading = $state<HTMLHeadingElement>();
+  /** The list page's instance, typed by its export. */
+  let bundledPage = $state<{ focus: () => void }>();
   /** The next period's answers, from the first time its page shows until the dialog closes. */
   let nextState = $state.raw<NextAnswers | undefined>(undefined);
   let stateSelect = $state<HTMLSelectElement>();
@@ -76,12 +87,14 @@ SPDX-License-Identifier: EUPL-1.2
   /** The ways-in page's instance, typed by its exports: the linter can't read a component's type. */
   let ways = $state<{ target: () => HTMLElement | undefined; focus: () => void }>();
   /**
-   * Empty's steps showed in this dialog, or answers were kept before: only then do Cancel and "Aus Regelwerk…" keep
-   * the answers, so the presets of a dialog that never showed a step don't count as answers from last time.
+   * Empty's steps showed in this dialog, or answers were kept before: only then do Cancel and "Aus Regelwerk-Datei…"
+   * keep the answers, so the presets of a dialog that never showed a step don't count as answers from last time.
    */
   let visited = $state(false);
   /** The setup data takes longer than `LOADING_DELAY_MS`. */
   let slow = $state(false);
+  /** The open of a rule set from restlos takes longer than `LOADING_DELAY_MS`. */
+  let bundledSlow = $state(false);
   /**
    * Create runs or has succeeded: then the dialog's close gives no focus back, since the main screen gives it to the
    * toolbar's heading. Cancel, a failed Create and every opening turn it off again, so a close by any other path
@@ -92,7 +105,9 @@ SPDX-License-Identifier: EUPL-1.2
   const stage = $derived(app.newStage);
   const mode = $derived(app.newMode);
   /** What takes the focus on opening: on the ways-in page its heading or the way the user left, else the step's heading. */
-  const initialFocus = $derived(mode === undefined ? ways?.target() : mode.kind === "next" ? nextHeading : heading);
+  const initialFocus = $derived(
+    mode === undefined ? ways?.target() : mode.kind === "next" ? nextHeading : mode.kind === "bundled" ? bundledHeading : heading,
+  );
   /** The rule set mode, while the dialog shows a rule set's steps. */
   const ruleSet = $derived(mode?.kind === "ruleSet" ? mode : undefined);
   /** The steps of the mode: Empty's three, or those the rule set leaves open. Their number is fixed for the mode. */
@@ -115,9 +130,20 @@ SPDX-License-Identifier: EUPL-1.2
   });
   /** The section of the help topic `new-plan` for Empty's steps. */
   const STEP_ANCHORS: Record<NewStep, HelpAnchor<"new-plan">> = { place: "place", workingTime: "working-time", periodAndAllowance: "period" };
-  /** The help's section for the page that shows: the ways, Empty's step, any of a rule set's steps, or the next period. */
+  /**
+   * The help's section for the page that shows: the ways, Empty's step, any of a rule set's steps, the list of the
+   * rule sets from restlos, or the next period.
+   */
   const helpAnchor = $derived<HelpAnchor<"new-plan">>(
-    mode === undefined ? "ways" : mode.kind === "next" ? "next-period" : mode.kind === "ruleSet" ? "rule-set" : STEP_ANCHORS[step],
+    mode === undefined
+      ? "ways"
+      : mode.kind === "next"
+        ? "next-period"
+        : mode.kind === "ruleSet"
+          ? "rule-set"
+          : mode.kind === "bundled"
+            ? "bundled"
+            : STEP_ANCHORS[step],
   );
   const help = $derived<HelpTarget>({ topic: "new-plan", anchor: helpAnchor });
   const periodError = $derived(error?.step === "periodAndAllowance" && PERIOD_ERRORS.includes(error.code) ? error.code : undefined);
@@ -139,6 +165,12 @@ SPDX-License-Identifier: EUPL-1.2
   let answers = $derived(app.newSetup === undefined ? undefined : startingAnswers(app.newSetup));
   const country = $derived(app.newSetup?.countries.find((candidate) => candidate.id === answers?.country));
 
+  /** The rule set from restlos chosen in the list, while the list or its steps show. */
+  const bundledEntry = $derived(app.newBundled === undefined ? undefined : bundledRuleSets().find((entry) => entry.key === app.newBundled));
+  /** The chosen rule set from restlos's name in the UI language, for the list's failure. */
+  const bundledName = $derived(bundledEntry === undefined ? "" : (textIn(bundledEntry.name, i18n.lang === "de" ? "de" : "en") ?? bundledEntry.key));
+  /** The oldest checked day of the rule set from restlos whose steps show, for the summary's mark. */
+  const bundledChecked = $derived(ruleSet?.bundled === undefined ? undefined : bundledRuleSets().find((entry) => entry.key === ruleSet.bundled)?.checked);
   /** The rule set's name in the UI language: its contract's name, else its file name. */
   const ruleSetName = $derived(ruleSet === undefined ? undefined : planName(ruleSet.meta.name, ruleSet.name, i18n.lang === "de" ? "de" : "en", ruleSet.name));
   const ruleCountry = $derived(ruleSet === undefined ? undefined : app.newSetup?.countries.find((candidate) => candidate.id === ruleSet.meta.country));
@@ -180,6 +212,33 @@ SPDX-License-Identifier: EUPL-1.2
     return () => clearTimeout(timer);
   });
 
+  $effect(() => {
+    if (!app.newBundledOpening) {
+      bundledSlow = false;
+      return;
+    }
+    const timer = setTimeout(() => (bundledSlow = true), LOADING_DELAY_MS);
+    return () => clearTimeout(timer);
+  });
+
+  /**
+   * The mode the dialog showed last. A rule set from restlos that opens from the list starts on its first step,
+   * without an error, and that step's heading takes the focus. It runs before the DOM updates, so no other step shows
+   * first.
+   */
+  let shownMode: typeof mode = undefined;
+  $effect.pre(() => {
+    const now = mode;
+    untrack(() => {
+      const before = shownMode;
+      shownMode = now;
+      if (now?.kind !== "ruleSet" || now.bundled === undefined || before?.kind !== "bundled") return;
+      step = now.steps[0] ?? "place";
+      error = undefined;
+      void tick().then(() => heading?.focus());
+    });
+  });
+
   /** The labels of the 24 and 31 December rules, in both languages, as they go into the file. */
   function eveLabels(): { christmasEve: Text; newYearsEve: Text } {
     return {
@@ -209,8 +268,9 @@ SPDX-License-Identifier: EUPL-1.2
   }
 
   /**
-   * A way of the ways-in page. "Aus Regelwerk…" closes the dialog and opens the picker inside the click; the others
-   * stay in the dialog and focus their page's heading.
+   * A way of the ways-in page. "Aus Regelwerk-Datei…" closes the dialog and opens the picker inside the click; the
+   * others stay in the dialog: "Regelwerk von restlos" shows its list, and the empty plan and the next period focus
+   * their page's heading.
    */
   async function choose(way: NewWay): Promise<void> {
     if (way === "ruleSet") {
@@ -225,13 +285,21 @@ SPDX-License-Identifier: EUPL-1.2
     const basis = app.nextBasis;
     if (way === "next" && nextState === undefined && basis !== undefined) nextState = nextAnswers(basis.range);
     await tick();
-    (way === "next" ? nextHeading : heading)?.focus();
+    (way === "next" ? nextHeading : way === "bundled" ? bundledHeading : heading)?.focus();
   }
 
-  /** Back from the first step to the ways-in page, with the focus on the way's button. */
+  /**
+   * Back from the first step to the ways-in page, with the focus on the way's button; from a rule set from restlos,
+   * back to its list, with the focus on the chosen radio.
+   */
   async function backToWays(): Promise<void> {
     error = undefined;
     app.backToWays();
+    if (app.newMode?.kind === "bundled") {
+      await tick();
+      bundledPage?.focus();
+      return;
+    }
     if (app.newMode !== undefined) return;
     step = "place";
     await tick();
@@ -380,6 +448,8 @@ SPDX-License-Identifier: EUPL-1.2
   {/if}
   {#if mode === undefined}
     <WaysPage bind:this={ways} onchoose={(way: NewWay) => void choose(way)} focusWay={app.newBack} />
+  {:else if mode.kind === "bundled"}
+    <BundledPage bind:this={bundledPage} formId={bundledFormId} bind:heading={bundledHeading} />
   {:else if mode.kind === "next" && nextState !== undefined}
     <NextPage
       formId={nextFormId}
@@ -446,6 +516,7 @@ SPDX-License-Identifier: EUPL-1.2
               onchange={change}
               ruleSet={ruleSet?.meta}
               {ruleSetName}
+              {bundledChecked}
               preset={ruleStart?.week}
               today={todayMonth}
               {periodError}
@@ -471,9 +542,27 @@ SPDX-License-Identifier: EUPL-1.2
       </form>
     {/key}
   {/if}
+  {#snippet footer()}
+    {#if mode?.kind === "bundled"}
+      <!-- Beside the buttons: on a phone "Weiter" sits far below the list. The status region is there for the whole
+           list page, so it is in place before its text. -->
+      <div class="messages">
+        <p class="loading" role="status">{app.newBundledOpening && bundledSlow ? i18n.t("new.loading") : ""}</p>
+        {#if app.newBundledFailed !== undefined}
+          <p class="alert open-failed" role="alert">
+            <Icon name="warning" /><span>{app.newBundledFailed === "dead" ? i18n.t("new.setupFailed") : i18n.t("new.bundled.openFailed", { name: bundledName })}</span>
+          </p>
+        {/if}
+      </div>
+    {/if}
+  {/snippet}
   {#snippet actions()}
     <Button onclick={cancel}>{i18n.t("dialog.cancel")}</Button>
-    {#if mode?.kind === "next"}
+    {#if mode?.kind === "bundled"}
+      <!-- While a rule set opens, "Weiter" keeps the focus but does nothing; a new choice or Back drops the open. -->
+      <Button onclick={() => void backToWays()}>{i18n.t("new.back")}</Button>
+      <Button variant="primary" type="submit" form={bundledFormId} ariaDisabled={app.newBundledOpening}>{i18n.t("new.next")}</Button>
+    {:else if mode?.kind === "next"}
       <!-- While Create runs only Cancel acts; with a held file the primary creates the plan without the leave. The
            primary also waits for a save that runs, since Create would do nothing. -->
       <Button onclick={() => void backToWays()} disabled={app.nextCreating}>{i18n.t("new.back")}</Button>
@@ -570,8 +659,21 @@ SPDX-License-Identifier: EUPL-1.2
       font-weight: 600;
     }
 
+    /* With large text, the messages scroll rather than take the content's room and the actions'. */
+    .messages {
+      max-block-size: 25dvh;
+      overflow: auto;
+    }
+
+    /* The footer has no space of its own: a message brings its room above it, an empty status none. */
+    .loading:not(:empty),
+    .open-failed {
+      margin-block-start: var(--space-3);
+    }
+
     /* The warning icon of the field errors, before the text. */
-    .create-failed {
+    .create-failed,
+    .open-failed {
       display: flex;
       align-items: start;
       gap: var(--space-1);

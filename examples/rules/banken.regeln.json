@@ -2,7 +2,7 @@
   "schema": "restlos/1",
   "kind": "ruleSet",
   "id": "4e27931f-52a8-4843-83e6-b63d3bfd81d2",
-  "revision": 1,
+  "revision": 2,
   "contract": {
     "name": {
       "de": "Banken (MTV privates Bankgewerbe 2024, MTV Volks- und Raiffeisenbanken 2025)",
@@ -20,7 +20,7 @@
           "en": "as in force from 1 December 2023/1 July 2024 (collective agreements for private banking, as of August 2024)"
         },
         "url": "https://iason.hamburg.de/iason/doc/66f51b4a5575ce25188e728e/27-01_A_2024-08-komprimiert.pdf",
-        "checked": "2026-10-18"
+        "checked": "2026-12-01"
       },
       "mtv-cooperative": {
         "title": "Manteltarifvertrag für die Volksbanken und Raiffeisenbanken sowie die genossenschaftliche Zentralbank (MTV Teil A), § 3",
@@ -29,7 +29,7 @@
           "en": "concluded on 18 April 1979, as amended on 18 March 2025"
         },
         "url": "https://www.avr.org/Tarifvertraege/Download/Teil-A-Manteltarifvertrag-MTV_05-06-2025",
-        "checked": "2026-10-18"
+        "checked": "2026-12-01"
       }
     },
     "region": {

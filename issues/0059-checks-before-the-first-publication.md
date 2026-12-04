@@ -24,6 +24,8 @@ The items came from `docs/SPEC.md`. Phase 3 of issue 0055 (move the spec into th
 - the npm package name and the trademark search, which "Stages, risks, decisions" listed as still to check at project start;
 - the legal check, from the "License:" paragraph of "Goals and scope": restlos gives no legal advice, and a one-time check before the first publication was suggested if doubts remain.
 
+restlos now ships its own readings of six collective agreements and practices as the rule sets from restlos (`examples/rules/`, `BUNDLED_RULE_SETS` in `scripts/build/vite-restlos.ts`), each with its sources and the warning to check it against one's own contract, with no guarantee (`docs/dev/en/reference/new-plan.md`, "Rule sets from restlos"). This is relevant to the pending decision on a legal check.
+
 The wording of the local rules comes from the spec's "Region tree and German special cases", which asked for a legal proofreading of "applies at my place of work" before publication. New ships the wording as it is until then.
 
 ## Acceptance criteria

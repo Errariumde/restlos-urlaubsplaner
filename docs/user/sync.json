@@ -14,7 +14,7 @@
     "reference/day-rules.md": "9123d19e9c71380b9eaa9f150cc11fb35ffaca85888a64915832f9ef65365bd0",
     "reference/files.md": "89c8d76366b74c642d2d82b5da41c1cfac3307372dc0e02de80a36b3a8f609d3",
     "reference/keyboard-shortcuts.md": "f090892e516864757f22a6e64f3f7633f8c79ef76e455f2ee80606c4083cbf4d",
-    "reference/new-plan.md": "f6592661e12e274a49c9ef80d38f542e221996bba8840630d18a97a30ac979e9",
+    "reference/new-plan.md": "4c7a5f4ec14fad898e045fbae4ca5acd7b308cfb1d120a092d1a795c0d576926",
     "reference/notes-and-changes.md": "eb90b48f4767c853d69d6e4627477a80091d774af450aa8656048f2eac9e6a72",
     "reference/plan-settings.md": "efce32961e318675668da20327e21b9d960547ef7714f5cb82e8528fabd57651",
     "reference/print.md": "a0c05abc3b4aeb56184d33ad15dc4984d228c5d19a0a228a7a031ad6babcc1c5",
@@ -23,6 +23,6 @@
     "reference/rule-sets.md": "7842d00ec01febb5c45c175a405a884a16631f8786f1d3c5ac274719d7c879b6",
     "reference/settings.md": "c5808655a0ec1be51b5adb1ce87f106de8a07d1861a61787c0baf31bcd159877",
     "reference/typst-data.md": "b0798c278a479b4ceb636b46f7a3ca4a85f5017f578dcb8cafad3d1ed94d2ee5",
-    "tutorials/first-plan.md": "db0b3c6029e745fd13a910df171bdf5a918f16939db197d37c7394396c4807a4"
+    "tutorials/first-plan.md": "3a75356a4ca81976033c135d2148f91f4ed8b89de3bb66ceef7713f95dfb0646"
   }
 }

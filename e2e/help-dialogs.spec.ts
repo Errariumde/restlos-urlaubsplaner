@@ -175,12 +175,12 @@ test.describe("New", () => {
     await expectNoPageProblems(page);
   });
 
-  /** The start screen's "Neuer Plan", "Aus Regelwerk…" with `file`, and "Plan damit anlegen". */
+  /** The start screen's "Neuer Plan", "Aus Regelwerk-Datei…" with `file`, and "Plan damit anlegen". */
   async function fromRuleSet(page: Page, file: ReturnType<typeof jsonFile>): Promise<void> {
     await openApp(page);
     await page.getByRole("button", { name: "Neuer Plan", exact: true }).click();
     const chooser = page.waitForEvent("filechooser");
-    await newButton(page, "Aus Regelwerk…").click();
+    await newButton(page, "Aus Regelwerk-Datei…").click();
     await (await chooser).setFiles(file);
     await page.getByRole("button", { name: "Plan damit anlegen", exact: true }).click();
   }

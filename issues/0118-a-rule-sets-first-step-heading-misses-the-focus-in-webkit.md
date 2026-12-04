@@ -20,7 +20,7 @@ In WebKit, when the New dialog opens again on a rule set's first step, the focus
 Steps, on the built file (`dist/restlos-urlaubsplaner.html`) in WebKit, such as Playwright's WebKit from the dev shell, with the UI in German, at 1280 × 800, without File System Access (the file input picks the file):
 
 1. On the start screen, press "Neuer Plan".
-2. Press "Aus Regelwerk…" and pick `examples/rules/beispiel-gmbh.regeln.json`.
+2. Press "Aus Regelwerk-Datei…" and pick `examples/rules/beispiel-gmbh.regeln.json`.
 3. In the dialog "beispiel-gmbh.regeln.json öffnen", press "Plan damit anlegen".
 
 What happens: the New dialog shows "Schritt 1 von 2: Deine Arbeitszeit", and the focus is on "Hilfe zu „Neuer Plan“".

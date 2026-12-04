@@ -20,10 +20,12 @@ SPDX-License-Identifier: CC-BY-4.0
 10. Add the translation keys used by the data (`nameKey`, `explanationKey`) to both message catalogs ([UI texts](ui-texts.md)).
 11. Run `npm run check` (includes `reuse lint`).
 
-## Rule sets that come with restlos
+## Example rule sets
 
-For a rule set in `examples/rules/`, follow the [further rules](../reference/file-format.md#contract) for the rule sets that come with restlos, then:
+For a rule set in `examples/rules/`, follow the [further rules](../reference/file-format.md#contract) for the example rule sets, then:
 
 1. Open every link before you cite it, and set its `checked` to that date.
 2. Replace a link that can't be opened with an official one that can.
 3. Write no rule that goes beyond what its basis supports.
+4. Raise `revision` by 1 with every change of a file, so a plan made from the older revision sees the new one as newer.
+5. To embed a rule set in the page as a rule set from restlos, add its file name without `.regeln.json` to `BUNDLED_RULE_SETS` in `scripts/build/vite-restlos.ts`; it must be real, not fictional.

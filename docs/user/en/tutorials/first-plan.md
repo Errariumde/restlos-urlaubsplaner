@@ -13,7 +13,7 @@ To come back here, choose {ui:help.name} at the top of the screen. When the tool
 
 A plan holds your place of work, your working time, a period and your allowance. The dialog {ui:new.title} asks for them in three steps:
 
-1. On the page {ui:new.ways.question}, choose {ui:new.ways.empty}.
+1. On the page {ui:new.ways.question}, choose {ui:new.ways.empty}. If your collective agreement is listed under {ui:new.ways.bundled}, choose that way instead: it starts from the agreement's rules, and the steps differ ([Rule sets from restlos](new-plan#bundled)).
 2. In the step {ui:new.place.question}, choose your state under {ui:new.place.state}. Tick the local holidays that apply to you, if the step lists any. Press {ui:new.next}.
 3. In the step {ui:new.workingTime.question}, each weekday under {ui:new.workingTime.week} starts from your country's standard work week. Change the weekdays your contract has otherwise, and press {ui:new.next}.
 4. In the step {ui:new.periodAndAllowance.question}, choose {ui:new.period.calendarYear} under {ui:new.period.legend} and the year under {ui:new.period.year}. Enter your days of leave in {ui:new.allowance.label}, such as 30, and press {ui:new.create}.

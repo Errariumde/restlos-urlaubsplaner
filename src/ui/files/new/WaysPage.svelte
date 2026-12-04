@@ -8,14 +8,16 @@ SPDX-License-Identifier: EUPL-1.2
   import Icon from "../../controls/Icon.svelte";
   import { i18n } from "../../i18n/i18n.svelte.ts";
   import { app, type NewWay } from "../../state/app.svelte.ts";
+  import { bundledRuleSets } from "./bundled.ts";
+  import { waysIn } from "./ways.ts";
 
   // The ways-in page of New, before any step: the next period (with a plan other than the example on screen, then
-  // first), the empty plan and the rule set, each a button that acts at once, with its hint under its label. With
-  // unsaved changes, a note above way 1 offers Save; while its save runs, the ways are disabled, their hints as they
-  // are.
+  // first), the empty plan, the rule sets from restlos (when the page carries any) and the rule set file, each a
+  // button that acts at once, with its hint under its label. With unsaved changes, a note above way 1 offers Save;
+  // while its save runs, the ways are disabled, their hints as they are.
 
   interface Props {
-    /** A way's click; the rule set's opens the picker inside it. */
+    /** A way's click; the rule set file's opens the picker inside it. */
     onchoose: (way: NewWay) => void;
     /** The way whose button takes the focus, the one the user came back from; else the heading. */
     focusWay: NewWay | undefined;
@@ -41,16 +43,20 @@ SPDX-License-Identifier: EUPL-1.2
   });
 
   const basis = $derived(app.nextBasis);
-  const ways = $derived<readonly NewWay[]>(basis === undefined ? ["empty", "ruleSet"] : ["next", "empty", "ruleSet"]);
+  /** The page carries rule sets from restlos; read once, as the page's data block doesn't change. */
+  const hasBundled = bundledRuleSets().length > 0;
+  const ways = $derived(waysIn({ next: basis !== undefined, bundled: hasBundled }));
   const unsaved = $derived(app.state?.changed === true);
   const labels = $derived<Record<NewWay, string>>({
     next: i18n.t("new.ways.next"),
     empty: i18n.t("new.ways.empty"),
+    bundled: i18n.t("new.ways.bundled"),
     ruleSet: i18n.t("new.ways.ruleSet"),
   });
   const hints = $derived<Record<NewWay, string>>({
     next: basis === undefined ? "" : i18n.t("new.ways.nextHint", { name: basis.name }),
     empty: app.newAnswers === undefined ? i18n.t("new.ways.emptyHint") : i18n.t("new.ways.emptyKept"),
+    bundled: i18n.t("new.ways.bundledHint"),
     ruleSet: app.newRuleSetAgain ? i18n.t("new.ways.ruleSetAgain") : i18n.t("new.ways.ruleSetHint"),
   });
 
