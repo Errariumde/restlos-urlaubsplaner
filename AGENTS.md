@@ -11,7 +11,7 @@ Instructions for AI coding agents (Claude Code, Codex, Cursor, Copilot, …) wor
 
 restlos is an offline vacation planner delivered as a single HTML file (plus a GitHub Pages web app). German and English UI. Hobby project, open source.
 
-- **Authority:** Reference pages in `docs/dev/en/reference/` describe what is built. They are authoritative: if code and reference disagree, or a page is unclear, ask. Issue 0055 (move the spec into the docs) lists the phases and each section's destination; `docs/dev/en/howto/docs.md` has the steps for a move. `docs/SPEC.md` is being emptied. A section whose status line says "implemented" is authoritative until it moves; everything else in it is tracking for planned work. Follow `SPEC.md` when a task implements a part of it; move that part into reference in the same commit; never change existing code toward it unasked. Docs and code never cite `SPEC.md`: existing citations stay until their section moves. If new code or a new doc needs a spec section, move that section into reference first and cite the reference page. Issues may cite it. Explanation pages and decision records say why; they are not requirements.
+- **Authority:** Reference pages in `docs/dev/en/reference/` describe what is built. They are authoritative: if code and reference disagree, or a page is unclear, decide as "Decisions" under "Working style" says. Issue 0055 (move the spec into the docs) lists the phases and each section's destination; `docs/dev/en/howto/docs.md` has the steps for a move. `docs/SPEC.md` is being emptied. A section whose status line says "implemented" is authoritative until it moves; everything else in it is tracking for planned work. Follow `SPEC.md` when a task implements a part of it; move that part into reference in the same commit; never change existing code toward it unasked. Docs and code never cite `SPEC.md`: existing citations stay until their section moves. If new code or a new doc needs a spec section, move that section into reference first and cite the reference page. Issues may cite it. Explanation pages and decision records say why; they are not requirements.
 - **AI tooling rationale:** `docs/ai-tooling.md`.
 
 ## Language conventions
@@ -39,13 +39,18 @@ restlos is an offline vacation planner delivered as a single HTML file (plus a G
 - Small, reviewable steps. Engine functions get tests before UI builds on them.
 - Order of work: feasibility tests from the spec → engine (holidays, counting model, file format) → UI → exports.
 - Run `npm run check` before declaring a task done.
+- **Work packages:** agents work on their own, one work package after another, until issue 0058 (version 1) is done. The steps are in `docs/dev/en/howto/work-packages.md`.
+- **Decisions:** agents don't stop to ask the maintainer.
+  - A call that can be undone and keeps to the reference and the spec: make it, and write it with its reason into the work package's design. When code and reference disagree, the reference holds unless it is wrong about what is built; fix the other side in the same commit. When a page is unclear, take the reading that fits the code and make the page clear.
+  - A call reserved for the maintainer: park it in an issue with `status: waiting` that states the question, the options and a recommendation, and work around it. Reserved are a new package, raising the performance baseline, a licence change, a change to the security rules or the agent permissions, the logo and icon design, and deleting anything in `docs/superpowers/`.
+  - A check only a person can do, such as the Orca screen reader check, a phone, or Firefox ESR behaviour that automation can't reach: automate what you can, and park the rest the same way.
 
 ## Issue tracking
 
 - Follow-up work found during a task goes into `issues/` as a new file (see `issues/README.md`, copy `issues/_template.md`). Do not fix it in place unless it is trivial and inside the current task's scope; mention new issues in your summary.
 - Before creating an issue, check `issues/` for an existing one on the same topic and update that instead.
 - When a commit fixes an issue, set `status: done`, `closed:` and `branch:` in that same commit.
-- Never change an issue from `open` to `next` without the user's confirmation.
+- Agents set `next` or `in-progress` and `branch:` on the issues they choose for a work package. `waiting` marks an issue that needs the maintainer; agents work around it.
 
 ## Hard rules
 
@@ -55,14 +60,15 @@ restlos is an offline vacation planner delivered as a single HTML file (plus a G
 - **File formats:** plan file `.urlaub.json` = copy of a rule set + exactly one plan; rule set `.regeln.json` = the same without a plan (never with "leave from another plan" or "time off needed" sources); device settings export `.einstellungen.json`. No references between files; a `kind` field identifies the file. Language-neutral values (IDs, ISO dates, decimal point). Weights such as `take` are written as fraction strings (`"1/2"`); decimal strings (`"0.5"`) are accepted on read.
 - **i18n:** ICU MessageFormat catalogs (de, en); no string concatenation of sentences.
 - **Security:** no `{@html}` with data, no `eval`/`new Function`, no network access at runtime (CSP `connect-src 'none'`), data passed to Typst only as JSON input, size limits on all imports.
-- **Dependencies:** only packages listed in `docs/dev/en/reference/dependencies.md`. Ask before adding any package. Exact versions, `npm ci`, `.npmrc` keeps `ignore-scripts=true` and `min-release-age=14`. `@playwright/test` must match the `playwright-driver` version from the Nix dev shell.
+- **Dependencies:** only packages listed in `docs/dev/en/reference/dependencies.md`. A new package waits for the maintainer (see "Decisions" under "Working style"). Exact versions, `npm ci`, `.npmrc` keeps `ignore-scripts=true` and `min-release-age=14`. `@playwright/test` must match the `playwright-driver` version from the Nix dev shell.
 - **Git:**
   - Commit only on a branch, never on `main`. Checking out, reading and comparing `main` are fine.
-  - One agent: before the first change of a task, create the task's branch from `main` (`git switch -c <topic>`) and do all of the work in this checkout.
+  - One agent: before the first change of a task, create the task's branch (`git switch -c <topic> <base>`) and do all of the work in this checkout. The base is `main`, or for a work package the base its how-to names.
+  - Work packages: the design on `wp-<topic>`, each plan on `<topic>-<plan>`, made from it and merged back with `git merge --no-ff` after the plan's final review. The maintainer pushes a finished work package and squash-merges it on GitHub.
   - Agents that work at the same time: each gets a worktree outside the repository, with a branch of its own made from the task's branch and merged back into it.
   - Comparing versions: `git diff` and `git show <rev>:<path>`. To build or test another version, use a worktree on a detached HEAD (`git worktree add --detach <dir> <rev>`), in which nobody commits.
   - No worktree checks out the branch `main`. Remove each worktree when its work is done.
-  - Never push, tag or sign: the maintainer reviews, signs and pushes. Always commit with `git -c commit.gpgsign=false commit …`, which turns signing off whatever the Git configuration says; never use the maintainer's keys or SSH agent.
+  - Never push, tag or sign: the maintainer reviews, signs and pushes. Always commit unsigned: `git -c commit.gpgsign=false commit …` turns signing off whatever the Git configuration says (Claude Code: see `CLAUDE.md`); never use the maintainer's keys or SSH agent.
 - **npm usage:** run tools through npm scripts (`npm run …`), never `npx`: without a TTY, npx installs missing packages without asking, bypassing the lockfile. `ignore-scripts=true` also skips `pre*`/`post*` scripts, so don't rely on them.
 - **Sizes:** rem for font sizes, spacing, anything that holds text, and breakpoints, also the width limits in code (`src/ui/state/width.ts`); px only for what must not grow with the text: borders, outlines, shadows, patterns and marks up to 16 px. `npm run check` fails on font sizes and breakpoints in px and on px boxes over 16 px. The reason is in `docs/SPEC.md`, "Controls, icons and fonts".
 - **Browsers:** only features available in the current Firefox ESR. Playwright's Firefox is not the ESR; check ESR behaviour manually with `firefox-esr` from the dev shell.
@@ -83,3 +89,5 @@ Step-by-step procedures live as how-tos in `docs/dev/en/howto/`, readable by hum
 - `release` – release checklist
 - `docs` – writing or moving documentation
 - `triage` – proposing which issues to do on the next branch; started only by the maintainer (`/triage` in Claude Code) (a full skill, not a pointer)
+
+`docs/dev/en/howto/work-packages.md` has no skill: it is the procedure for working on your own, from choosing a work package to the hand-off.

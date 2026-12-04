@@ -17,7 +17,7 @@ A file-based issue tracker: follow-ups, open decisions and known problems live h
 
 | Field | Values |
 | --- | --- |
-| `status` | `open`, `next`, `in-progress`, `done` or `wontfix` |
+| `status` | `open`, `next`, `in-progress`, `waiting`, `done` or `wontfix`; `waiting` means the issue needs the maintainer's decision or a check only a person can do |
 | `priority` | `1` (high) … `3` (low) |
 | `area` | Free text: the module or component. |
 | `branch` | The branch the issue is planned for or fixed on; empty while `open`. |
@@ -35,4 +35,4 @@ A file-based issue tracker: follow-ups, open decisions and known problems live h
 
 - An issue is closed by setting `status: done` and `closed:` in the same commit as the fix.
 - Issue files are never deleted.
-- Agents may edit issue files (rules in `AGENTS.md`). Changing `status` from `open` to `next` requires the user's confirmation.
+- Agents may edit issue files and set `next`, `in-progress` and `waiting` (rules in `AGENTS.md`).

@@ -24,8 +24,7 @@
       "Bash(npm update *)",
       "Bash(npm uninstall *)",
       "Bash(npx *)",
-      "Bash(npm exec *)",
-      "Bash(git commit *)"
+      "Bash(npm exec *)"
     ],
     "deny": [
       "Bash(npm publish *)",

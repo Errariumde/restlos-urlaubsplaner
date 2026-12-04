@@ -5,7 +5,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 # AI tooling in this repository
 
-As of 2026-11-15. The setup targets Claude Code and stays usable for other agents (Codex, Cursor, Copilot, Gemini CLI, …).
+As of 2026-11-20. The setup targets Claude Code and stays usable for other agents (Codex, Cursor, Copilot, Gemini CLI, …).
 
 ## 1. Instruction files
 
@@ -14,7 +14,7 @@ As of 2026-11-15. The setup targets Claude Code and stays usable for other agent
 | `AGENTS.md` | Canonical rules for all agents | Codex, Cursor, Copilot, Gemini CLI, Zed, … |
 | `CLAUDE.md` | Imports `@AGENTS.md`, plus a few Claude Code notes | Claude Code |
 | `docs/SPEC.md` | Being emptied: sections marked implemented stay authoritative until they move; the rest tracks planned work. Reference pages are authoritative | linked from `AGENTS.md`, not loaded automatically |
-| `docs/dev/en/howto/*.md` | Procedures (holiday data, UI texts, updates, release, documentation) | all agents, through the skills or directly |
+| `docs/dev/en/howto/*.md` | Procedures (holiday data, UI texts, updates, release, documentation, work packages) | all agents, through the skills or directly |
 | `.claude/skills/*/SKILL.md` | Pointers to those procedures, plus issue triage in full | Claude Code automatically; other agents as plain Markdown |
 | `issues/` | File-based issue tracker for follow-ups and open decisions; conventions in `issues/README.md`, rules in `AGENTS.md`; separate from GitHub issues, which stay the channel for bug reports and ideas from users | all agents |
 
@@ -67,7 +67,7 @@ The procedures live in `docs/dev/en/howto/`, one page per skill name. Each skill
 | `docs` | writing or moving documentation | one reader, one need and one mode per page, Diátaxis path, text from the spec moved unchanged before the rewrite, citations updated in the same commit, user pages in English and German together |
 | `triage` | choosing issues for the next branch (maintainer only) | checks open issues in `issues/` against the code, proposes a plan, changes status only after confirmation, no commit |
 
-No external skills (marketplaces) are needed. Deliberately left out: a skill for Typst templates, which only makes sense once templates exist.
+The work package procedure (`docs/dev/en/howto/work-packages.md`) has no skill of its own. In Claude Code it uses the skills of the superpowers plugin (`superpowers@claude-plugins-official`), which each user installs once: `claude plugin install superpowers@claude-plugins-official`. `CLAUDE.md` names the skill for each step and the subagents' models. The other procedures need no external skills. Deliberately left out: a skill for Typst templates, which only makes sense once templates exist.
 
 ## 5. Nix dev shell and Claude Code
 
@@ -95,7 +95,7 @@ With direnv, `cd` into the directory is enough. If Claude is started outside the
 
 Nix flakes only see files tracked by git: run `git add` on new files before `nix develop` picks them up.
 
-**Permissions:** `.claude/settings.json` allows tests, build and read-only git commands; asks before `npm install`/`update`/`uninstall`, `npx`/`npm exec` and `git commit`; and denies `npm publish`, `git push`, `curl`/`wget` and reading `~/.ssh`, `~/.gnupg`, `~/.config/gh`, `~/.git-credentials` and `.env`. Bash permission rules are not a security boundary on their own: they don't match `/usr/bin/curl` or `sh -c '…'`.
+**Permissions:** `.claude/settings.json` allows tests, build and read-only git commands; asks before `npm install`/`update`/`uninstall` and `npx`/`npm exec`; and denies `npm publish`, `git push`, `curl`/`wget` and reading `~/.ssh`, `~/.gnupg`, `~/.config/gh`, `~/.git-credentials` and `.env`. Bash permission rules are not a security boundary on their own: they don't match `/usr/bin/curl` or `sh -c '…'`. Allow rules for unattended work, such as `git add` and `git commit`, are personal and go in `.claude/settings.local.json`.
 
 **Sandbox:** `.claude/settings.json` therefore enables the Claude Code sandbox, which enforces limits at OS level (bubblewrap and socat from the dev shell on Linux):
 
@@ -120,8 +120,8 @@ Agents never get the key:
 
 Workflow:
 
-1. The agent commits on a branch.
-2. The maintainer reviews the branch and signs all of its commits in their own terminal: `git rebase --force-rebase --gpg-sign main`. The signature means "reviewed".
+1. The agent builds a work package on its branches, as `docs/dev/en/howto/work-packages.md` describes. Each plan is merged into the work package branch with a merge commit. The next work package may start on top of one that waits for the maintainer.
+2. The maintainer reviews the work package branch and signs all of its commits in their own terminal: `git rebase --force-rebase --gpg-sign main`. The signature means "reviewed". The rebase drops the plans' merge commits, as the squash merge would.
 3. Push, pull request, `check` green.
 4. Squash merge on GitHub; GitHub signs the resulting commit on `main`.
 
