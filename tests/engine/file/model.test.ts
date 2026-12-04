@@ -129,9 +129,18 @@ describe("planInput", () => {
     expect(() => planInput(odd)).toThrow(RangeError);
   });
 
-  it("refuses a plan without a state", () => {
-    const stateless = { ...file, contract: { ...file.contract, region: { country: "DE" } } };
-    expect(() => planInput(stateless)).toThrow(RangeError);
+  it("takes a region without a state", () => {
+    const stateless: PlanFile = {
+      ...file,
+      contract: { ...file.contract, region: { country: "DE" } },
+      plan: { ...file.plan, range: { from: { year: 2027, month: 1 }, to: { year: 2027, month: 12 } } },
+    };
+    const input = planInput(stateless);
+    expect(input.contract.region).toEqual({ country: "DE" });
+    const result = computePlan(input);
+    const holidaysOn = (iso: string) => result.days.find((day) => day.day === d(iso))?.facts.holidays.map((h) => h.ruleId);
+    expect(holidaysOn("2027-05-01")).toEqual(["labour-day"]);
+    expect(holidaysOn("2027-01-06")).toEqual([]);
   });
 });
 

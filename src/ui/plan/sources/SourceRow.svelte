@@ -27,9 +27,11 @@ SPDX-License-Identifier: EUPL-1.2
     page: SourcesPage;
     /** "Als .ics exportieren…": the export page for the source. */
     onexport: (id: string) => void;
+    /** The source is a rule set's: the removal's confirmation speaks of the rule set. */
+    ruleSet?: boolean;
   }
 
-  let { source, index, count, page, onexport }: Props = $props();
+  let { source, index, count, page, onexport, ruleSet = false }: Props = $props();
 
   const uid = $props.id();
   const panelId = `${uid}-panel`;
@@ -192,7 +194,7 @@ SPDX-License-Identifier: EUPL-1.2
       </div>
       {#if page.confirming}
         <div class="confirm">
-          <p id={confirmId}>{i18n.t("sources.removeConfirm", { name })}</p>
+          <p id={confirmId}>{i18n.t("sources.removeConfirm", { name, doc: ruleSet ? "ruleSet" : "plan" })}</p>
           <div class="buttons">
             <Button describedby={confirmId} onclick={() => void page.remove(source.id)}>{i18n.t("sources.remove")}</Button>
             <Button describedby={confirmId} bind:element={cancelButton} onclick={() => page.cancelRemove()}>

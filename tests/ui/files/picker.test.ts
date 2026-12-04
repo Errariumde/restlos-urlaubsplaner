@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { FileHandle, FileLike } from "../../../src/ui/files/opening.ts";
-import { blockingDialogOpen, carriesFiles, droppedFile, dropForField, hasFilePicker, showPicker, type DropItem } from "../../../src/ui/files/picker.ts";
+import { blockingDialogOpen, carriesFiles, droppedFile, dropForField, hasFilePicker, showPicker, showReadPicker, type DropItem } from "../../../src/ui/files/picker.ts";
 
 const file = (name: string): FileLike => ({ name, size: 2, text: () => Promise.resolve("{}") });
 const handle = (name: string): FileHandle => ({ kind: "file", name, getFile: () => Promise.resolve(file(name)) });
@@ -190,5 +190,41 @@ describe("blockingDialogOpen", () => {
     const selectors: string[] = [];
     blockingDialogOpen({ querySelectorAll: (selector) => (selectors.push(selector), []) }, "open-choose");
     expect(selectors).toEqual(["dialog[open]"]);
+  });
+});
+
+describe("showReadPicker", () => {
+  it("picks a file to read without asking for write permission", async () => {
+    const calls: unknown[][] = [];
+    const picked: FileHandle = {
+      kind: "file",
+      name: "firma.regeln.json",
+      getFile: () => {
+        calls.push(["getFile"]);
+        return Promise.resolve(file("firma.regeln.json"));
+      },
+      requestPermission: (descriptor) => {
+        calls.push(["requestPermission", descriptor]);
+        return Promise.resolve("granted");
+      },
+    };
+    const options: unknown[] = [];
+    const scope = {
+      showOpenFilePicker: (shown: unknown) => {
+        options.push(shown);
+        return Promise.resolve([picked]);
+      },
+    };
+    const result = await showReadPicker(scope, "Regelwerke");
+    if (result === undefined || "unreadable" in result) throw new Error("expected a file");
+    expect(result.file.name).toBe("firma.regeln.json");
+    expect(calls).toEqual([["getFile"]]);
+    expect(options).toEqual([{ multiple: false, types: [{ description: "Regelwerke", accept: { "application/json": [".json"] } }] }]);
+  });
+
+  it("treats a cancel as no file and an unreadable pick as its name", async () => {
+    await expect(showReadPicker({ showOpenFilePicker: () => Promise.reject(named("AbortError")) }, "")).resolves.toBeUndefined();
+    const broken: FileHandle = { kind: "file", name: "gone.regeln.json", getFile: () => Promise.reject(named("NotFoundError")) };
+    await expect(showReadPicker({ showOpenFilePicker: () => Promise.resolve([broken]) }, "")).resolves.toEqual({ unreadable: "gone.regeln.json" });
   });
 });

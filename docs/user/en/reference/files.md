@@ -41,10 +41,10 @@ The list shows at most 500 entries. A last line then counts the entries not show
 | --- | --- | --- | --- |
 | a plan with at least one Error | the parts with an Error aren't loaded, and a save leaves them out of the file | {ui:open.cancel}, {ui:open.openWithout} | {ui:open.cancel} |
 | a plan without an Error | none | {ui:open.ok} | {ui:open.ok} |
-| a rule set with at least one Error | the notice on rule sets, starting with the parts with an Error not being taken over | {ui:open.cancel}, {ui:open.createWithout} | {ui:open.cancel} |
-| a rule set without an Error | the notice on rule sets | {ui:open.cancel}, {ui:open.createPlan} | {ui:open.cancel} |
+| a rule set with at least one Error | the notice on rule sets, starting with the parts with an Error not being taken over | {ui:open.cancel}, {ui:open.editWithout}, {ui:open.createWithout} | {ui:open.cancel} |
+| a rule set without an Error | the notice on rule sets | {ui:open.cancel}, {ui:open.editRuleSet}, {ui:open.createPlan} | {ui:open.cancel} |
 
-On a file with an Error, the focus is on {ui:open.cancel}. Else it is on {ui:open.ok} or {ui:open.createPlan}. {ui:open.openWithout} and {ui:open.ok} open the plan, or lead to the [page for a recovery copy](#recovery-copy) first.
+Within a run of the dialog New plan, a rule set has no {ui:open.editRuleSet} or {ui:open.editWithout}. On a file with an Error, the focus is on {ui:open.cancel}. Else it is on {ui:open.ok} or {ui:open.createPlan}. {ui:open.openWithout} and {ui:open.ok} open the plan, or lead to the [page for a recovery copy](#recovery-copy) first.
 
 After {ui:open.openWithout}, the plan counts as changed until its first save. It keeps no access to the opened file, so a browser with a save picker asks where to save. That picker can overwrite the opened file.
 
@@ -52,10 +52,13 @@ A recovery copy with an Error has the buttons {ui:open.cancel} and {ui:restore.o
 
 ### Rule sets
 
-A rule set runs the same two steps and shows the same list, without {ui:open.openWithout}. After the list comes a notice. It says that the file is a rule set, that a plan can be created from it, and that restlos can't edit rule sets. A rule set without entries shows the notice alone.
+A rule set runs the same two steps and shows the same list, without {ui:open.openWithout}. After the list comes a notice. It says that the file is a rule set, that {ui:open.createPlan} makes a leave plan from it, and that {ui:open.editRuleSet} changes the rules themselves, for everyone who gets the rule set. A rule set without entries shows the notice alone.
 
-- **{ui:open.createPlan} and {ui:open.createWithout}:** close the dialog and open the dialog [New plan](new-plan#rule-set) on the rule set. The plan on screen stays until the new plan is created.
+- **{ui:open.createPlan} and {ui:open.createWithout}:** close the dialog and open the dialog [New plan](new-plan#rule-set) on the rule set. The plan on screen stays until the new plan is created. {ui:open.createPlan} has the focus.
+- **{ui:open.editRuleSet} and {ui:open.editWithout}:** put the rule set on screen in place of the plan, to change it and save its next revision ([Edit a rule set](rule-sets#edit)). Within a run of the dialog New plan, the rule set is only for a plan, and these buttons don't show.
 - **{ui:open.cancel} and Escape:** close the dialog, and the screen before stays.
+
+A rule set is made from a plan with {ui:toolbar.saveRuleSet} ([Save as rule set](rule-sets#save-as-rule-set)). A rule set on screen saves as its next revision ([Edit a rule set](rule-sets#edit)). A plan takes the changes of a later rule set with {ui:toolbar.updateRules} ([Update rules from a rule set](rule-sets#update)).
 
 ### From the dialog New plan
 

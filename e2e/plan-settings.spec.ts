@@ -110,7 +110,7 @@ test.describe("the Plan menu", () => {
     await expect(planButton(page)).toHaveAttribute("aria-pressed", "false");
     await planButton(page).click();
     const menu = page.getByRole("dialog", { name: "Planbefehle" });
-    await expect(menu.getByRole("button")).toHaveText(["Planeinstellungen…", "Kalenderquellen…"]);
+    await expect(menu.getByRole("button")).toHaveText(["Planeinstellungen…", "Kalenderquellen…", "Regeln aus Regelwerk aktualisieren…"]);
     await expect(planButton(page)).toHaveAttribute("aria-pressed", "true");
     await menu.getByRole("button", { name: "Planeinstellungen…" }).click();
     await expect(menu).toBeHidden();
@@ -151,11 +151,13 @@ test.describe("on the compact toolbar", () => {
       "Neuer Plan…",
       "Öffnen",
       "Speichern unter",
+      "Als Regelwerk speichern…",
       "Als Kalenderdatei exportieren…",
       "Drucken…",
       "Datei schließen",
       "Planeinstellungen…",
       "Kalenderquellen…",
+      "Regeln aus Regelwerk aktualisieren…",
       "Einstellungen…",
     ]);
     // The plan's command is set apart from the file commands by a gap wider than theirs.
@@ -274,6 +276,20 @@ test.describe("each field", () => {
     await page.keyboard.press("Control+z");
     await expect(page.getByRole("banner")).toContainText("Jan – Dez 2027");
     await expect(hintLine(page)).toHaveText(/^Rückgängig: Planeinstellungen\. /);
+    await expectNoPageProblems(page);
+  });
+
+  test("a period in the next year moves the calendar's Tab stop to a day of the new period", async ({ page }) => {
+    await openExampleSettings(page);
+    await dialog(page).getByRole("combobox", { name: "Jahr", exact: true }).selectOption("2028");
+    await apply(page).click();
+    await expect(dialog(page)).toBeHidden();
+    await expect(page.getByRole("banner")).toContainText("Jan – Dez 2028");
+    const focusedCell = page.locator('[role="gridcell"]:focus');
+    for (let presses = 0; presses < 40 && (await focusedCell.count()) === 0; presses++) await page.keyboard.press("Tab");
+    const focused = Number(await focusedCell.getAttribute("data-day"));
+    expect(focused).toBeGreaterThanOrEqual(dayFromYmd(2028, 1, 1));
+    expect(focused).toBeLessThanOrEqual(dayFromYmd(2028, 12, 31));
     await expectNoPageProblems(page);
   });
 

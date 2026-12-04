@@ -11,7 +11,7 @@ Der Dialog {ui:new.title} legt einen Plan aus wenigen Angaben an. Der neue Plan 
 
 Der Dialog öffnet sich auf der Seite {ui:new.ways.question}. Ihre Wege wirken sofort:
 
-- **{ui:new.ways.next}:** legt aus dem Plan auf dem Bildschirm den Plan für den nächsten Zeitraum an ([Nächster Zeitraum](#next-period)). Der Weg erscheint nur, solange ein anderer Plan als das Beispiel auf dem Bildschirm ist.
+- **{ui:new.ways.next}:** legt aus dem Plan auf dem Bildschirm den Plan für den nächsten Zeitraum an ([Nächster Zeitraum](#next-period)). Der Weg erscheint nur, solange ein anderer Plan als das Beispiel auf dem Bildschirm ist, nie bei einem Regelwerk auf dem Bildschirm.
 - **{ui:new.ways.empty}:** führt durch drei Schritte: den Arbeitsort, die Arbeitszeit sowie den Zeitraum mit dem Kontingent.
 - **{ui:new.ways.ruleSet}:** öffnet die Dateiauswahl für ein Regelwerk, eine Datei `.regeln.json` ([Aus einem Regelwerk](#rule-set)).
 
@@ -63,6 +63,8 @@ Ein Regelwerk ist eine Datei mit den Regeln eines Arbeitgebers oder eines Tarifv
 - **Zusammenfassung:** Ein Vermerk unter einem Wert sagt, dass er aus dem Regelwerk kommt oder dass eine eigene Woche die des Regelwerks ersetzt.
 
 {ui:new.back} im ersten Schritt führt zurück zu den Wegen. {ui:dialog.cancel} und Escape schließen den Dialog. In beiden Fällen bleiben die Angaben zum Regelwerk nicht erhalten.
+
+Der Plan vermerkt das Regelwerk. {ui:toolbar.updateRules} übernimmt die Änderungen einer späteren Datei des Regelwerks in den Plan ([Regeln aus einem Regelwerk aktualisieren](rule-sets#update)).
 
 ## Nächster Zeitraum {#next-period}
 

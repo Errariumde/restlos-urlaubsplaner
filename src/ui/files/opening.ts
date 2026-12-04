@@ -83,6 +83,16 @@ export type OpenStage = (
   | OfferStage
 ) & { readonly copy?: RestorePlace };
 
+/**
+ * What the open dialog offers for a rule set's list: `errors`, its parts with an Error are left out; `edit`, besides a
+ * plan from it, editing it, which a New run (`inRun`) doesn't offer: it takes the rule set only for a plan. Nothing for
+ * any other stage.
+ */
+export function ruleSetOffer(stage: OpenStage | undefined, inRun: boolean): { readonly errors: boolean; readonly edit: boolean } | undefined {
+  if (stage?.step !== "list" || stage.kind !== "ruleSet" || stage.copy !== undefined) return undefined;
+  return { errors: stage.list.counts.error > 0, edit: !inRun };
+}
+
 /** Names the buttons of the open dialog: those of reading and checking, where Cancel stays in place, are the same. */
 export function buttonsOf(stage: OpenStage | undefined): string | undefined {
   if (stage === undefined) return undefined;

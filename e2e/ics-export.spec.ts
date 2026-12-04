@@ -114,12 +114,12 @@ test.describe("the menus", () => {
     test.describe(`at ${String(width)} px in German`, () => {
       test.use({ locale: "de-DE", viewport: { width, height: 800 } });
 
-      test("the entry comes after Speichern unter and before Drucken…; the dialog starts at its title and gives the focus back", async ({ page }) => {
+      test("the entry comes after Als Regelwerk speichern… and before Drucken…; the dialog starts at its title and gives the focus back", async ({ page }) => {
         await openPlan(page);
         await button(page, opener).click();
         const names = await page.getByRole("dialog", { name: menu, exact: true }).getByRole("button").allTextContents();
         const at = names.map((name) => name.trim()).indexOf("Als Kalenderdatei exportieren…");
-        expect(names.slice(at - 1, at + 2).map((name) => name.trim())).toEqual(["Speichern unter", "Als Kalenderdatei exportieren…", "Drucken…"]);
+        expect(names.slice(at - 1, at + 2).map((name) => name.trim())).toEqual(["Als Regelwerk speichern…", "Als Kalenderdatei exportieren…", "Drucken…"]);
         await button(page, "Als Kalenderdatei exportieren…").click();
         await expect(title(page)).toHaveText("Als Kalenderdatei exportieren");
         await expect(title(page)).toBeFocused();

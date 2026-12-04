@@ -15,7 +15,7 @@ SPDX-License-Identifier: EUPL-1.2
   import { i18n } from "../../i18n/i18n.svelte.ts";
   import { settings } from "../../state/settings.svelte.ts";
   import ColorSlots from "./ColorSlots.svelte";
-  import { ICS_TYPES, type IcsPageState } from "./ics-page.svelte.ts";
+  import type { IcsPageState } from "./ics-page.svelte.ts";
   import IcsGroups from "./IcsGroups.svelte";
   import ReadWindow from "./ReadWindow.svelte";
 
@@ -44,9 +44,7 @@ SPDX-License-Identifier: EUPL-1.2
   let firstMonthElement = $state<HTMLSelectElement>();
   let lastMonthElement = $state<HTMLSelectElement>();
 
-  const typeOptions = $derived(
-    ICS_TYPES.map((type) => ({ value: type, label: i18n.t("sources.type", { type }), hint: i18n.t("sources.ics.typeHint", { type }) })),
-  );
+  const typeOptions = $derived(ics.typeOptions);
   const lists = $derived(ics.lists);
   const skipLines = $derived(ics.skipLines());
   const nameError = $derived(
@@ -139,7 +137,7 @@ SPDX-License-Identifier: EUPL-1.2
   </div>
   <!-- Without groups, the line that says so describes the first month, where "Hinzufügen" then puts the focus with
        the line as its error. -->
-  <ReadWindow {ics} describedby={lists.length === 0 ? noneId : undefined} bind:firstMonthElement bind:lastMonthElement />
+  <ReadWindow {ics} hint={ics.monthsHint} describedby={lists.length === 0 ? noneId : undefined} bind:firstMonthElement bind:lastMonthElement />
   <TextField
     label={i18n.t("sources.name")}
     value={ics.name}

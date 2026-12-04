@@ -279,7 +279,7 @@ test.describe("New in the menus, in German", () => {
       const file = page.getByRole("button", { name: "Datei", exact: true });
       await file.click();
       const menu = page.getByRole("dialog", { name: "Dateibefehle und Einstellungen", exact: true });
-      await expect(menu.getByRole("button")).toHaveText(["Neuer Plan…", "Speichern unter", "Als Kalenderdatei exportieren…", "Drucken…", "Datei schließen", "Einstellungen…"]);
+      await expect(menu.getByRole("button")).toHaveText(["Neuer Plan…", "Speichern unter", "Als Regelwerk speichern…", "Als Kalenderdatei exportieren…", "Drucken…", "Datei schließen", "Einstellungen…"]);
       const [last, settings] = await Promise.all(
         ["Datei schließen", "Einstellungen…"].map((name) => menu.getByRole("button", { name, exact: true }).boundingBox()),
       );
@@ -311,10 +311,11 @@ test.describe("New in the menus, in German", () => {
       const more = page.getByRole("button", { name: "Mehr", exact: true });
       await more.click();
       const menu = page.getByRole("dialog", { name: "Weitere Optionen" });
-      await expect(menu.getByRole("button", { name: /^(Neuer Plan…|Öffnen|Speichern unter|Als Kalenderdatei exportieren…|Drucken…|Datei schließen)$/ })).toHaveText([
+      await expect(menu.getByRole("button", { name: /^(Neuer Plan…|Öffnen|Speichern unter|Als Regelwerk speichern…|Als Kalenderdatei exportieren…|Drucken…|Datei schließen)$/ })).toHaveText([
         "Neuer Plan…",
         "Öffnen",
         "Speichern unter",
+        "Als Regelwerk speichern…",
         "Als Kalenderdatei exportieren…",
         "Drucken…",
         "Datei schließen",

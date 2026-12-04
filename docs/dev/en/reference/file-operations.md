@@ -5,11 +5,11 @@ SPDX-License-Identifier: CC-BY-4.0
 
 # File operations
 
-How the app opens a plan file or a rule set that the user picks or drops, how it saves a plan, and how it closes one. The code is `openFile`, `save` and `close` in `src/ui/state/app.svelte.ts`, the open file and the steps of a save in `src/ui/state/file.ts`, the writing in `src/ui/files/writing.ts`, the open dialog `src/ui/files/OpenDialog.svelte`, the commands `fileCommands` in `src/ui/files/commands.svelte.ts` with the picker and the drop in `src/ui/files/picker.ts`, and the file input and the window's handlers in `src/ui/files/FileLayer.svelte`. What reading and checking report is under [Reading](file-format.md#reading). The reasons are in [File operations choices](../explanation/file-operations-choices.md).
+How the app opens a plan file or a rule set that the user picks or drops, how it saves a plan or a rule set on screen, and how it closes one. The code is `openFile`, `editRuleSet`, `save`, `saveRuleSet` and `close` in `src/ui/state/app.svelte.ts`, the open file and the steps of a save in `src/ui/state/file.ts`, the writing in `src/ui/files/writing.ts`, the open dialog `src/ui/files/OpenDialog.svelte`, the commands `fileCommands` in `src/ui/files/commands.svelte.ts` with the picker and the drop in `src/ui/files/picker.ts`, and the file input and the window's handlers in `src/ui/files/FileLayer.svelte`. What reading and checking report is under [Reading](file-format.md#reading). The reasons are in [File operations choices](../explanation/file-operations-choices.md).
 
 ## Open
 
-A file comes in three ways: through the browser's file picker, which the start screen's "Datei öffnen" ("Open file") and the toolbar's "Öffnen" ("Open") open ([Start screen](start-screen.md), [Open button](controls.md#open-button)), through Ctrl+O and the app's [Open dialog](#open-dialog), whose button opens the picker, and by a [drop](#drop). A plan file opens for planning; a rule set offers a plan from it ([Rule sets](#rule-sets)). Within a [New run](#within-a-new-run) a plan file never opens.
+A file comes in three ways: through the browser's file picker, which the start screen's "Datei öffnen" ("Open file") and the toolbar's "Öffnen" ("Open") open ([Start screen](start-screen.md), [Open button](controls.md#open-button)), through Ctrl+O and the app's [Open dialog](#open-dialog), whose button opens the picker, and by a [drop](#drop). A plan file opens for planning; a rule set offers a plan from it and editing it ([Rule sets](#rule-sets)). Within a [New run](#within-a-new-run) a plan file never opens.
 
 - **One file per tab:** a tab holds one plan. Opening another file replaces it. Two files are open at once in two tabs.
 - **The picker in Chromium:** where `showOpenFilePicker` is a function, the app calls it for one file, with the type `application/json` and the extension `.json`, described as "Plandateien und Regelwerke" ("Plan files and rule sets"). A cancel in the picker changes nothing. A picked file that can't be got from its handle (`getFile` fails) is refused with `unreadable` ([Refusals](#refusals)). Any other failure of the picker opens the file input instead.
@@ -41,7 +41,7 @@ Once the app shows, a drop anywhere on the page goes to the app, apart from text
 With unsaved changes (`changed` in the plan state), Open, [New](#new) and [Close](#close) ask first.
 
 - **When:** for the Open button before the picker; for Ctrl+O before the Open dialog; for a drop after the file is in hand; for New before the New dialog; for Close before the start screen. During the Open dialog, a drop opens at once, without the prompt.
-- **The prompt:** a modal dialog with the title "Ungespeicherte Änderungen" ("Unsaved changes") and a text that says the changes are lost when another file opens, when a new plan is created, or when the plan closes (`prompt.unsaved.text`, a select on `open`, `close` or `new`). Its buttons are, in this order, Cancel, "Nicht speichern" ("Don't save") and "Speichern" ("Save", `prompt.save`), the primary button. Cancel takes the focus, so Enter keeps the changes.
+- **The prompt:** a modal dialog with the title "Ungespeicherte Änderungen" ("Unsaved changes") and a text that says the changes are lost when another file opens, when a new plan is created, or when the plan closes (`prompt.unsaved.text`, a select on `open`, `close` or `new`). For a [rule set on screen](#editing-a-rule-set) the text starts "Dieses Regelwerk hat ungespeicherte Änderungen." ("This rule set has unsaved changes.", the select `kind` on `ruleSet`), and so does the note of the New dialog's [ways-in page](new-plan.md#ways-in-page) (`new.unsaved.text`). Its buttons are, in this order, Cancel, "Nicht speichern" ("Don't save") and "Speichern" ("Save", `prompt.save`), the primary button. Cancel takes the focus, so Enter keeps the changes.
 - **A restored plan** has a text of its own until its first save: the copy stays as it was restored, is on the start screen again, and later changes are lost (`prompt.restored.text`, with the same select). It shows when "Nicht speichern" puts the copy back ([Restoring a copy](#restoring-a-copy)).
 - **"Nicht speichern"** closes the prompt, gives the focus back, and goes on inside its click: to the Open dialog, the picker, the dropped file, the New dialog, or the start screen. Before New it discards nothing until Create accepts the new plan ([New](#new)). What becomes of the plan's recovery copy is decided then too: it is deleted, replaced by the downloaded text or, for a restored plan, put back ([Recovery copies](#recovery-copies), [Restoring a copy](#restoring-a-copy)).
 - **"Speichern"** closes the prompt, gives the focus back and runs [Save](#save) inside its click; in the example that is Save as own file. Only when the save succeeded does the command go on:
@@ -84,6 +84,7 @@ Save writes the plan into its file and keeps its `id`.
 - **A drop's handle** is a promise. When it resolves, the handle replaces the promise in `app.file`.
 - **The example:** Save in the example is [Save as](#save-as).
 - **A plan created in the app** has no file until its first save, so its Save is Save as too, with a new `id`. So has a [restored](#restoring-a-copy) plan that was never saved.
+- **A rule set on screen:** Save keeps its `id` and raises its revision as for a plan. The save picker suggests `Base.revN.regeln.json` ([Names](#names)) and names the type "Regelwerk" ("Rule set", `ruleSet.pickerType`); the download takes that name too. After Save the hint line says "Als Revision {n} gespeichert." ("Saved as revision {n}."), or after a download "Revision {n} heruntergeladen als {name}." ("Downloaded revision {n} as {name}."). No [recovery copy](#recovery-copies) and no [revision record](files.md#revision-record) is written ([Editing a rule set](#editing-a-rule-set)).
 - **The hint line:** after a save, the hint line names the saved file, and says whether it was downloaded; the texts are under [Hint line](screen-sizes.md#hint-line). `app.file.saved` holds the time of the save and whether it was a download. `app.downloads` counts the downloads of the page session.
 
 ## Save as
@@ -93,7 +94,20 @@ Save as writes the plan as a new file: a new `id` from `crypto.randomUUID()` and
 - **The save picker:** where `showSaveFilePicker` is a function, Save as asks where to save, with the suggestion `ContractName_Year.urlaub.json` ([Names](#names)): the contract name in the UI language, and the year of the period's first month. It never writes through the file's handle.
 - **The download:** without the save picker, and after every failure other than the picker's cancel, the file downloads under the suggestion. After a download the file has no handle.
 - **The example:** after Save as, the plan is an own file and no longer the example.
+- **A rule set on screen:** Save as writes it as a new rule set, with a new `id` and revision 1. The save picker suggests `ContractName.regeln.json` (`ruleSetName`, [Names](#names)) with the type "Regelwerk"; the hint line names the file as for a plan.
 - Cancel, the handshake, waiting input and the hint line are as for [Save](#save).
+
+## Save as rule set
+
+Save as rule set writes the plan on screen as a new rule set file (`app.saveRuleSet` with a `RuleSetChoice`); what the rule set takes from the plan is in [Rule sets, Save as rule set](rule-sets.md#save-as-rule-set). The worker writes it with a new `id` and `revision` 1 (`ruleSetText`).
+
+- **The plan stays as it is:** it adds no undo step, and it changes neither `app.file` with its name and handle, nor the unsaved state, nor the [revision record](#revision-notes). The worker commits nothing.
+- **The save picker:** where `showSaveFilePicker` is a function, it asks where to save, with the suggestion `ContractName.regeln.json` ([Names](#names)), the contract name in the UI language, and the type "Regelwerk" ("Rule set", `ruleSet.pickerType`), `application/json` with `.json`. It never writes through the plan file's handle. The picker starts synchronously inside the click, before the first `await`, while the worker writes the text.
+- **The download:** without the save picker, and after every failure other than the picker's cancel, the file downloads under the suggestion. It counts in `app.downloads`, so the [download note](#download-note) shows after it as after a plan's download.
+- **Saving:** while the picker and the write run, `app.saving` is true, as for [Save](#save), so no Open, New or Close starts.
+- **Cancel:** a cancel in the save picker writes nothing.
+- **Waiting:** while a save runs, and when the worker died, it does nothing.
+- **The hint line:** it names the written file, and says whether it was downloaded ([Hint line](screen-sizes.md#hint-line)).
 
 ## Close
 
@@ -108,7 +122,7 @@ Save as writes the plan as a new file: a new `id` from `crypto.randomUUID()` and
 
 The window title and the toolbar show whether the plan has unsaved changes: `changed` in the plan state, which compares the plan with the file as opened or last saved ([Save](#save), "The handshake"). Every change makes the plan changed: its leave, and every edit of its terms (the contract's name, region, week, smallest leave unit, the period and the allowance) and of its calendar sources. Returning to the saved values, by undo or by editing a value back, makes it unchanged again, and so clears the marker.
 
-- **The window title:** "restlos" on the start screen. On the main screen "{Name} – restlos", and "• {Name} – restlos" with unsaved changes (`app.title`, `src/ui/App.svelte`). Name is the file's name, `app.file.name`, with its extension. The example has no file until it is saved, so its Name is the contract name in the UI language. A plan created in the app has no file until its first save either; its Name is "Neuer Plan" ("New plan", `plan.newName`), so its title is "• Neuer Plan – restlos". A plan [restored from its copy](#restoring-a-copy) has the copy's name, without a revision or an extension, until its first save: "• Plan – restlos". One that was never saved has no file, as `isNew` under [Restoring a copy](#restoring-a-copy) says, so its Name is "Neuer Plan", as for a plan created in the app.
+- **The window title:** "restlos" on the start screen. On the main screen "{Name} – restlos", and "• {Name} – restlos" with unsaved changes (`app.title`, `src/ui/App.svelte`). Name is the file's name, `app.file.name`, with its extension. The example has no file until it is saved, so its Name is the contract name in the UI language. A plan created in the app has no file until its first save either; its Name is "Neuer Plan" ("New plan", `plan.newName`), so its title is "• Neuer Plan – restlos". A plan [restored from its copy](#restoring-a-copy) has the copy's name, without a revision or an extension, until its first save: "• Plan – restlos". One that was never saved has no file, as `isNew` under [Restoring a copy](#restoring-a-copy) says, so its Name is "Neuer Plan", as for a plan created in the app. A rule set on screen has "{Name} (Regelwerk) – restlos" ("{Name} (rule set) – restlos", `app.titleRuleSet`), with its file's name ([Rule sets, On the page](rule-sets.md#on-the-page)).
 - **The status line:** beside the plan's title and period on the toolbar, a line in muted text (`plan.fileStatus` in `src/ui/screens/Toolbar.svelte`):
 
   | State | German | English |
@@ -128,7 +142,7 @@ The window title and the toolbar show whether the plan has unsaved changes: `cha
 
 ## Downloads
 
-`download` in `src/ui/files/writing.ts` takes the text, the name and the type of the file. A plan file, the file of a [recovery copy](#recovery-copies) and a settings file have the type `application/json`. A [calendar file](calendar-file.md#names) has `text/calendar;charset=utf-8`.
+`download` in `src/ui/files/writing.ts` takes the text, the name and the type of the file. A plan file, a rule set, the file of a [recovery copy](#recovery-copies) and a settings file have the type `application/json`. A [calendar file](calendar-file.md#names) has `text/calendar;charset=utf-8`.
 
 ## Download note
 
@@ -294,8 +308,9 @@ An empty cell can't happen. A restored plan follows [Restoring a copy](#restorin
   7. Appends `_` to the part before the first dot when it is a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`, in any case).
 - **`usableBase`:** is `safeBase` without step 6: it gives an empty text when nothing is left.
 - **`baseName`:** takes a file's name and removes, in this order, a final `.json`, a copy suffix such as `(1)` or ` (2)` at the end, a final `.urlaub` or `.regeln` and a final `.rev` with digits, all in any case. It then applies `safeBase`.
-- **`saveName`:** `Base.revN.urlaub.json`, with `Base` from `baseName` of the file's name and N the revision.
+- **`saveName`:** `Base.revN.urlaub.json`, with `Base` from `baseName` of the file's name and N the revision; for a rule set on screen `Base.revN.regeln.json`.
 - **`saveAsName`:** `ContractName_Year.urlaub.json`, with the contract name through `safeBase`. Without a contract name, or when nothing usable is left of it, the base is `restlos`.
+- **`ruleSetName`:** `ContractName.regeln.json`, with the contract name through `safeBase`, and `restlos` as for `saveAsName`.
 
 ## Opening
 
@@ -348,10 +363,10 @@ When a plan file opens and a [recovery copy](#recovery-copies) of the same plan 
 | --- | --- | --- | --- |
 | a plan with at least one Error | "Die Teile mit einem Fehler werden nicht geladen. Wenn du die Datei speicherst, fehlen sie darin." | Cancel, "Ohne diese Teile öffnen" ("Open without these parts") | Cancel |
 | a plan without an Error | none | OK | OK |
-| a rule set with at least one Error | the notice under [Rule sets](#rule-sets), with its sentence on Errors | Cancel, "Plan ohne diese Teile anlegen" ("Create a plan without these parts") | Cancel |
-| a rule set without an Error | the notice under [Rule sets](#rule-sets) | Cancel, "Plan damit anlegen" ("Create a plan from it") | Cancel |
+| a rule set with at least one Error | the notice under [Rule sets](#rule-sets), with its sentences on Errors | Cancel, "Ohne diese Teile bearbeiten" ("Edit without these parts"), "Plan ohne diese Teile anlegen" ("Create a plan without these parts") | Cancel |
+| a rule set without an Error | the notice under [Rule sets](#rule-sets) | Cancel, "Regelwerk bearbeiten" ("Edit rule set"), "Plan damit anlegen" ("Create a plan from it") | Cancel |
 
-The focus goes to Cancel on a file with an Error, else to the primary button: OK or "Plan damit anlegen". "Ohne diese Teile öffnen" and OK on a plan open it, or lead to the [page for a copy](#the-page-for-a-copy). "Plan damit anlegen" and "Plan ohne diese Teile anlegen" open the New dialog on the rule set ([Rule sets](#rule-sets)). On a plan file within a New run, the focus goes to "Andere Datei wählen…" ([Within a New run](#within-a-new-run)).
+The last button is the primary one. Within a [New run](#within-a-new-run) a rule set has no button for editing. The focus goes to Cancel on a file with an Error, else to the primary button: OK or "Plan damit anlegen". "Ohne diese Teile öffnen" and OK on a plan open it, or lead to the [page for a copy](#the-page-for-a-copy). "Plan damit anlegen" and "Plan ohne diese Teile anlegen" open the New dialog on the rule set; "Regelwerk bearbeiten" and "Ohne diese Teile bearbeiten" put it on screen ([Rule sets](#rule-sets)). On a plan file within a New run, the focus goes to "Andere Datei wählen…" ([Within a New run](#within-a-new-run)).
 
 ## Refusals
 
@@ -365,12 +380,25 @@ A refused file opens nothing. The dialog says why in one sentence; for `invalidC
 
 ## Rule sets
 
-A rule set runs the same two steps and shows the same list, without "Open without these parts". After the list comes the notice "Diese Datei ist ein Regelwerk. Du kannst damit einen Plan anlegen. Regelwerke bearbeiten kann restlos noch nicht." (`open.ruleSet`). A rule set without entries shows the notice alone.
+A rule set runs the same two steps and shows the same list, without "Open without these parts". After the list comes the notice "Diese Datei ist ein Regelwerk. Mit „Plan damit anlegen“ machst du daraus deinen Urlaubsplan. „Regelwerk bearbeiten“ ändert die Regeln selbst, für alle, die das Regelwerk bekommen." (in English: the file is a rule set, “Create a plan from it” makes the reader's leave plan from it, and “Edit rule set” changes the rules themselves, for everyone who gets the rule set; `open.ruleSet`). Within a [New run](#within-a-new-run) it is "Diese Datei ist ein Regelwerk. Du kannst damit einen Plan anlegen." (in English: the file is a rule set, and a plan can be created from it). A rule set without entries shows the notice alone.
 
-- **With an Error:** the notice starts with "Die Teile mit einem Fehler werden nicht übernommen." ("The parts with an Error aren't taken over.").
-- **The buttons** and the focus are in [the list](#the-list)'s table: Cancel, and "Plan damit anlegen" ("Create a plan from it", `open.createPlan`) or, with an Error, "Plan ohne diese Teile anlegen" ("Create a plan without these parts", `open.createWithout`).
+- **With an Error:** the notice starts with "Die Teile mit einem Fehler werden nicht übernommen." ("The parts with an Error aren't taken over."), names the buttons "Plan ohne diese Teile anlegen" and "Ohne diese Teile bearbeiten", and ends with "Speicherst du das Regelwerk, fehlen diese Teile auch in den Plänen, die daraus aktualisiert werden." (in English: once the rule set is saved, these parts are missing from the plans updated from it too); within a New run it has only its first sentence on Errors.
+- **The buttons** and the focus are in [the list](#the-list)'s table: Cancel, "Regelwerk bearbeiten" ("Edit rule set", `open.editRuleSet`) or, with an Error, "Ohne diese Teile bearbeiten" ("Edit without these parts", `open.editWithout`), and "Plan damit anlegen" ("Create a plan from it", `open.createPlan`) or, with an Error, "Plan ohne diese Teile anlegen" ("Create a plan without these parts", `open.createWithout`).
 - **"Plan damit anlegen" and "Plan ohne diese Teile anlegen"** close the open dialog and open the [New dialog](new-plan.md#dialog) on the rule set's worker, which keeps the rule set and sends the setup data. The plan on screen stays until Create accepts the new plan. A New run ends here.
 - **Cancel and Escape:** the new worker stops. On plain Open the dialog closes and the screen before stays; within a New run the ways-in page opens again.
+
+### Editing a rule set
+
+"Regelwerk bearbeiten" and "Ohne diese Teile bearbeiten" (`app.editRuleSet`) put the rule set on screen in place of the plan, as a document of its own ([Rule sets, The rule set on screen](rule-sets.md#the-rule-set-on-screen)).
+
+- **The year:** the page sends `editRuleSet` with the year New's year select starts with (`setupYear` in `src/ui/files/new-setup.ts`, from today's month). The list stays in the dialog until the worker answers; meanwhile its buttons for editing and for creating a plan are [unavailable for a moment](controls.md#buttons) (`ariaDisabled`, `app.editingRuleSet`) and do nothing, and Cancel stops the worker.
+- **The screen:** the rule set replaces the plan on screen as an accepted plan file does: the plan's worker stops, the main screen shows, and `app.file` names the picked file. It is not new (`app.isNew` false), so there is no [first-save note](#first-save-note).
+- **The handle:** "Regelwerk bearbeiten" keeps the picked file's handle, with the early write permission of a plan's open, so [Save](#save) writes into that file. "Ohne diese Teile bearbeiten" keeps none, for the reason of [Open without these parts](#open-without-these-parts).
+- **No copies, no record:** a rule set on screen has no [recovery copy](#recovery-copies), none is offered for it, and the [revision record](files.md#revision-record) is neither read nor written for it, so it has no [revision note](#revision-notes). The worker is never asked for its fingerprint or a snapshot.
+- **A refused year:** when the sources give more than 50,000 days in that year, the dialog shows the refusal `limitExceeded` with `sourceDays` ([Refusals](#refusals)), and the plan on screen stays. Any other failure shows `failed`.
+- **The preview year:** `app.previewYear(year)` shows the rule set in another calendar year; it returns true, or the reason when the worker refused the year, which then stays.
+- **Unsaved changes:** the [prompt](#unsaved-changes) before Open, New and Close names the rule set, and the browser asks before the tab closes, as for a plan ([Unsaved state](#unsaved-state)).
+- **Within a New run** the rule set is only for a plan: there is no button for editing.
 
 ### Within a New run
 

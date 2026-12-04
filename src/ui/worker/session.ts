@@ -6,9 +6,12 @@
 // two steps: writing the text, then committing once the page has written it; building a new plan from the setup,
 // with the holiday data the setup shows, or from the rule set read before; writing next year's file; reading an iCal
 // file and adding its chosen groups as a calendar source; reading another plan's file and adding or replacing it as
-// leave from another plan; the events of the plan's calendar file; and the plan's own templates.
+// leave from another plan; reading a rule set, checking and applying an update of the plan from it, and writing
+// the plan as a new rule set; the events of the plan's calendar file; the plan's own templates; and a rule set held on
+// screen for editing, as a plan without leave over a preview year that is never saved.
 // Pure: the message loop lives in serve.ts, the worker wiring (`self`) in engine-worker.ts.
 import { countries } from "../../data/holidays/index.ts";
+import { calendarYear } from "../../engine/counting/period.ts";
 import { computePlan, periodBounds } from "../../engine/counting/plan.ts";
 import type { DayResult, PlanResult, Problem } from "../../engine/counting/plan.ts";
 import type { LeaveDay, PlanInput, PlanPeriod } from "../../engine/counting/types.ts";
@@ -24,7 +27,7 @@ import { imageKey } from "../../engine/file/image-key.ts";
 import type { IcsGroup, IcsHalves, IcsRead } from "../../engine/file/ics.ts";
 import { sourceFromIcs, type IcsChoice } from "../../engine/file/ics-source.ts";
 import { LIMITS, utf8Length } from "../../engine/file/limits.ts";
-import { planInput } from "../../engine/file/model.ts";
+import { planInput, sourceDaysFit } from "../../engine/file/model.ts";
 import {
   BuildError,
   newPlanFile,
@@ -37,9 +40,10 @@ import {
 } from "../../engine/file/new.ts";
 import { importOtherPlan, type OtherPlanImport } from "../../engine/file/other-plan.ts";
 import { readFile } from "../../engine/file/read.ts";
-import { fitsMinUnit } from "../../engine/file/read-plan.ts";
-import { prepareSave, writeContract, writeFile, writeRangeMonths, writeSource, writeTemplate } from "../../engine/file/write.ts";
-import type { ReportEntry, ReportSubject } from "../../engine/file/report.ts";
+import { checkPeriod, fitsMinUnit } from "../../engine/file/read-plan.ts";
+import { ruleSetDiff, type ContractField, type PartRow, type RowKey } from "../../engine/file/rule-set-diff.ts";
+import { isPersonal, prepareSave, toRuleSet, writeContract, writeFile, writeRangeMonths, writeSource, writeTemplate, type RuleSetChoice } from "../../engine/file/write.ts";
+import type { ReadResult, ReportEntry, ReportSubject } from "../../engine/file/report.ts";
 import { SEVERITY, type Severity } from "../../engine/file/severity.ts";
 import type { AnyFile, FileSource, OtherPlanRef, PlanFile, RuleSetFile, Template, Text } from "../../engine/file/types.ts";
 import type { CountryData } from "../../engine/holidays/types.ts";
@@ -53,6 +57,7 @@ import {
   MAX_OFF_UNIT,
   type CheckHint,
   type CountryMeta,
+  type FieldValue,
   type DirectRequest,
   type Hint,
   type IcsAddSetup,
@@ -77,7 +82,11 @@ import {
   type PlanState,
   type PrintOverview,
   type Response,
+  type RuleSetCheck,
   type RuleSetMeta,
+  type RuleSetReadOutcome,
+  type RuleSetRowView,
+  type RuleSetView,
   type SaveMode,
   type SettingsCheck,
   type SourceExportRefusal,
@@ -98,6 +107,32 @@ const { crypto } = globalThis as unknown as { readonly crypto: { randomUUID(): s
 
 /** The problems of leave on days or time off, which a settings check counts. */
 const FREE_PROBLEMS: ReadonlySet<Problem["code"]> = new Set(["leaveWithoutRequiredWork", "leaveOnFreeTime"]);
+
+/**
+ * The leave days of `file` whose amount its smallest leave unit doesn't divide, by the reader's test: the first
+ * `MAX_OFF_UNIT` by date and the count of all.
+ */
+function offUnitOf(file: PlanFile): Pick<SettingsCheck, "offUnit" | "offUnitCount"> {
+  const { minUnit } = file.contract;
+  const offUnit: DayNumber[] = [];
+  let offUnitCount = 0;
+  // The plan's leave days are sorted by date.
+  for (const { day, take } of file.plan.days) {
+    if (fitsMinUnit(take, minUnit)) continue;
+    offUnitCount++;
+    if (offUnit.length < MAX_OFF_UNIT) offUnit.push(day);
+  }
+  return { offUnit, offUnitCount };
+}
+
+/** The days with leave on days or time off in `after` that `before` has no such problem on. */
+function freeDaysOf(before: PlanResult, after: PlanResult): number {
+  const was = new Set<DayNumber>();
+  for (const problem of before.problems) if (FREE_PROBLEMS.has(problem.code)) was.add(problem.day);
+  const now = new Set<DayNumber>();
+  for (const problem of after.problems) if (FREE_PROBLEMS.has(problem.code) && !was.has(problem.day)) now.add(problem.day);
+  return now.size;
+}
 
 /** The most undo steps a session keeps; the oldest goes first. */
 export const MAX_UNDO_STEPS = 200;
@@ -169,10 +204,15 @@ function sameTemplates(a: readonly Template[], b: readonly Template[]): boolean 
   return a.every((template, i) => samePart(template, b[i] as Template, (t) => writeTemplate(t, true)));
 }
 
-/** Whether the terms, the sources and the templates of two plan files mean the same; the leave is compared apart. */
+/**
+ * Whether the terms, the sources, the templates, the rule set recorded and the colour scheme of two plan files mean
+ * the same; the leave is compared apart.
+ */
 function sameTerms(a: PlanFile, b: PlanFile): boolean {
   return (
     a.plan.allowance === b.plan.allowance &&
+    (a.ruleSet === b.ruleSet || JSON.stringify(a.ruleSet) === JSON.stringify(b.ruleSet)) &&
+    (a.theme === b.theme || JSON.stringify(a.theme) === JSON.stringify(b.theme)) &&
     samePart(a.plan.range, b.plan.range, writeRangeMonths) &&
     samePart(a.contract, b.contract, (c) => writeContract(c, true)) &&
     sameSources(a.sources, b.sources) &&
@@ -191,10 +231,11 @@ const LOOKS_ONLY: ReadonlySet<StepLabel["kind"]> = new Set(["sourceColor", "sour
 /** The edits whose consecutive steps on the same source merge into one. */
 const MERGING: ReadonlySet<StepLabel["kind"]> = new Set(["sourceRename", "sourceColor"]);
 
-/** The label of an edit's step. */
-function labelOf(edit: PlanEdit, name: Text): StepLabel {
+/** The label of an edit's step; a settings edit of the rule set on screen (`ruleSet`) is the rule set's. */
+function labelOf(edit: PlanEdit, name: Text, ruleSet: boolean): StepLabel {
   switch (edit.kind) {
     case "settings":
+      return { kind: ruleSet ? "ruleSetSettings" : "settings" };
     case "sourceMove":
       return { kind: edit.kind };
     default:
@@ -210,6 +251,7 @@ function sourceOf(edit: PlanEdit): string | undefined {
     case "templateReplace":
     case "templateRemove":
     case "templateImages":
+    case "ruleSetUpdate":
       return undefined;
     case "sourceAdd":
       return edit.source.id;
@@ -258,11 +300,16 @@ function stretchAt(result: PlanResult, day: DayNumber): Hint["stretch"] {
   );
 }
 
-function metaOf(file: PlanFile, example: boolean): PlanMeta {
+/**
+ * What the page sees of `file`, the document as the counting sees it (`viewOf`): a plan, or with `previewYear` a
+ * rule set.
+ */
+function metaOf(file: PlanFile, example: boolean, previewYear: number | undefined): PlanMeta {
   const { region } = file.contract;
   const country = Object.hasOwn(countries, region.country) ? countries[region.country] : undefined;
   if (!country) throw new RangeError("Unknown country");
   return {
+    ...(previewYear === undefined ? { kind: "plan" } : { kind: "ruleSet", previewYear }),
     name: file.contract.name,
     countryNameKey: country.nameKey,
     regionNameKey: country.regions.find((r) => r.id === region.state)?.nameKey,
@@ -316,6 +363,89 @@ function listOf(report: readonly ReportEntry[], hints: readonly CheckHint[], ski
   };
 }
 
+/** The reader's refusal as the open dialog shows it; `list` only for `invalidCore`, every Error reading found. */
+function openRefusalOf(read: Extract<ReadResult, { ok: false }>): OpenRefusal {
+  const { code, path, data } = read.refusal;
+  return {
+    code,
+    ...(path === undefined ? {} : { path }),
+    ...(data === undefined ? {} : { data }),
+    ...(code === "invalidCore" ? { list: listOf(read.report, [], false) } : {}),
+  };
+}
+
+/** The value of a contract field of `file`, as the update dialog shows it. */
+function fieldValue(file: AnyFile, field: ContractField): FieldValue {
+  const { contract } = file;
+  switch (field) {
+    case "name":
+    case "description":
+      return { field, value: contract[field] };
+    case "minUnit":
+      return { field, value: contract.minUnit };
+    case "week":
+      return { field, value: contract.week };
+    case "place":
+      return { field, state: contract.region.state, options: contract.region.options };
+    case "theme":
+      return { field };
+  }
+}
+
+/** A part's id with the name the update dialog shows of it: a rule's label, a source's or template's name. */
+type Named = ReadonlyMap<string, Text | undefined>;
+
+const namesOf = (parts: readonly { readonly id: string; readonly name?: Text; readonly label?: Text }[]): Named =>
+  new Map(parts.map((part) => [part.id, part.name ?? part.label]));
+
+/**
+ * What the update dialog shows of the difference between `plan` and `ruleSet`: one row per row of the difference,
+ * in its order. A part row names the part as the plan has it for `differs` and `gone` and as the rule set has it
+ * for `missing`.
+ */
+function ruleSetView(plan: PlanFile, ruleSet: RuleSetFile): RuleSetView {
+  const diff = ruleSetDiff(plan, ruleSet);
+  const planNames = { rules: namesOf(plan.contract.rules), sources: namesOf(plan.sources), templates: namesOf(plan.templates) };
+  const ruleSetNames = { rules: namesOf(ruleSet.contract.rules), sources: namesOf(ruleSet.sources), templates: namesOf(ruleSet.templates) };
+  const contract = diff.contract.map(
+    ({ key, field, checked }): RuleSetRowView => ({
+      key,
+      group: "contract",
+      kind: "field",
+      own: false,
+      checked,
+      name: undefined,
+      id: undefined,
+      aspects: [],
+      inRuleSet: fieldValue(ruleSet, field),
+      inPlan: fieldValue(plan, field),
+    }),
+  );
+  const parts = diff.parts.map(
+    ({ key, list, id, kind, own, checked, aspects }: PartRow): RuleSetRowView => ({
+      key,
+      group: list,
+      kind,
+      own,
+      checked,
+      name: (kind === "missing" ? ruleSetNames : planNames)[list].get(id),
+      id,
+      aspects,
+    }),
+  );
+  return {
+    ruleSet: { id: ruleSet.id, name: ruleSet.contract.name, revision: ruleSet.revision },
+    planRuleSet: plan.ruleSet === undefined ? undefined : { id: plan.ruleSet.id, name: plan.ruleSet.name, revision: plan.ruleSet.revision },
+    relation: diff.relation,
+    recordable: diff.recordable,
+    rows: [...contract, ...parts],
+    unchanged: diff.unchanged,
+  };
+}
+
+/** The keys of the rows that start chosen. */
+const checkedKeys = (view: RuleSetView): RowKey[] => view.rows.filter((row) => row.checked).map((row) => row.key);
+
 /**
  * The text of a file the worker built, written once. Throws a BuildError with `reason: "tooLarge"` when the text
  * is larger than the reader takes (`LIMITS.fileBytes`), so the worker never hands out a file it would refuse to
@@ -338,6 +468,47 @@ function ruleSetMeta(file: RuleSetFile): RuleSetMeta {
     week,
     minUnit,
   };
+}
+
+/**
+ * The document on screen as the counting, the meta and the iCal read see it: a plan as it is; with `previewYear`,
+ * a rule set's document with the preview year's period, 1 January to 31 December. The history keeps the
+ * document's own fixed period, so the preview year is never an undo step, never a change and never written.
+ */
+function viewOf(file: PlanFile, previewYear: number | undefined): PlanFile {
+  return previewYear === undefined ? file : { ...file, plan: { ...file.plan, range: calendarYear(previewYear) } };
+}
+
+/**
+ * The period of the preview year `year`; refuses a year out of range (`range`) and a year in whose computation
+ * window one of `sources` has more days than the limit (`sourceDays`).
+ */
+function previewRange(year: number, sources: readonly (readonly FileSource[])[]): PlanFile["plan"]["range"] {
+  let range: PlanFile["plan"]["range"];
+  try {
+    range = calendarYear(year);
+    checkPeriod(range);
+  } catch (error) {
+    if (error instanceof RangeError) throw new EditError("range", error.message);
+    throw error;
+  }
+  if (sources.some((list) => !sourceDaysFit(list, range))) throw new EditError("sourceDays", "The sources have too many days for this year");
+  return range;
+}
+
+/**
+ * The document a rule set is held in on screen: a plan file with the rule set's parts and an empty plan, allowance
+ * 0, no leave, overrides or notes, whose period is fixed at `range`.
+ */
+function ruleSetDocument(ruleSet: RuleSetFile, range: PlanFile["plan"]["range"]): PlanFile {
+  const { id, revision, contract, sources, templates, theme } = ruleSet;
+  return { kind: "plan", id, revision, contract, sources, templates, theme, plan: { range, allowance: 0, days: [], overrides: [], notes: [] } };
+}
+
+/** The rule set a rule set's document stands for: its parts as they are, without the plan. */
+function ruleSetFromDocument(file: PlanFile): RuleSetFile {
+  const { id, revision, contract, sources, templates, theme } = file;
+  return { kind: "ruleSet", id, revision, contract, sources, templates, theme };
 }
 
 /** A country of the holiday data as the setup shows it: plain objects, the work week in units. */
@@ -508,17 +679,26 @@ interface Opened {
   result: PlanResult;
   /** The last comparison of the current step's terms with the baseline, reused while neither changes. */
   terms: { readonly step: PlanFile; readonly baseline: PlanFile; readonly same: boolean } | undefined;
+  /**
+   * For a rule set on screen: the calendar year the counting, the meta and the iCal read see it in (`viewOf`);
+   * undefined for a plan. It lives outside the history.
+   */
+  previewYear: number | undefined;
 }
 
 export class Session {
   #open: Opened | undefined;
   #reading: Reading | undefined;
-  /** The rule set the last open read, kept for one `plan`. */
+  /** The rule set the last open read, kept for one `plan` or `editRuleSet`. */
   #ruleSet: RuleSetFile | undefined;
+  /** Whether the read report of the rule set kept has an Error, so the rule set on screen lacks what was dropped. */
+  #ruleSetDropped = false;
   /** The last successful iCal read; an open, a `create` and an `icsRead` with text that is refused drop it. */
   #ics: KeptIcs | undefined;
   /** The last read of another plan; an open, a `create` and an `otherPlanRead` that is refused drop it. */
   #otherPlan: KeptOtherPlan | undefined;
+  /** The last rule set read for an update; an open, a `create` and a `ruleSetRead` that is refused drop it. */
+  #ruleSetRead: RuleSetFile | undefined;
   #tokens = 0;
 
   /**
@@ -533,16 +713,7 @@ export class Session {
   read(text: string, example: boolean, as: OpenedAs = "saved"): { readonly refused: OpenRefusal } | { readonly total: number } {
     this.#clear();
     const read = readFile(text);
-    if (!read.ok) {
-      const { code, path, data } = read.refusal;
-      const refusal: OpenRefusal = {
-        code,
-        ...(path === undefined ? {} : { path }),
-        ...(data === undefined ? {} : { data }),
-        ...(code === "invalidCore" ? { list: listOf(read.report, [], false) } : {}),
-      };
-      return { refused: refusal };
-    }
+    if (!read.ok) return { refused: openRefusalOf(read) };
     const total = checkCount(read.file);
     this.#reading = {
       file: read.file,
@@ -591,6 +762,7 @@ export class Session {
     const { file } = reading;
     if (file.kind !== "plan") {
       this.#ruleSet = file;
+      this.#ruleSetDropped = list.counts.error > 0;
       return { kind: "ruleSet", list, ruleSet: ruleSetMeta(file) };
     }
     // Every Error of the report is in the list's counts; the check's hints are only Warnings.
@@ -636,6 +808,40 @@ export class Session {
   }
 
   /**
+   * Opens the rule set the last open read as the document on screen, previewed in `year`: a plan without leave
+   * over the year, whose meta says `ruleSet`. It counts as changed until its first save when the read report had
+   * an Error. Throws without a rule set, and an EditError for a year out of range (`range`) or one in which the
+   * sources have more days than the limit (`sourceDays`); a refusal changes nothing, so the rule set stays kept.
+   */
+  editRuleSet(year: number): OpenedFile {
+    const ruleSet = this.#ruleSet;
+    if (!ruleSet) throw new Error("No rule set was read");
+    const range = previewRange(year, [ruleSet.sources]);
+    this.#openModel(ruleSetDocument(ruleSet, range), false, this.#ruleSetDropped, false, year);
+    return { kind: "plan", state: this.#state(), list: listOf([], [], false) };
+  }
+
+  /**
+   * Shows the rule set on screen in the calendar year `year`: computes it again, adds no undo step and leaves
+   * `changed` as it is. Throws for a plan, and an EditError for a year out of range (`range`) or one in which the
+   * sources of any step of the history have more days than the limit (`sourceDays`); the year then stays.
+   */
+  previewYear(year: number): PlanState {
+    const open = this.#current();
+    if (open.previewYear === undefined) throw new Error("A plan has no preview year");
+    // Every step must still compute after an undo or a redo; steps share their sources unless they edited them.
+    previewRange(year, [...new Set(open.history.map((step) => step.file.sources))]);
+    const { file } = this.#step();
+    const view = viewOf(file, year);
+    const input = planInput(view);
+    const result = computePlan(input);
+    const meta = metaOf(view, open.meta.example, year);
+    open.previewYear = year;
+    this.#show({ file, input, meta, result });
+    return this.#state();
+  }
+
+  /**
    * Next year's file as text, from the plan as it is on screen with its edits, with a new id. With `include`, it gets the
    * plan as it is on screen, with the current leave, as a source of leave from another plan; `left` says why
    * that source is left out, also when only the source takes the file over the size limit (`tooLarge`). Leaves
@@ -643,6 +849,7 @@ export class Session {
    * have too many days for the new period, and when the file without the source is larger than a file may be.
    */
   next(setup: NextSetup, include: boolean): NextFile {
+    this.#planOnly("next year's file");
     const id = crypto.randomUUID();
     let previous: PreviousPlan | undefined;
     let refused = false;
@@ -667,13 +874,18 @@ export class Session {
     return left === undefined ? { text } : { text, left };
   }
 
-  /** Forgets the open plan, the file being read, the rule set kept, the last iCal read and the last read of another plan. */
+  /**
+   * Forgets the open plan, the file being read, the rule set kept, the last iCal read, the last read of another plan
+   * and the rule set read for an update.
+   */
   #clear(): void {
     this.#open = undefined;
     this.#reading = undefined;
     this.#ruleSet = undefined;
+    this.#ruleSetDropped = false;
     this.#ics = undefined;
     this.#otherPlan = undefined;
+    this.#ruleSetRead = undefined;
   }
 
   /** Opens a plan the worker built, unsaved, with an empty list: the path of `create` and `plan`. */
@@ -684,17 +896,19 @@ export class Session {
   }
 
   /**
-   * Opens the plan's model: the one path of `finish`, `create` and `plan`. Builds the model first and only then
-   * replaces what the session held, so a model that throws changes nothing.
+   * Opens the plan's model: the one path of `finish`, `create`, `plan` and `editRuleSet`, which gives
+   * `previewYear`. Builds the model first and only then replaces what the session held, so a model that throws
+   * changes nothing.
    */
-  #openModel(file: PlanFile, example: boolean, unsaved: boolean, neverSaved: boolean): void {
-    const input = planInput(file);
+  #openModel(file: PlanFile, example: boolean, unsaved: boolean, neverSaved: boolean, previewYear?: number): void {
+    const view = viewOf(file, previewYear);
+    const input = planInput(view);
     const opened: Opened = {
       file,
       fingerprint: undefined,
       built: file,
       input,
-      meta: metaOf(file, example),
+      meta: metaOf(view, example, previewYear),
       unsaved,
       neverSaved,
       saving: undefined,
@@ -703,6 +917,7 @@ export class Session {
       fresh: undefined,
       result: computePlan(input),
       terms: undefined,
+      previewYear,
     };
     this.#clear();
     this.#open = opened;
@@ -718,6 +933,7 @@ export class Session {
    * day add no step.
    */
   apply(changes: readonly LeaveChange[]): PlanState {
+    this.#planOnly("leave");
     const { file } = this.#step();
     const { leave, altered } = applyChanges(file.plan.days, changes);
     if (altered.length === 0) return this.#state();
@@ -733,9 +949,19 @@ export class Session {
    * dropped. Throws an EditError for an edit the reader would refuse, and the plan stays as it was.
    */
   edit(edit: PlanEdit, names: { readonly de: string; readonly en: string }): PlanState {
+    return this.#edit(edit, { de: names.de, en: names.en });
+  }
+
+  /** The label an edit's step gets, as `edit` gives it; `names` as `edit` takes them. */
+  labelOf(edit: PlanEdit, names: Text): StepLabel {
+    return labelOf(edit, names, this.#current().previewYear !== undefined);
+  }
+
+  /** `edit` with the label's name as it is. */
+  #edit(edit: PlanEdit, name: Text): PlanState {
     const open = this.#current();
     const before = this.#step();
-    const file = applyEdit(before.file, edit);
+    const file = this.#applied(before.file, edit);
     // An edit never changes the leave, so the terms, the sources and the templates say whether anything changed.
     if (file === before.file || sameTerms(file, before.file)) return this.#state();
     const source = sourceOf(edit);
@@ -750,7 +976,7 @@ export class Session {
       this.#show(model);
       return this.#state();
     }
-    const label = merge ? before.label : labelOf(edit, { de: names.de, en: names.en });
+    const label = merge ? before.label : this.labelOf(edit, name);
     const step: Step = source === undefined ? { file, label } : { file, label, source };
     this.#push(step, LOOKS_ONLY.has(edit.kind), merge);
     open.fresh = step;
@@ -764,7 +990,7 @@ export class Session {
    * Throws without a kept text and without an open plan.
    */
   icsRead(options: IcsReadOptions): IcsReadOutcome {
-    const range = this.#step().file.plan.range;
+    const range = this.#view(this.#step().file).plan.range;
     const text = options.text ?? this.#ics?.text;
     if (text === undefined) throw new Error("No iCal file was read");
     const { zone, from, to, halves } = options;
@@ -802,6 +1028,7 @@ export class Session {
    * aren't taken, given when above 0. Throws without an open plan.
    */
   otherPlanRead(text: string, unnamed: string): OtherPlanReadOutcome {
+    this.#planOnly("leave from another plan");
     const current = this.#currentFile();
     // The lookup tells which source holds the plan read; the import asks it once, with the read file's id.
     const found: { source?: OtherPlanSource | undefined } = {};
@@ -841,6 +1068,7 @@ export class Session {
    * a kept read, and an EditError for a source `applyEdit` refuses; the plan then stays as it was.
    */
   otherPlanAdd(setup: OtherPlanSetup, names: { readonly de: string; readonly en: string }): PlanState {
+    this.#planOnly("leave from another plan");
     const kept = this.#otherPlan;
     if (kept === undefined) throw new Error("No other plan was read");
     const source: OtherPlanSource = {
@@ -861,9 +1089,92 @@ export class Session {
    * kept read, and an EditError for an edit `applyEdit` refuses.
    */
   otherPlanReplace(source: string, names: { readonly de: string; readonly en: string }): PlanState {
+    this.#planOnly("leave from another plan");
     const kept = this.#otherPlan;
     if (kept === undefined) throw new Error("No other plan was read");
     return this.edit({ kind: "sourceReplace", id: source, plan: kept.plan, entries: kept.entries }, names);
+  }
+
+  /**
+   * Reads a rule set for an update of the current step's plan and keeps it when it is taken: what it would change
+   * (`ruleSetDiff`) and the check of the rows that start chosen. Refuses a plan file (`notRuleSet`), a rule set whose
+   * report has an Error (`errors`, with those entries) and a text the reader refuses, as an open does; a refused read
+   * keeps no rule set. A rule set whose rows that start chosen give an update `applyEdit` refuses is kept, with
+   * `refused`, the reason, in place of the check, so other rows can be chosen. Throws without an open plan.
+   */
+  ruleSetRead(text: string): RuleSetReadOutcome {
+    this.#planOnly("update from a rule set");
+    this.#ruleSetRead = undefined;
+    const plan = this.#step().file;
+    const read = readFile(text);
+    if (!read.ok) return { ok: false, refusal: openRefusalOf(read) };
+    if (read.file.kind !== "ruleSet") return { ok: false, refusal: { code: "notRuleSet" } };
+    const errors = read.report.filter((entry) => SEVERITY[entry.code] === "error");
+    if (errors.length > 0) return { ok: false, refusal: { code: "errors", report: errors } };
+    const ruleSet = read.file;
+    const view = ruleSetView(plan, ruleSet);
+    let check: RuleSetCheck;
+    try {
+      check = this.#ruleSetCheck(ruleSet, checkedKeys(view));
+    } catch (error) {
+      if (!(error instanceof EditError)) throw error;
+      this.#ruleSetRead = ruleSet;
+      return { ok: true, view, refused: error.reason };
+    }
+    this.#ruleSetRead = ruleSet;
+    return { ok: true, view, check };
+  }
+
+  /**
+   * What an update of the current step's plan from the kept rule set with the `chosen` rows would do, without making
+   * it; with nothing to record, that of the plan as it is. Throws without a kept rule set, and an EditError for an
+   * update over a limit.
+   */
+  ruleSetCheck(chosen: readonly RowKey[]): RuleSetCheck {
+    this.#planOnly("update from a rule set");
+    return this.#ruleSetCheck(this.#keptRuleSet(), chosen);
+  }
+
+  /**
+   * Applies the `chosen` rows of the kept rule set to the plan as one undo step, labelled `ruleSetUpdate` with the
+   * rule set's name, else its id. Throws without a kept rule set, and an EditError for an update `applyEdit` refuses,
+   * `noChoice` among them; the plan then stays as it was.
+   */
+  ruleSetUpdate(chosen: readonly RowKey[]): PlanState {
+    this.#planOnly("update from a rule set");
+    const ruleSet = this.#keptRuleSet();
+    return this.#edit({ kind: "ruleSetUpdate", ruleSet, chosen }, ruleSet.contract.name ?? ruleSet.id);
+  }
+
+  /**
+   * The current step's plan written as a new rule set with `choice` (`toRuleSet`), and its contract's name; changes
+   * nothing, also while a save runs.
+   */
+  ruleSetText(choice: RuleSetChoice): { readonly text: string; readonly name: Text | undefined } {
+    this.#planOnly("new rule set from a plan");
+    const file = this.#currentFile();
+    return { text: writeFile(toRuleSet(file, crypto.randomUUID(), choice)), name: file.contract.name };
+  }
+
+  #keptRuleSet(): RuleSetFile {
+    if (this.#ruleSetRead === undefined) throw new Error("No rule set was read for an update");
+    return this.#ruleSetRead;
+  }
+
+  #ruleSetCheck(ruleSet: RuleSetFile, chosen: readonly RowKey[]): RuleSetCheck {
+    const { result } = this.#current();
+    const plan = this.#step().file;
+    let file: PlanFile;
+    try {
+      file = applyEdit(plan, { kind: "ruleSetUpdate", ruleSet, chosen });
+    } catch (error) {
+      if (!(error instanceof EditError && error.reason === "noChoice")) throw error;
+      file = plan;
+    }
+    const after = file === plan ? result : computePlan({ ...planInput(file), leave: file.plan.days });
+    // The reader keeps leave off the unit, so only a changed unit counts it, as `settingsCheck` does.
+    const offUnit = file.contract.minUnit === plan.contract.minUnit ? { offUnit: [], offUnitCount: 0 } : offUnitOf(file);
+    return { before: result.totals.remaining, after: after.totals.remaining, freeDays: freeDaysOf(result, after), ...offUnit };
   }
 
   /**
@@ -877,7 +1188,7 @@ export class Session {
    */
   settingsCheck(edit: SettingsEdit): SettingsCheck {
     const current = this.#currentFile();
-    const file = applyEdit(current, edit);
+    const file = this.#applied(current, edit);
     const { days } = file.plan;
     let outside = 0;
     if (edit.range !== undefined) {
@@ -888,27 +1199,9 @@ export class Session {
         if (wasIn && (day < after.from || day > after.to)) outside++;
       }
     }
-    const offUnit: DayNumber[] = [];
-    let offUnitCount = 0;
-    if (edit.minUnit !== undefined) {
-      const { minUnit } = file.contract;
-      // The plan's leave days are sorted by date.
-      for (const { day, take } of days) {
-        if (fitsMinUnit(take, minUnit)) continue;
-        offUnitCount++;
-        if (offUnit.length < MAX_OFF_UNIT) offUnit.push(day);
-      }
-    }
-    let freeDays = 0;
-    if (edit.week !== undefined || edit.state !== undefined || edit.options !== undefined) {
-      const before = new Set<DayNumber>();
-      for (const problem of this.#current().result.problems) if (FREE_PROBLEMS.has(problem.code)) before.add(problem.day);
-      const after = new Set<DayNumber>();
-      for (const problem of computePlan({ ...planInput(file), leave: days }).problems) {
-        if (FREE_PROBLEMS.has(problem.code) && !before.has(problem.day)) after.add(problem.day);
-      }
-      freeDays = after.size;
-    }
+    const { offUnit, offUnitCount } = edit.minUnit === undefined ? { offUnit: [], offUnitCount: 0 } : offUnitOf(file);
+    const counts = edit.week !== undefined || edit.state !== undefined || edit.options !== undefined;
+    const freeDays = counts ? freeDaysOf(this.#current().result, computePlan({ ...planInput(this.#view(file)), leave: days })) : 0;
     return { outside, offUnit, offUnitCount, freeDays };
   }
 
@@ -932,15 +1225,18 @@ export class Session {
 
   /**
    * The current step's file, written for saving: Save raises the revision, Save as ("copy") gives a new id and
-   * revision 1. Commits nothing: the page sends `saved` with the token once it has written the text.
+   * revision 1. A rule set on screen is written as the rule set it is (`kind: "ruleSet"`), without its document's
+   * plan and without the preview year. Commits nothing: the page sends `saved` with the token once it has written
+   * the text.
    */
   save(mode: SaveMode): Written {
     const open = this.#current();
     const copy = mode === "copy";
     const file = prepareSave(this.#currentFile(), copy ? crypto.randomUUID() : undefined) as PlanFile;
-    const text = writeFile(file);
+    const out: AnyFile = open.previewYear === undefined ? file : ruleSetFromDocument(file);
+    const text = writeFile(out);
     const token = ++this.#tokens;
-    const written = fingerprint(file);
+    const written = fingerprint(out);
     open.saving = { token, file, fingerprint: written, copy };
     return { text, fileId: file.id, revision: file.revision, fingerprint: written, token };
   }
@@ -967,6 +1263,7 @@ export class Session {
 
   /** The id, revision and fingerprint of the file as opened or last saved; edits and unconfirmed saves don't change them. */
   fingerprint(): PlanIdentity {
+    this.#planOnly("revision record");
     const open = this.#current();
     const { file } = open;
     open.fingerprint ??= fingerprint(file);
@@ -975,12 +1272,14 @@ export class Session {
 
   /** The current step's file with the id and revision of the base, whether it is changed, and the base; commits nothing. */
   snapshot(): Snapshot {
+    this.#planOnly("recovery copy");
     const base = this.fingerprint();
     return { text: writeFile(this.#currentFile()), changed: this.#changed(), base };
   }
 
   /** The events of the calendar file of the current step, with the half-day times in `zone`; commits nothing. */
   icsEvents(options: IcsEventOptions, halves: IcsHalves, zone: string): IcsExport {
+    this.#planOnly("calendar file");
     const open = this.#current();
     const { plan } = this.#step().file;
     const { events, leftOut } = icsEvents(open.result, plan.days, options);
@@ -999,6 +1298,7 @@ export class Session {
 
   /** The leave overview of the current step, with the lines for the `ticked` row ids, or for all rows without them; commits nothing. */
   printOverview(ticked: readonly string[] | undefined): PrintOverview {
+    this.#planOnly("leave overview");
     const plan = overviewRows(this.#current().result);
     return { ...plan, ...overviewLines(plan, new Set(ticked ?? plan.rows.map((row) => row.id))) };
   }
@@ -1020,7 +1320,7 @@ export class Session {
     for (const { year, month } of [months.from, months.to]) daysInMonth(year, month); // throws RangeError for a bad month
     const index = ({ year, month }: PlanPeriod["from"]): number => year * 12 + month;
     if (index(months.from) > index(months.to)) throw new SourceExportError("monthsOrder");
-    const { events, leftOut } = sourceEvents(source, file.plan.range, months);
+    const { events, leftOut } = sourceEvents(source, this.#view(file).plan.range, months);
     if (readBackEntries(events) > SOURCE_EXPORT_ENTRIES) throw new SourceExportError("tooManyEvents");
     const placed = placeSourceEvents({ planId: open.file.id, sourceId: source.id }, events, halves, zone);
     return {
@@ -1104,9 +1404,10 @@ export class Session {
       const result = looksOnly ? open.result : this.#compute(file.plan.days);
       return { file: open.built, input: open.input, meta: open.meta, result };
     }
-    const meta = metaOf(file, open.meta.example);
+    const view = this.#view(file);
+    const meta = metaOf(view, open.meta.example, open.previewYear);
     if (looksOnly) return { file, input: open.input, meta, result: open.result };
-    const input = planInput(file);
+    const input = planInput(view);
     return { file, input, meta, result: computePlan({ ...input, leave: file.plan.days }) };
   }
 
@@ -1129,7 +1430,7 @@ export class Session {
     const { file } = this.#step();
     if (!sameLeave(file.plan.days, open.file.plan.days)) return true;
     const memo = open.terms;
-    const reuse = memo !== undefined && memo.baseline === open.file && sameInputParts(memo.step, file);
+    const reuse = memo !== undefined && memo.baseline === open.file && sameInputParts(memo.step, file) && memo.step.ruleSet === file.ruleSet && memo.step.theme === file.theme;
     const same = reuse ? memo.same : sameTerms(file, open.file);
     if (!reuse) open.terms = { step: file, baseline: open.file, same };
     return !same;
@@ -1138,6 +1439,54 @@ export class Session {
   #current(): Opened {
     if (!this.#open) throw new Error("No plan is open");
     return this.#open;
+  }
+
+  /** `file` as the counting sees it: for a rule set on screen, in the preview year (`viewOf`). */
+  #view(file: PlanFile): PlanFile {
+    return viewOf(file, this.#current().previewYear);
+  }
+
+  /** Throws for a rule set on screen: `what` belongs to a plan. */
+  #planOnly(what: string): void {
+    if (this.#current().previewYear !== undefined) throw new Error(`A rule set has no ${what}`);
+  }
+
+  /**
+   * `edit` applied to `file`, a step's file. For a plan, a `settings` edit with `state: null` is refused (`state`):
+   * the reader refuses a plan without its country's state. For a rule set on screen, the edits that mean a plan are
+   * refused: `range`, `allowance`, a personal source, a replaced source of leave from another plan (`source`) and
+   * an update from a rule set; a changed week starts at the first week entry's `from`; and the edit sees the
+   * preview year's period, so its source-day check is the counting's, while the result keeps the document's period.
+   */
+  #applied(file: PlanFile, edit: PlanEdit): PlanFile {
+    const year = this.#current().previewYear;
+    if (year === undefined) {
+      if (edit.kind === "settings" && edit.state === null) throw new EditError("state", "A plan needs its country's state");
+      return applyEdit(file, edit);
+    }
+    let edited = edit;
+    switch (edit.kind) {
+      case "settings":
+        if (edit.range !== undefined) throw new EditError("range", "A rule set has no period");
+        if (edit.allowance !== undefined) throw new EditError("allowance", "A rule set has no allowance");
+        if (edit.week !== undefined && edit.weekFrom === undefined) {
+          const first = file.contract.week[0];
+          if (first !== undefined) edited = { ...edit, weekFrom: first.from };
+        }
+        break;
+      case "sourceAdd":
+        if (isPersonal(edit.source)) throw new EditError("source", "A rule set holds no personal source");
+        break;
+      case "sourceReplace":
+        throw new EditError("source", "A rule set holds no leave from another plan");
+      case "ruleSetUpdate":
+        throw new Error("A rule set takes no update from a rule set");
+      default:
+        break;
+    }
+    const view = viewOf(file, year);
+    const next = applyEdit(view, edited);
+    return next === view ? file : { ...next, plan: file.plan };
   }
 
   #state(): PlanState {
@@ -1165,8 +1514,10 @@ export function respond(session: Session, request: DirectRequest): Response {
         return { id, type: "state", state: session.apply(request.changes) };
       case "preview":
         return { id, type: "hint", hint: session.preview(request.changes) };
-      case "edit":
-        return { id, type: "state", state: session.edit(request.edit, request.names) };
+      case "edit": {
+        const state = session.edit(request.edit, request.names);
+        return { id, type: "state", state, step: session.labelOf(request.edit, { de: request.names.de, en: request.names.en }) };
+      }
       case "settingsCheck":
         return { id, type: "settingsCheck", ...session.settingsCheck(request.edit) };
       case "icsRead": {
@@ -1187,6 +1538,17 @@ export function respond(session: Session, request: DirectRequest): Response {
         return { id, type: "state", state: session.otherPlanAdd(request.setup, request.names) };
       case "otherPlanReplace":
         return { id, type: "state", state: session.otherPlanReplace(request.source, request.names) };
+      case "ruleSetRead": {
+        const read = session.ruleSetRead(request.text);
+        if (!read.ok) return { id, type: "ruleSetRefused", refusal: read.refusal };
+        return "check" in read ? { id, type: "ruleSetRead", view: read.view, check: read.check } : { id, type: "ruleSetRead", view: read.view, refused: read.refused };
+      }
+      case "ruleSetCheck":
+        return { id, type: "ruleSetCheck", ...session.ruleSetCheck(request.chosen) };
+      case "ruleSetUpdate":
+        return { id, type: "state", state: session.ruleSetUpdate(request.chosen) };
+      case "ruleSetText":
+        return { id, type: "ruleSetText", ...session.ruleSetText(request.choice) };
       case "undo": {
         const { state, step } = session.undo();
         return { id, type: "state", state, step };
@@ -1199,6 +1561,8 @@ export function respond(session: Session, request: DirectRequest): Response {
         return { id, type: "written", written: session.save(request.mode) };
       case "saved":
         return { id, type: "state", state: session.saved(request.token) };
+      case "previewYear":
+        return { id, type: "state", state: session.previewYear(request.year) };
       case "fingerprint":
         return { id, type: "fingerprint", plan: session.fingerprint() };
       case "snapshot":
@@ -1219,6 +1583,8 @@ export function respond(session: Session, request: DirectRequest): Response {
         return { id, type: "opened", opened: session.create(request.setup) };
       case "plan":
         return { id, type: "opened", opened: session.plan(request.setup) };
+      case "editRuleSet":
+        return { id, type: "opened", opened: session.editRuleSet(request.year) };
       case "next":
         return { id, type: "nextFile", ...session.next(request.setup, request.include) };
     }

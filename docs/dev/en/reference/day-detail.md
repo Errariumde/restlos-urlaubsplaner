@@ -25,6 +25,8 @@ The detail shows, from top to bottom:
 6. **Reasons:** the list "Gründe" ("Reasons") of what decided the required work, then the mandatory leave and other plans' leave.
 7. **Problems:** the list "Probleme" ("Problems"), one sentence for each problem of the day, in the overdraft colour; the sentence of mandatory leave on time without work names its day rules and calendar sources ([Kinds](problems.md#kinds)). The list shows only on a day with a problem.
 
+With a rule set on screen ([Rule sets, On the page](rule-sets.md#on-the-page)) the detail has no leave part, no cost and work-left lines, no "Außerhalb des Planzeitraums" or "Kein Urlaub nötig" and no problems: it shows the date, the required work, the calendar sources and the reasons (`meta.kind` in `src/ui/calendar/DayDetail.svelte`).
+
 A value line whose amount is 0 shows "–" instead. Screen readers hear words in place of the label and the dash:
 
 | Line | German | English |

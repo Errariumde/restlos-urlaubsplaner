@@ -19,6 +19,8 @@ import { decodeBase64, encodeBase64, imageProblem } from "../../src/engine/file/
 import { planInput } from "../../src/engine/file/model";
 import { nextPlanFile, planFromRuleSet, type NextSetup, type PersonalSetup } from "../../src/engine/file/new";
 import { readFile } from "../../src/engine/file/read";
+import { ruleSetDiff, type RowKey } from "../../src/engine/file/rule-set-diff";
+import { applyRuleSetUpdate } from "../../src/engine/file/rule-set-update";
 import type { AnyFile, FileSource, PlanFile, RuleSetFile, Template } from "../../src/engine/file/types";
 import { fingerprint } from "../../src/engine/file/fingerprint";
 import { DEFAULT_HALVES, type IcsGroup, type IcsOptions } from "../../src/engine/file/ics";
@@ -91,6 +93,47 @@ function limitsRuleSet(n: number): string {
   const file = read(limitsPlan(n));
   if (file.kind !== "plan") throw new Error("perf scenario input is not a plan file");
   return JSON.stringify(toRuleSet(file, "rules"));
+}
+
+/**
+ * The model JSON of `limitsPlan(n)` with two templates, copied from the rule set "rules" at revision 1, and of
+ * revision 2 of that rule set made from it by `toRuleSet`: every second rule's note, every second source's entries
+ * and every template's `typ` differ, every fourth rule is left out and as many new ones come in, so that every row
+ * kind occurs.
+ */
+function ruleSetDiffInput(n: number): string {
+  const file = read(limitsPlan(n));
+  if (file.kind !== "plan") throw new Error("perf scenario input is not a plan file");
+  const origin = "rules";
+  const templates: Template[] = [1, 2].map((i) => ({ id: `t${String(i)}`, name: "T", api: 1, typst: ">=0.14", typ: "#set page()" }));
+  const plan: PlanFile = {
+    ...file,
+    ruleSet: { id: origin, name: origin, revision: 1 },
+    contract: { ...file.contract, rules: file.contract.rules.map((rule) => ({ ...rule, origin })) },
+    sources: file.sources.map((source) => ({ ...source, origin })),
+    templates: templates.map((template) => ({ ...template, origin })),
+  };
+  const made = toRuleSet(plan, origin);
+  const rules = made.contract.rules.flatMap((rule, i) => {
+    if (i % 4 === 3) return [{ ...rule, id: `new-${String(i)}` }];
+    return [i % 2 === 0 ? { ...rule, note: "n" } : rule];
+  });
+  const sources = made.sources.map((source, i) => (i % 2 === 0 ? ({ ...source, entries: source.entries.slice(0, 1) } as FileSource) : source));
+  const ruleSet: RuleSetFile = {
+    ...made,
+    revision: 2,
+    contract: { ...made.contract, rules },
+    sources,
+    templates: made.templates.map((template) => ({ ...template, typ: "#set text()" })),
+  };
+  return JSON.stringify({ plan, ruleSet });
+}
+
+/** The input of `ruleSetDiffInput(n)` with every key of its difference chosen. */
+function ruleSetUpdateInput(n: number): string {
+  const { plan, ruleSet } = JSON.parse(ruleSetDiffInput(n)) as { plan: PlanFile; ruleSet: RuleSetFile };
+  const diff = ruleSetDiff(plan, ruleSet);
+  return JSON.stringify({ plan, ruleSet, chosen: [...diff.contract, ...diff.parts].map((row) => row.key) });
 }
 
 /** The plan period a settings edit gives `limitsPlan`: 2027 to 2028, whose window still holds all of its source days. */
@@ -780,6 +823,24 @@ export const SCENARIOS: readonly Scenario[] = [
     input: limitsRuleSet,
     run: (text) => {
       planFromRuleSet(JSON.parse(text) as RuleSetFile, PERSONAL, "plan");
+    },
+  },
+  {
+    name: "ruleSetDiff:limits",
+    base: 125,
+    input: ruleSetDiffInput,
+    run: (text) => {
+      const { plan, ruleSet } = JSON.parse(text) as { plan: PlanFile; ruleSet: RuleSetFile };
+      ruleSetDiff(plan, ruleSet);
+    },
+  },
+  {
+    name: "ruleSetUpdate:limits",
+    base: 125,
+    input: ruleSetUpdateInput,
+    run: (text) => {
+      const { plan, ruleSet, chosen } = JSON.parse(text) as { plan: PlanFile; ruleSet: RuleSetFile; chosen: RowKey[] };
+      applyRuleSetUpdate(plan, ruleSet, new Set(chosen));
     },
   },
   {

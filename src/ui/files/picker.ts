@@ -55,7 +55,19 @@ export interface UnreadablePick {
  * rejects. Right after the picker it asks for write permission too, without waiting for the answer. Call it inside
  * the click that asked for it: the browser requires a user action.
  */
-export async function showPicker(scope: PickerScope, description: string): Promise<PickedFile | UnreadablePick | undefined> {
+export function showPicker(scope: PickerScope, description: string): Promise<PickedFile | UnreadablePick | undefined> {
+  return pickOne(scope, description, true);
+}
+
+/**
+ * Asks the browser's picker for one JSON file to read, as `showPicker` does but without asking for write permission:
+ * the file is only read, never saved through its handle, such as a rule set an update reads.
+ */
+export function showReadPicker(scope: PickerScope, description: string): Promise<PickedFile | UnreadablePick | undefined> {
+  return pickOne(scope, description, false);
+}
+
+async function pickOne(scope: PickerScope, description: string, early: boolean): Promise<PickedFile | UnreadablePick | undefined> {
   const show = scope.showOpenFilePicker;
   if (show === undefined) throw new Error("The browser has no file picker");
   let handles: readonly FileHandle[];
@@ -67,7 +79,7 @@ export async function showPicker(scope: PickerScope, description: string): Promi
   }
   const handle = handles[0];
   if (handle === undefined) return undefined;
-  askEarly(handle);
+  if (early) askEarly(handle);
   try {
     return { file: await handle.getFile(), handle };
   } catch {

@@ -220,7 +220,7 @@ SPDX-License-Identifier: EUPL-1.2
   const refusedOwnText = $derived.by(() => {
     const refused = dialog.refusedOwn;
     if (refused === undefined) return undefined;
-    return refused.reason === "failed" ? i18n.t("main.engineFailed") : i18n.t("typ.refused", { reason: refused.reason, name: textFor(refused.meta.name, i18n.lang) });
+    return refused.reason === "failed" ? i18n.t("main.engineFailed") : i18n.t("typ.refused", { reason: refused.reason, name: textFor(refused.meta.name, i18n.lang), doc: "plan" });
   });
 
   /** "Vorlagen…": the Vorlagen page shows, with the focus on its heading. */

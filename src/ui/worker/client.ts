@@ -4,9 +4,8 @@
 // The page's side of the engine worker. Every request resolves in the order it was sent. Previews are
 // coalesced: at most one is in flight, and only the newest waiting one is sent after it. A hint that is
 // older than the newest request of another type resolves with `undefined`, so it never overwrites a newer
-// state; a `snapshot`, a `fingerprint`, an `icsEvents`, a `sourceIcsEvents`, a `printOverview` and a `template` only
-// read the plan,
-// so they make no hint stale. An open is answered with progress and then one outcome; one engine serves one open, so
+// state; a `snapshot`, a `fingerprint`, an `icsEvents`, a `sourceIcsEvents`, a `printOverview`, a `template` and a
+// `ruleSetText` only read the plan, so they make no hint stale. An open is answered with progress and then one outcome; one engine serves one open, so
 // the page starts a fresh engine for every file (docs/dev/en/reference/architecture.md, "Worker").
 import type { PlanPeriod } from "../../engine/counting/types.ts";
 import type { IcsEventOptions } from "../../engine/export/ics-events.ts";
@@ -14,7 +13,9 @@ import type { EditFailure, PlanEdit } from "../../engine/file/edit.ts";
 import type { IcsHalves } from "../../engine/file/ics.ts";
 import type { IcsChoice } from "../../engine/file/ics-source.ts";
 import type { BuildFailure, NewSetup, NextSetup, PersonalSetup } from "../../engine/file/new.ts";
+import type { RowKey } from "../../engine/file/rule-set-diff.ts";
 import type { Text } from "../../engine/file/types.ts";
+import type { RuleSetChoice } from "../../engine/file/write.ts";
 import type {
   Hint,
   IcsAddSetup,
@@ -32,6 +33,8 @@ import type {
   PlanState,
   PrintOverview,
   Request,
+  RuleSetCheck,
+  RuleSetReadOutcome,
   Response,
   SaveMode,
   SettingsCheck,
@@ -86,6 +89,18 @@ export interface Engine {
    */
   planFromRuleSet(setup: PersonalSetup): Promise<OpenOutcome>;
   /**
+   * Opens the rule set this engine's open read as the document on screen, in the preview year `year`. It follows the
+   * open as `planFromRuleSet` does, and the two share the one rule set: once either succeeded, neither is sent any more.
+   * A refused year rejects with an EngineError whose `edit` is the reason and leaves the rule set for another try.
+   * Queued like `apply`.
+   */
+  editRuleSet(year: number): Promise<OpenOutcome>;
+  /**
+   * Shows the rule set on screen in the calendar year `year`, without an undo step and without changing `changed`. A
+   * refused year rejects with an EngineError whose `edit` is the reason. Queued like `apply`.
+   */
+  previewYear(year: number): Promise<PlanState>;
+  /**
    * Next year's file as text, from the open plan, which stays as it is. With `include`, the file gets the plan as
    * it is on screen as a source; `left` says why it is left out. A setup the file can't take rejects. Queued like
    * `apply`.
@@ -94,9 +109,10 @@ export interface Engine {
   apply(changes: readonly LeaveChange[]): Promise<PlanState>;
   /**
    * Edits the plan's terms or sources as one undo step; `names` is the edited source's name in German and English,
-   * for the step's label. A refused edit rejects with an EngineError whose `edit` is the reason. Queued like `apply`.
+   * for the step's label. It resolves with the new state and the label of the step it made, as the worker gives it.
+   * A refused edit rejects with an EngineError whose `edit` is the reason. Queued like `apply`.
    */
-  edit(edit: PlanEdit, names: { readonly de: string; readonly en: string }): Promise<PlanState>;
+  edit(edit: PlanEdit, names: { readonly de: string; readonly en: string }): Promise<Moved>;
   /**
    * What the settings edit would do to the plan's leave, without changing the plan. A refused edit rejects with an
    * EngineError whose `edit` is the reason. Queued like `apply`.
@@ -127,6 +143,24 @@ export interface Engine {
    * `otherPlanAdd` does. Queued like `apply`.
    */
   otherPlanReplace(source: string, names: { readonly de: string; readonly en: string }): Promise<PlanState>;
+  /**
+   * Reads a rule set for an update of the open plan and keeps it for `ruleSetCheck` and `ruleSetUpdate`. A refusal
+   * resolves (`ok: false`); a rule set whose rows that start chosen can't be taken resolves with `refused`. Queued
+   * like `apply`.
+   */
+  ruleSetRead(text: string): Promise<RuleSetReadOutcome>;
+  /**
+   * What the update with the `chosen` rows of the kept rule set would do, without making it. A refused update rejects
+   * with an EngineError whose `edit` is the reason. Queued like `apply`.
+   */
+  ruleSetCheck(chosen: readonly RowKey[]): Promise<RuleSetCheck>;
+  /** Updates the plan with the `chosen` rows of the kept rule set as one undo step. Rejects as `ruleSetCheck` does. Queued like `apply`. */
+  ruleSetUpdate(chosen: readonly RowKey[]): Promise<PlanState>;
+  /**
+   * The plan on screen written as a new rule set with `choice`, and the contract's name. Resolves in the order it was
+   * sent, and makes no hint stale.
+   */
+  ruleSetText(choice: RuleSetChoice): Promise<RuleSetText>;
   /** Goes back one step; `step` is the label of the step undone. */
   undo(): Promise<Moved>;
   /** Goes forward one step; `step` is the label of the step redone. */
@@ -177,12 +211,18 @@ export interface Engine {
 }
 
 /**
- * What an undo or a redo answers: the new state and the label of the step it moved over. `step` is `undefined` only
- * from a worker that sends no label.
+ * What an undo, a redo or an edit answers: the new state and the label of the step it moved over or made. `step` is
+ * `undefined` only from a worker that sends no label.
  */
 export interface Moved {
   readonly state: PlanState;
   readonly step: StepLabel | undefined;
+}
+
+/** A plan written as a new rule set: its file's text and its contract's name. */
+export interface RuleSetText {
+  readonly text: string;
+  readonly name: Text | undefined;
 }
 
 /**
@@ -263,7 +303,7 @@ const plainNext = (setup: NextSetup): NextSetup => {
   };
 };
 
-type Answered = TemplateText | undefined | PlanState | Moved | Hint | OpenOutcome | Written | PlanIdentity | Snapshot | IcsExport | IcsSourceExport | PrintOverview | SetupData | NextFile | SettingsCheck | IcsReadOutcome | OtherPlanReadOutcome;
+type Answered = TemplateText | undefined | PlanState | Moved | Hint | OpenOutcome | Written | PlanIdentity | Snapshot | IcsExport | IcsSourceExport | PrintOverview | SetupData | NextFile | SettingsCheck | IcsReadOutcome | OtherPlanReadOutcome | RuleSetReadOutcome | RuleSetCheck | RuleSetText;
 
 interface Pending {
   readonly id: number;
@@ -272,11 +312,11 @@ interface Pending {
   /** Only for an open: hears its progress. */
   readonly onProgress?: ((done: number, total: number) => void) | undefined;
   readonly open?: boolean;
-  /** Only for a `plan`: its failure leaves the worker's rule set kept. */
+  /** Only for a `plan` and an `editRuleSet`: its failure leaves the worker's rule set kept. */
   readonly plan?: boolean;
   /** Only for a `create`: its failure leaves nothing open in the worker, so the engine takes another open. */
   readonly create?: boolean;
-  /** Only for an `undo` or a `redo`: it resolves with the step's label besides the state. */
+  /** Only for an `undo`, a `redo` and an `edit`: it resolves with the step's label besides the state. */
   readonly moves?: boolean;
   answer?: Response;
 }
@@ -324,7 +364,10 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
   let stopped: Error | undefined;
   /** An open or a create was sent and hasn't failed as a create; the engine takes no other. */
   let opened = false;
-  /** The open resolved with a rule set, and no `plan` was sent since: the worker keeps that rule set for one. */
+  /**
+   * The open resolved with a rule set, and no `plan` or `editRuleSet` was sent since: the worker keeps that rule set
+   * for one.
+   */
   let ruleSetKept = false;
 
   const settle = (entry: Pending, answer: Response): void => {
@@ -374,6 +417,18 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
       case "otherPlanRefused":
         entry.resolve({ ok: false, refusal: answer.refusal });
         break;
+      case "ruleSetRead":
+        entry.resolve("check" in answer ? { ok: true, view: answer.view, check: answer.check } : { ok: true, view: answer.view, refused: answer.refused });
+        break;
+      case "ruleSetRefused":
+        entry.resolve({ ok: false, refusal: answer.refusal });
+        break;
+      case "ruleSetCheck":
+        entry.resolve({ before: answer.before, after: answer.after, freeDays: answer.freeDays, offUnit: answer.offUnit, offUnitCount: answer.offUnitCount });
+        break;
+      case "ruleSetText":
+        entry.resolve({ text: answer.text, name: answer.name });
+        break;
       case "nextFile":
         entry.resolve(answer.left === undefined ? { text: answer.text } : { text: answer.text, left: answer.left });
         break;
@@ -385,7 +440,7 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
         entry.resolve({ kind: "refused", refusal: answer.refusal });
         break;
       case "failed":
-        // A failed plan changes nothing in the worker, which still keeps the rule set for another try.
+        // A failed plan or edit of the rule set changes nothing in the worker, which still keeps the rule set for another try.
         if (entry.plan === true) ruleSetKept = true;
         // A failed create cleared the worker before it built, so another open or create may follow.
         if (entry.create === true) opened = false;
@@ -413,9 +468,9 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
       reject,
       onProgress,
       open: request.type === "open",
-      plan: request.type === "plan",
+      plan: request.type === "plan" || request.type === "editRuleSet",
       create: request.type === "create",
-      moves: request.type === "undo" || request.type === "redo",
+      moves: request.type === "undo" || request.type === "redo" || request.type === "edit",
     };
     pending.push(entry);
     try {
@@ -511,6 +566,12 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
       const copy = plainPersonal(setup);
       return request<OpenOutcome>((id) => ({ id, type: "plan", setup: copy }));
     },
+    editRuleSet: (year) => {
+      if (!ruleSetKept && !stopped) return Promise.reject(new Error("This engine has no rule set to edit"));
+      ruleSetKept = false;
+      return request<OpenOutcome>((id) => ({ id, type: "editRuleSet", year }));
+    },
+    previewYear: (year) => request<PlanState>((id) => ({ id, type: "previewYear", year })),
     next: (setup, include) => {
       const copy = plainNext(setup);
       return request<NextFile>((id) => ({ id, type: "next", setup: copy, include }));
@@ -522,7 +583,7 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
     edit: (edit, names) => {
       const copy = plainEdit(edit);
       const label = { de: names.de, en: names.en };
-      return request<PlanState>((id) => ({ id, type: "edit", edit: copy, names: label }));
+      return request<Moved>((id) => ({ id, type: "edit", edit: copy, names: label }));
     },
     settingsCheck: (edit) => {
       const copy = plainEdit(edit) as SettingsEdit;
@@ -551,6 +612,19 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
     otherPlanReplace: (source, names) => {
       const label = { de: names.de, en: names.en };
       return request<PlanState>((id) => ({ id, type: "otherPlanReplace", source, names: label }));
+    },
+    ruleSetRead: (text) => request<RuleSetReadOutcome>((id) => ({ id, type: "ruleSetRead", text })),
+    ruleSetCheck: (chosen) => {
+      const copy = [...chosen];
+      return request<RuleSetCheck>((id) => ({ id, type: "ruleSetCheck", chosen: copy }));
+    },
+    ruleSetUpdate: (chosen) => {
+      const copy = [...chosen];
+      return request<PlanState>((id) => ({ id, type: "ruleSetUpdate", chosen: copy }));
+    },
+    ruleSetText: ({ keepPlace, sources, templates }) => {
+      const choice = { keepPlace, sources: [...sources], templates: [...templates] };
+      return read<RuleSetText>((id) => ({ id, type: "ruleSetText", choice }));
     },
     undo: () => request<Moved>((id) => ({ id, type: "undo" })),
     redo: () => request<Moved>((id) => ({ id, type: "redo" })),

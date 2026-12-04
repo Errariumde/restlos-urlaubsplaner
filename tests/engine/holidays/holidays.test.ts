@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { dayFromIso, isoFromDay } from "../../../src/engine/days";
 import { holidaysBetween } from "../../../src/engine/holidays/holidays";
 import type { CountryData, RegionSelection } from "../../../src/engine/holidays/types";
+import { countries } from "../../../src/data/holidays";
 import { testCountry, testCountryFriSat } from "./fixture";
 
 const sel = (state: string, options?: Record<string, boolean>): RegionSelection => ({
@@ -86,5 +87,26 @@ describe("holidaysBetween", () => {
       "1583-01-01 new-year",
       "1583-01-02 second-day",
     ]);
+  });
+
+  it("holidays without a state are exactly the nationwide ones", () => {
+    const de = countries["DE"]!;
+    const from = dayFromIso("2026-01-01");
+    const to = dayFromIso("2028-12-31");
+    const nationwide = new Set(de.holidays.filter((rule) => rule.regions === "all").map((rule) => rule.id));
+    const stateless = holidaysBetween(de, { country: "DE" }, from, to);
+    expect(stateless).not.toEqual([]);
+    for (const region of de.regions) {
+      const withState = holidaysBetween(de, { country: "DE", state: region.id }, from, to);
+      expect(stateless).toEqual(withState.filter((holiday) => nationwide.has(holiday.ruleId)));
+    }
+  });
+
+  it("options without a state are refused, a false one too", () => {
+    for (const flag of [true, false]) {
+      const selection = { country: "DE", options: { augsburg: flag } };
+      expect(() => holidaysBetween(countries["DE"]!, selection, 0, 1)).toThrow(RangeError);
+      expect(() => holidaysBetween(countries["DE"]!, selection, 0, 1)).toThrow('Option "augsburg" needs a state');
+    }
   });
 });

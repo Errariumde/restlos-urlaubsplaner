@@ -9,6 +9,7 @@ SPDX-License-Identifier: EUPL-1.2
   import AllowanceBar from "../allowance/AllowanceBar.svelte";
   import AllowancePanel from "../allowance/AllowancePanel.svelte";
   import { legendOf } from "../allowance/legend.ts";
+  import RuleSetPanel from "../allowance/RuleSetPanel.svelte";
   import DayDetail from "../calendar/DayDetail.svelte";
   import EngineAlert from "../calendar/EngineAlert.svelte";
   import HintLine from "../calendar/HintLine.svelte";
@@ -92,6 +93,15 @@ SPDX-License-Identifier: EUPL-1.2
   const sidebar = $derived(width !== undefined && !belowRem(width, SIDEBAR_FROM, rem()));
   /** What the calendar draws, for the legend at the end of the allowance panel. */
   const legend = $derived(app.state ? legendOf(app.state.result, app.state.meta) : undefined);
+  /**
+   * A rule set is on screen (docs/dev/en/reference/rule-sets.md, "The rule set on screen"): its panel takes the place
+   * of the allowance, the compact bar has one line, and the hint line rests on what a click on a day shows.
+   */
+  const ruleSet = $derived(app.state?.meta.kind === "ruleSet");
+  /** The label of the region that holds the allowance, or a rule set's panel. */
+  const panelLabel = $derived(ruleSet ? i18n.t("ruleSet.panel.label") : i18n.t("allowance.label"));
+  /** The hint line's text with nothing else to say: a rule set's resting text; a plan has none. */
+  const idle = $derived(ruleSet ? i18n.t("hint.ruleSetIdle") : "");
 
   // Crossing a threshold closes the details: they must neither pop up as a modal sheet when the app narrows
   // nor reappear when it narrows again after being wide. Only these two values are read here, so the effect
@@ -159,7 +169,7 @@ SPDX-License-Identifier: EUPL-1.2
    * Undefined until the width is known: the layout may still move the hint line, which would announce it twice.
    */
   const resting = $derived.by(() => {
-    if (width === undefined) return undefined;
+    if (width === undefined || ruleSet) return undefined;
     const input = app.lastInput ?? (coarse.current ? "touch" : "mouse");
     return input === "mouse" ? "pointer" : input;
   });
@@ -301,10 +311,14 @@ SPDX-License-Identifier: EUPL-1.2
   {#if app.state && barShown}
     {@const { meta, result } = app.state}
     <div class="stuck" bind:offsetHeight={barSize}>
-      <section class="compact-bar stack" aria-label={i18n.t("allowance.label")} style:--gap="var(--space-2)">
+      <section class="compact-bar stack" aria-label={panelLabel} style:--gap="var(--space-2)">
         <div class="cluster compact-head">
-          <p class="left">{i18n.t("allowance.left", { days: formatDays(result.totals.remaining, i18n.locale), count: pluralCount(result.totals.remaining) })}</p>
-          {#if result.problems.length > 0}
+          {#if ruleSet}
+            <p class="left">{i18n.t("ruleSet.bar")}</p>
+          {:else}
+            <p class="left">{i18n.t("allowance.left", { days: formatDays(result.totals.remaining, i18n.locale), count: pluralCount(result.totals.remaining) })}</p>
+          {/if}
+          {#if !ruleSet && result.problems.length > 0}
             <!-- The list is in the details. -->
             <p class="problem-count">{i18n.t("allowance.problemCount", { count: result.problems.length })}</p>
           {/if}
@@ -312,11 +326,15 @@ SPDX-License-Identifier: EUPL-1.2
             {i18n.t("allowance.details")}
           </Button>
         </div>
-        <AllowanceBar allowance={meta.allowance} planned={result.totals.planned} />
+        {#if !ruleSet}
+          <AllowanceBar allowance={meta.allowance} planned={result.totals.planned} />
+        {/if}
         {#if !compact}
           <!-- Always there, so aria-controls points at something; the Sheet takes this id on a main screen narrower than 32.5rem. -->
           <div id="allowance-details" hidden={!detailsOpen}>
-            {#if detailsOpen}
+            {#if detailsOpen && ruleSet && legend}
+              <RuleSetPanel {meta} {legend} onsources={openSources} />
+            {:else if detailsOpen}
               <AllowancePanel
                 allowance={meta.allowance}
                 totals={result.totals}
@@ -335,25 +353,29 @@ SPDX-License-Identifier: EUPL-1.2
         {/if}
       </section>
       {#if !app.selectMode}
-        <HintLine overlay bind:lineSize={hintLine} bind:slotSize={hintSlot} {resting} />
+        <HintLine overlay bind:lineSize={hintLine} bind:slotSize={hintSlot} {resting} {idle} />
       {/if}
       {@render engineAlert()}
     </div>
     {#if compact}
-      <Sheet id="allowance-details" anchor={detailsButton} open={detailsOpen} onclose={() => (detailsOpen = false)} label={i18n.t("allowance.label")}>
-        <AllowancePanel
-          allowance={meta.allowance}
-          totals={result.totals}
-          stretches={result.stretches}
-          showBar={false}
-          problems={result.problems}
-          period={result.period}
-          onproblem={(day: DayNumber) => void showProblem(day)}
-          onremove={removeLeave}
-          onsources={openSources}
-          {legend}
-          {meta}
-        />
+      <Sheet id="allowance-details" anchor={detailsButton} open={detailsOpen} onclose={() => (detailsOpen = false)} label={panelLabel}>
+        {#if ruleSet && legend}
+          <RuleSetPanel {meta} {legend} onsources={openSources} />
+        {:else}
+          <AllowancePanel
+            allowance={meta.allowance}
+            totals={result.totals}
+            stretches={result.stretches}
+            showBar={false}
+            problems={result.problems}
+            period={result.period}
+            onproblem={(day: DayNumber) => void showProblem(day)}
+            onremove={removeLeave}
+            onsources={openSources}
+            {legend}
+            {meta}
+          />
+        {/if}
         {#if detailsOpen}<SheetStatus />{/if}
       </Sheet>
     {/if}
@@ -362,7 +384,7 @@ SPDX-License-Identifier: EUPL-1.2
     <div class="area">
       {#if !barShown && !app.selectMode}
         <div class="stuck" bind:offsetHeight={hintSize}>
-          <HintLine overlay bind:lineSize={hintLine} bind:slotSize={hintSlot} {resting} />
+          <HintLine overlay bind:lineSize={hintLine} bind:slotSize={hintSlot} {resting} {idle} />
           {@render engineAlert()}
         </div>
       {:else if !barShown}
@@ -384,19 +406,23 @@ SPDX-License-Identifier: EUPL-1.2
         is taller than the window it scrolls itself, and then takes the focus so the keyboard can scroll it.
       -->
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-      <aside class="panel" aria-label={i18n.t("allowance.label")} tabindex={panelScrolls ? 0 : undefined} {@attach watchPanel}>
-        <AllowancePanel
-          allowance={app.state.meta.allowance}
-          totals={app.state.result.totals}
-          stretches={app.state.result.stretches}
-          problems={app.state.result.problems}
-          period={app.state.result.period}
-          onproblem={(day: DayNumber) => void showProblem(day)}
-          onremove={removeLeave}
-          onsources={openSources}
-          {legend}
-          meta={app.state.meta}
-        />
+      <aside class="panel" aria-label={panelLabel} tabindex={panelScrolls ? 0 : undefined} {@attach watchPanel}>
+        {#if ruleSet && legend}
+          <RuleSetPanel meta={app.state.meta} {legend} onsources={openSources} />
+        {:else}
+          <AllowancePanel
+            allowance={app.state.meta.allowance}
+            totals={app.state.result.totals}
+            stretches={app.state.result.stretches}
+            problems={app.state.result.problems}
+            period={app.state.result.period}
+            onproblem={(day: DayNumber) => void showProblem(day)}
+            onremove={removeLeave}
+            onsources={openSources}
+            {legend}
+            meta={app.state.meta}
+          />
+        {/if}
       </aside>
     {/if}
   </div>

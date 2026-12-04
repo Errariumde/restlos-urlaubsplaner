@@ -21,7 +21,7 @@ The help is a second modal dialog over the app, and its pages are Markdown that 
 - **Generated topic IDs:** code names a topic and an anchor through types, so the type check catches a link from code to a missing topic. The test of the module catches a module that lags behind the pages. Together they check both directions.
 - **"Inhalt" after "Zurück":** "Zurück" to a page that "Inhalt" left focuses "Inhalt", not the page's title. The title may lie above the restored scroll position, out of view, while the bar with "Inhalt" stays in view. "Inhalt" is also the control that was followed from that page, as a link is on a page left by a link.
 - **Android's back gesture closes the whole help:** going back one page with it would need a history entry per page, which changes the page's address, and the help leaves the address alone. "Zurück" goes back one page, and in version 1 the gesture is a close request like Escape.
-- **Uncompressed data blocks:** the HTML stays under its size budget of 2.5 MB: with the 21 topics, the build reports the help's blocks at 374.7 KB in German and 346.5 KB in English, and the HTML at 1749.9 KB of 2560 KB. `DecompressionStream` would add an asynchronous step to the help's first opening.
+- **Uncompressed data blocks:** the HTML stays under its size budget of 2.5 MB: with the 23 topics, the build reports the help's blocks at 393.7 KB in German and 363.9 KB in English, and the HTML at 1836.8 KB of 2560 KB. `DecompressionStream` would add an asynchronous step to the help's first opening.
 
 ## Rejected alternatives
 

@@ -10,7 +10,10 @@ import { textFor } from "../../engine/file/text.ts";
 import { UNITS_PER_DAY, type Units } from "../../engine/weight.ts";
 import { choiceOf, laterWeekChange, weekOn } from "../files/new-bases.ts";
 import { parseAllowance, periodOf, type NewAnswers } from "../files/new-setup.ts";
-import type { CountryMeta, PlanMeta, SettingsEdit } from "../worker/protocol.ts";
+import type { Translate } from "../calendar/label.ts";
+import { formatDate, formatList, formatNumber } from "../i18n/format.ts";
+import type { Locale } from "../i18n/locale.ts";
+import type { CountryMeta, PlanMeta, SettingsCheck, SettingsEdit } from "../worker/protocol.ts";
 
 /** What the reader has entered in the Plan settings dialog: New's answers and the plan's name. `eves` is unused. */
 export interface SettingsAnswers extends NewAnswers {
@@ -51,9 +54,17 @@ export function settingsAnswers(meta: PlanMeta, country: CountryMeta, lang: "de"
   };
 }
 
-/** The day a later week entry of the plan starts within its period, for the line above the week. */
+/**
+ * The day a later week entry of the plan starts within its period, for the line above the week. Undefined for a rule
+ * set, whose line counts its dated work weeks instead (`settingsDatedWeeks`).
+ */
 export function settingsWeekChange(meta: PlanMeta): number | undefined {
-  return laterWeekChange(meta.terms.week, meta.period);
+  return meta.kind === "ruleSet" ? undefined : laterWeekChange(meta.terms.week, meta.period);
+}
+
+/** For a rule set with more than one week entry, how many it has, for the line above the week; else undefined. */
+export function settingsDatedWeeks(meta: PlanMeta): number | undefined {
+  return meta.kind === "ruleSet" && meta.terms.week.length > 1 ? meta.terms.week.length : undefined;
 }
 
 /** The local rules of `country` that apply in `state`, with the flags `options` gives them; the others go. */
@@ -81,7 +92,9 @@ const samePeriod = (a: PlanPeriod, b: PlanPeriod): boolean =>
  * on `allowance`. Only what changed goes in: the name, trimmed, when its text changed, an empty name removing it;
  * the state together with the local rules that are on and apply in it, when either changed; the week only when a
  * weekday changed, so a plan keeps its own week entries otherwise; the unit; the period when its months changed;
- * and the allowance when its number changed. Nothing changed gives `{ kind: "settings" }`.
+ * and the allowance when its number changed. Nothing changed gives `{ kind: "settings" }`. A rule set has no
+ * period and no allowance, and may have no state: its edit has neither of the two, "Kein Bundesland" (no state in
+ * the answers) removes a stored state with `state: null`, and no state is no error.
  */
 export function settingsEdit(
   answers: SettingsAnswers,
@@ -90,8 +103,17 @@ export function settingsEdit(
   lang: "de" | "en",
 ): { ok: true; edit: SettingsEdit } | { ok: false; field: SettingsField; error: string } {
   const preset = settingsAnswers(meta, country, lang);
-  if (country.regions.length > 0 && !country.regions.some((region) => region.id === answers.state)) {
+  const ruleSet = meta.kind === "ruleSet";
+  if (!ruleSet && country.regions.length > 0 && !country.regions.some((region) => region.id === answers.state)) {
     return { ok: false, field: "place", error: "noState" };
+  }
+  if (ruleSet) {
+    const edit: MutableEdit = { kind: "settings" };
+    const name = answers.name.trim();
+    if (name !== preset.name.trim()) edit.name = name;
+    addTerms(edit, answers, preset, country);
+    if (answers.minUnit !== meta.minUnit) edit.minUnit = answers.minUnit;
+    return { ok: true, edit };
   }
   const period = periodOf(answers.period);
   if (!period.ok) return { ok: false, field: "period", error: period.error };
@@ -121,6 +143,9 @@ function addTerms(edit: MutableEdit, answers: SettingsAnswers, preset: SettingsA
   if (answers.state !== undefined && (answers.state !== preset.state || !sameKeys(options, stored))) {
     edit.state = answers.state;
     edit.options = options;
+  } else if (answers.state === undefined && preset.state !== undefined) {
+    // Only a rule set's answers have no state: the plan's check refuses them first.
+    edit.state = null;
   }
   if (WEEKDAYS.some((weekday) => answers.week[weekday] !== preset.week[weekday])) edit.week = { ...answers.week };
 }
@@ -128,9 +153,11 @@ function addTerms(edit: MutableEdit, answers: SettingsAnswers, preset: SettingsA
 /**
  * The edit the warnings are about, straight from the answers, whatever the errors of the others: the period when it
  * has no error and its months changed, the unit when it changed, and the state with its local rules and the week as
- * `settingsEdit` gives them. Undefined when none of these changed.
+ * `settingsEdit` gives them. Undefined when none of these changed, and always for a rule set: it has no leave to
+ * warn about.
  */
 export function settingsCheckEdit(answers: SettingsAnswers, meta: PlanMeta, country: CountryMeta, lang: "de" | "en"): SettingsEdit | undefined {
+  if (meta.kind === "ruleSet") return undefined;
   const preset = settingsAnswers(meta, country, lang);
   const edit: MutableEdit = { kind: "settings" };
   if (country.regions.length === 0 || country.regions.some((region) => region.id === answers.state)) addTerms(edit, answers, preset, country);
@@ -164,4 +191,25 @@ export function failureField(reason: EditFailure): SettingsField {
     default:
       return "form";
   }
+}
+
+/** The most dates the unit's warning names; one more is named rather than counted. */
+const NAMED_DATES = 3;
+
+/**
+ * The warning of leave that doesn't fit a new unit, as Plan settings words it: up to `NAMED_DATES` dates, and one more
+ * rather than "one more", then how many more. Undefined without such leave. The update from a rule set words it alike.
+ */
+export function offUnitWarning(check: Pick<SettingsCheck, "offUnit" | "offUnitCount">, t: Translate, locale: Locale): string | undefined {
+  if (check.offUnitCount === 0) return undefined;
+  const shown = check.offUnitCount === NAMED_DATES + 1 ? check.offUnit : check.offUnit.slice(0, NAMED_DATES);
+  const dates = shown.map((day) => formatDate(day, locale, "short"));
+  const more = check.offUnitCount - shown.length;
+  if (more > 0) dates.push(t("plan.settings.moreDates", { count: more, number: formatNumber(more, locale) }));
+  return t("plan.settings.offUnit", { count: check.offUnitCount, number: formatNumber(check.offUnitCount, locale), dates: formatList(dates, locale) });
+}
+
+/** The warning of leave that then lies on days off, as Plan settings words it; undefined without such leave. */
+export function freeDaysWarning(freeDays: number, t: Translate, locale: Locale): string | undefined {
+  return freeDays === 0 ? undefined : t("plan.settings.freeDays", { count: freeDays, number: formatNumber(freeDays, locale) });
 }

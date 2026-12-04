@@ -9,8 +9,8 @@ import type { Hint, OpenedFile, OpenList, PlanState, Request, Response, SetupDat
 /** Node's structured clone, which throws for what `postMessage` can't send (the tests have no DOM types). */
 const clone = (globalThis as unknown as { structuredClone: <T>(value: T) => T }).structuredClone;
 
-/** A response without its id. */
-type Answer = { [K in Response["type"]]: Omit<Extract<Response, { type: K }>, "id"> }[Response["type"]];
+/** A response without its id, each member of the union on its own, so a type with two shapes keeps both. */
+type Answer = Response extends infer R ? (R extends unknown ? Omit<R, "id"> : never) : never;
 
 /** A worker that keeps every request until the test answers it. */
 class FakeWorker implements EngineWorker {
@@ -82,7 +82,7 @@ const NEXT: NextSetup = { range: { from: { year: 2028, month: 1 }, to: { year: 2
 
 function defaultAnswer(request: Request): Answer {
   if (request.type === "preview") return { type: "hint", hint: hint(request.changes.length) };
-  if (request.type === "open" || request.type === "create" || request.type === "plan") return { type: "opened", opened: opened(request.id) };
+  if (request.type === "open" || request.type === "create" || request.type === "plan" || request.type === "editRuleSet") return { type: "opened", opened: opened(request.id) };
   if (request.type === "next") return { type: "nextFile", text: `next ${String(request.id)}` };
   if (request.type === "setupData") return { type: "setupData", data: setupData };
   return { type: "state", state: state(request.id) };
@@ -281,7 +281,7 @@ describe("startEngine", () => {
     await expect(next).rejects.toMatchObject({ message: "The sources have too many days for the new period", reason: "sourceDays" });
   });
 
-  it("sends an edit with plain copies and resolves with its state", async () => {
+  it("sends an edit with plain copies and resolves with its state and the label of its step", async () => {
     const { engine, worker } = setUp();
     const names = { de: "Projektphase", en: "Project phase" };
     const color = { rgb: "#123abc" };
@@ -292,8 +292,8 @@ describe("startEngine", () => {
     expect(worker().received).toEqual([
       { id: 1, type: "edit", edit: { kind: "sourceColor", id: "project", color: { rgb: "#123abc" } }, names: { de: "Projektphase", en: "Project phase" } },
     ]);
-    worker().answer(1);
-    expect(await edited).toEqual(state(1));
+    worker().answer(1, { type: "state", state: state(1), step: { kind: "sourceColor", name: { de: "Projektphase", en: "Project phase" } } });
+    expect(await edited).toEqual({ state: state(1), step: { kind: "sourceColor", name: { de: "Projektphase", en: "Project phase" } } });
   });
 
   it("sends a settings check with a plain copy and resolves with its consequences", async () => {
@@ -394,6 +394,75 @@ describe("startEngine", () => {
     const notOwn = engine.otherPlanRead("BEGIN:VCALENDAR", "Urlaub");
     worker().answer(5, { type: "otherPlanRefused", refusal: { code: "notOwnIcs" } });
     expect(await notOwn).toEqual({ ok: false, refusal: { code: "notOwnIcs" } });
+  });
+
+  it("reads a rule set for an update and resolves with its view and check, its refused rows or the file's refusal", async () => {
+    const { engine, worker } = setUp();
+    const read = engine.ruleSetRead("{ rules }");
+    const limited = engine.ruleSetRead("{ big }");
+    const refused = engine.ruleSetRead("{ plan }");
+    expect(worker().received).toEqual([
+      { id: 1, type: "ruleSetRead", text: "{ rules }" },
+      { id: 2, type: "ruleSetRead", text: "{ big }" },
+      { id: 3, type: "ruleSetRead", text: "{ plan }" },
+    ]);
+    const view = {
+      ruleSet: { id: "rules", name: "Beispiel GmbH", revision: 3 },
+      planRuleSet: undefined,
+      relation: "other",
+      recordable: false,
+      rows: [],
+      unchanged: 0,
+    } as const;
+    const check = { before: 4800, after: 4320, freeDays: 1, offUnit: [], offUnitCount: 0 };
+    worker().answer(1, { type: "ruleSetRead", view, check });
+    worker().answer(2, { type: "ruleSetRead", view, refused: "fileBytes" });
+    worker().answer(3, { type: "ruleSetRefused", refusal: { code: "notRuleSet" } });
+    expect(await read).toEqual({ ok: true, view, check });
+    expect(await limited).toEqual({ ok: true, view, refused: "fileBytes" });
+    expect(await refused).toEqual({ ok: false, refusal: { code: "notRuleSet" } });
+  });
+
+  it("sends a rule set check and update with plain copies of the chosen rows, and rejects a refusal with its reason", async () => {
+    const { engine, worker } = setUp();
+    const chosen: `rule:${string}`[] = ["rule:a", "rule:b"];
+    const checked = engine.ruleSetCheck(chosen);
+    const updated = engine.ruleSetUpdate(chosen);
+    chosen.push("rule:c");
+    expect(worker().received).toEqual([
+      { id: 1, type: "ruleSetCheck", chosen: ["rule:a", "rule:b"] },
+      { id: 2, type: "ruleSetUpdate", chosen: ["rule:a", "rule:b"] },
+    ]);
+    worker().answer(1, { type: "ruleSetCheck", before: 4800, after: 4320, freeDays: 2, offUnit: [10], offUnitCount: 1 });
+    worker().answer(2);
+    expect(await checked).toEqual({ before: 4800, after: 4320, freeDays: 2, offUnit: [10], offUnitCount: 1 });
+    expect(await updated).toEqual(state(2));
+    const refusedCheck = engine.ruleSetCheck([]);
+    const refusedUpdate = engine.ruleSetUpdate(["rule:a"]);
+    worker().answer(3, { type: "failed", message: "Too many rules", edit: "rules" });
+    worker().answer(4, { type: "failed", message: "No rule set is kept" });
+    await expect(refusedCheck).rejects.toMatchObject({ edit: "rules", reason: undefined });
+    await expect(refusedUpdate).rejects.toBeInstanceOf(EngineError);
+    await expect(refusedUpdate).rejects.toMatchObject({ edit: undefined });
+  });
+
+  it("ruleSetText sends a plain copy of the choice, resolves with the text and the name and makes no hint stale", async () => {
+    const { engine, worker } = setUp();
+    const inFlight = engine.preview([day(1)]);
+    const waiting = engine.preview([day(2)]);
+    const choice = { keepPlace: true, sources: ["ferien"], templates: [] as string[] };
+    const written = engine.ruleSetText(choice);
+    choice.sources.push("kita");
+    expect(worker().received[1]).toEqual({ id: 2, type: "ruleSetText", choice: { keepPlace: true, sources: ["ferien"], templates: [] } });
+    worker().answer(1);
+    worker().answer(2, { type: "ruleSetText", text: "RULES", name: { de: "Beispiel GmbH", en: "Example Ltd" } });
+    expect(await inFlight).toBeDefined();
+    expect(await written).toEqual({ text: "RULES", name: { de: "Beispiel GmbH", en: "Example Ltd" } });
+    const unnamed = engine.ruleSetText(choice);
+    worker().answer(4, { type: "ruleSetText", text: "RULES", name: undefined });
+    worker().answer(3);
+    expect(await waiting).toBeDefined();
+    expect(await unnamed).toEqual({ text: "RULES", name: undefined });
   });
 
   it("sends another plan's add and replace with plain copies, resolves with the state and rejects a refusal with its reason", async () => {
@@ -752,6 +821,43 @@ describe("startEngine", () => {
     expect(await retry).toEqual(opened(3));
     await expect(engine.planFromRuleSet(PERSONAL)).rejects.toThrow("This engine has no rule set to plan from");
     expect(worker().ids()).toEqual([1, 2, 3]);
+  });
+
+  it("opens the kept rule set for editing only once, keeps it after a refusal, and takes no plan after it", async () => {
+    const before = setUp();
+    void before.engine.open("{}", false);
+    await expect(before.engine.editRuleSet(2027)).rejects.toThrow("This engine has no rule set to edit");
+    expect(before.worker().ids()).toEqual([1]);
+
+    const { engine, worker } = setUp();
+    const open = engine.open("{}", false);
+    worker().answer(1, { type: "opened", opened: ruleSetOpened });
+    await open;
+    const editing = engine.editRuleSet(2027);
+    expect(worker().received.at(-1)).toEqual({ id: 2, type: "editRuleSet", year: 2027 });
+    await expect(engine.editRuleSet(2027)).rejects.toThrow("This engine has no rule set to edit");
+    await expect(engine.planFromRuleSet(PERSONAL)).rejects.toThrow("This engine has no rule set to plan from");
+    worker().answer(2, { type: "failed", message: "Too many source days", edit: "sourceDays" });
+    await expect(editing).rejects.toMatchObject({ edit: "sourceDays" });
+    // A refused year leaves the rule set in the worker: another try is sent, and once it succeeded no more.
+    const retry = engine.editRuleSet(2026);
+    expect(worker().received.at(-1)).toEqual({ id: 3, type: "editRuleSet", year: 2026 });
+    worker().answer(3);
+    expect(await retry).toEqual(opened(3));
+    await expect(engine.editRuleSet(2027)).rejects.toThrow("This engine has no rule set to edit");
+    await expect(engine.planFromRuleSet(PERSONAL)).rejects.toThrow("This engine has no rule set to plan from");
+    expect(worker().ids()).toEqual([1, 2, 3]);
+  });
+
+  it("sends a preview year through the queue, resolves with the state and rejects a refusal with its reason", async () => {
+    const { engine, worker } = setUp();
+    const shown = engine.previewYear(2028);
+    expect(worker().received).toEqual([{ id: 1, type: "previewYear", year: 2028 }]);
+    worker().answer(1);
+    expect(await shown).toEqual(state(1));
+    const refused = engine.previewYear(2029);
+    worker().answer(2, { type: "failed", message: "Too many source days", edit: "sourceDays" });
+    await expect(refused).rejects.toMatchObject({ edit: "sourceDays" });
   });
 
   it("sends plain copies of the personal setup and of next year's setup", () => {

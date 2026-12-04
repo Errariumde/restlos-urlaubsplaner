@@ -252,6 +252,54 @@ test.describe("Plan settings", () => {
   });
 });
 
+test.describe("Save as rule set", () => {
+  const saveDialog = (page: Page): Locator => page.getByRole("dialog", { name: "Als Regelwerk speichern", exact: true });
+  const saveQuestion = (page: Page): Locator => saveDialog(page).getByRole("button", { name: "Hilfe zu „Als Regelwerk speichern“", exact: true });
+  const saveTitle = (page: Page): Locator => saveDialog(page).getByRole("heading", { level: 2, name: "Als Regelwerk speichern", exact: true });
+  const section = (page: Page): Locator => helpDialog(page).getByRole("heading", { name: "Als Regelwerk speichern", exact: true });
+
+  test("rule-sets: ? opens its topic at the section Als Regelwerk speichern", async ({ page }) => {
+    await openApp(page);
+    await openExampleFromStart(page);
+    await page.getByRole("button", { name: "Datei", exact: true }).click();
+    await page.getByRole("dialog", { name: "Dateibefehle und Einstellungen" }).getByRole("button", { name: "Als Regelwerk speichern…", exact: true }).click();
+    await expect(saveTitle(page)).toBeFocused();
+    await expect(saveDialog(page).getByRole("heading", { level: 3, name: "Kommt ins Regelwerk", exact: true })).toBeVisible();
+    await saveQuestion(page).click();
+    await expect(section(page)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(helpDialog(page)).toBeHidden();
+    await expect(saveDialog(page)).toBeVisible();
+    await expect(saveQuestion(page)).toBeFocused();
+    await expectNoPageProblems(page);
+  });
+});
+
+test.describe("Update rules", () => {
+  const updateDialog = (page: Page): Locator => page.getByRole("dialog", { name: "Regeln aktualisieren", exact: true });
+  const updateQuestion = (page: Page): Locator => updateDialog(page).getByRole("button", { name: "Hilfe zu „Regeln aktualisieren“", exact: true });
+  const updateTitle = (page: Page): Locator => updateDialog(page).getByRole("heading", { level: 2, name: "Regeln aktualisieren", exact: true });
+  const section = (page: Page): Locator => helpDialog(page).getByRole("heading", { name: "Regeln aus einem Regelwerk aktualisieren", exact: true });
+
+  test("rule-sets: ? opens its topic at the section Regeln aus einem Regelwerk aktualisieren", async ({ page }) => {
+    await useFileInput(page);
+    await openApp(page);
+    await openExampleFromStart(page);
+    await page.getByRole("button", { name: "Plan", exact: true }).click();
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("dialog", { name: "Planbefehle" }).getByRole("button", { name: "Regeln aus Regelwerk aktualisieren…", exact: true }).click();
+    await (await chooser).setFiles(jsonFile("beispiel-gmbh.regeln.json", JSON.stringify(beispiel)));
+    await expect(updateTitle(page)).toBeFocused();
+    await updateQuestion(page).click();
+    await expect(section(page)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(helpDialog(page)).toBeHidden();
+    await expect(updateDialog(page)).toBeVisible();
+    await expect(updateQuestion(page)).toBeFocused();
+    await expectNoPageProblems(page);
+  });
+});
+
 test.describe("Calendar sources", () => {
   const sourcesDialog = (page: Page): Locator => page.getByRole("dialog", { name: "Kalenderquellen", exact: true });
   const sourcesQuestion = (page: Page): Locator =>

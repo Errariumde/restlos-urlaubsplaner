@@ -19,7 +19,7 @@ A plan file or rule set holds only language-neutral values (IDs, ISO dates, weig
 
 The app recognizes a file by `schema` and `kind`, not by its name.
 
-`schema` is `"restlos/1"`. Every change of the format gets a new schema number. A release reads every schema written by any release of its own major version, migrates older ones on load and always saves its own. A new major version (2.0.0) still reads the last schema of the previous major version and may drop older ones; its release notes say so. A minor release that introduces a new schema says in its release notes that older 1.x copies can't open its files. Nothing is promised before version 1.0.0: schema 1 may still change without migration.
+`schema` is `"restlos/1"`. Every change of the format gets a new schema number. A release reads every schema written by any release of its own major version, migrates older ones on load and always saves its own. A new major version (2.0.0) still reads the last schema of the previous major version and may drop older ones; its release notes say so. A minor release that introduces a new schema says in its release notes that older 1.x copies can't open its files. Nothing is promised before version 1.0.0: schema 1 may still change without migration. A release that stops reading a schema refuses its files with a sentence that names the last release that reads them and says to open the file there once and save it. No schema has been dropped, so no release has such a refusal.
 
 Which schemas `readFile` refuses is listed under [Refused](#refused).
 
@@ -334,9 +334,11 @@ A rule set has the same structure with `"kind": "ruleSet"`, and:
 - no `otherPlan` or `needed` sources (dropped and reported, `personalSourceInRuleSet`);
 - `contract.region` may leave out `state` and `options`.
 
-A rule set alone can't be computed: it has no period. "Save as rule set" writes the contract, the sources other than `otherPlan` and `needed`, the templates and the color scheme of a plan file as a new rule set with a new `id` and `revision` 1.
+A rule set alone can't be computed: it has no period. "Save as rule set" writes the contract, the sources other than `otherPlan` and `needed`, the templates and the color scheme of a plan file as a new rule set with a new `id` and `revision` 1. What it takes and what it can leave out is in [Rule sets, Save as rule set](rule-sets.md#save-as-rule-set).
 
 A plan file may change every part it copied from a rule set, for example the work week for part-time work, and may add its own calendar sources. A day rule, calendar source or template without `origin` was added in the plan file.
+
+An update of a plan file from a rule set matches the parts of a plan file and a rule set by `id` within their list. It takes a part as copied when its `origin` is the rule set's `id` or the `id` of the plan's `ruleSet`. It sets `origin` and `ruleSet` as [Rule sets, The update](rule-sets.md#the-update) says.
 
 ## Device settings
 

@@ -178,6 +178,20 @@ describe("serve", () => {
     expect(stale.posted.filter((r) => r.type !== "progress")).toMatchObject([{ id: 2, type: "failed" }]);
   });
 
+  it("opens the rule set it opened for editing, and an editRuleSet makes a pending open stale", () => {
+    const { handle, posted, drain } = setUp();
+    handle({ id: 1, type: "open", text: minimal({ contract: BAVARIA_CONTRACT }), example: false, as: "saved" });
+    drain();
+    handle({ id: 2, type: "editRuleSet", year: 2027 });
+    expect(posted[1]).toMatchObject({ id: 2, type: "opened", opened: { kind: "plan", state: { meta: { kind: "ruleSet", previewYear: 2027 } } } });
+
+    const stale = setUp();
+    stale.handle({ id: 1, type: "open", text: withRules([onceRule("a", "2027-03-01"), onceRule("b", "2027-03-02")]), example: false, as: "saved" });
+    stale.handle({ id: 2, type: "editRuleSet", year: 2027 });
+    stale.drain();
+    expect(stale.posted.filter((r) => r.type !== "progress")).toMatchObject([{ id: 2, type: "failed" }]);
+  });
+
   it("answers failed when the open throws", () => {
     class Broken extends Session {
       override read(): never {

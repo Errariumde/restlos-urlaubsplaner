@@ -11,7 +11,7 @@ The dialog {ui:new.title} creates a plan from a few answers. The new plan is the
 
 The dialog opens on the page {ui:new.ways.question}. Its ways act at once:
 
-- **{ui:new.ways.next}:** builds the next period's plan from the plan on screen ([Next period](#next-period)). It shows only while a plan other than the example is on screen.
+- **{ui:new.ways.next}:** builds the next period's plan from the plan on screen ([Next period](#next-period)). It shows only while a plan other than the example is on screen, never with a rule set on screen.
 - **{ui:new.ways.empty}:** leads to three steps: the place of work, the working time, and the period with the allowance.
 - **{ui:new.ways.ruleSet}:** opens the file picker for a rule set, a `.regeln.json` file ([From a rule set](#rule-set)).
 
@@ -63,6 +63,8 @@ A rule set is a file with the rules of an employer or a collective agreement, wi
 - **Summary:** a mark below a value says that it comes from the rule set, or that an own week replaces the rule set's.
 
 {ui:new.back} on the first step returns to the ways. {ui:dialog.cancel} and Escape close the dialog. In both cases the rule set's answers are not kept.
+
+The plan records the rule set. {ui:toolbar.updateRules} takes the changes of a later file of the rule set into the plan ([Update rules from a rule set](rule-sets#update)).
 
 ## Next period {#next-period}
 

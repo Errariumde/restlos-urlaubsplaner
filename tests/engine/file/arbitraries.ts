@@ -5,6 +5,7 @@ import fc from "fast-check";
 import { periodBounds } from "../../../src/engine/counting/plan";
 import type { DayMatch, LeaveDay, Part, PlanPeriod, RequiredOverride, WorkWeekEntry } from "../../../src/engine/counting/types";
 import { dayRuleWarnings } from "../../../src/engine/counting/warnings";
+import { toRuleSet } from "../../../src/engine/file/write";
 import { WEEKDAYS, dayFromYmd, daysInMonth, isoFromDay, type DayNumber, type Weekday } from "../../../src/engine/days";
 import type { DateRule } from "../../../src/engine/holidays/types";
 import type {
@@ -319,3 +320,114 @@ export const ruleSetModel: fc.Arbitrary<RuleSetFile> = fc
   .map(([id, revision, c, s, t, th]): RuleSetFile => ({ kind: "ruleSet", id, revision, contract: c, sources: s, templates: t, theme: th }));
 
 export const fileModel: fc.Arbitrary<AnyFile> = fc.oneof(planFileModel, ruleSetModel);
+
+type Change = "keep" | "drop" | "change";
+
+/** The list with each item kept, dropped or replaced by `other`'s item at its index under its own id, then `added` at the end. */
+function changed<T extends { readonly id: string }>(list: readonly T[], changes: readonly Change[], other: readonly T[], added: readonly T[]): T[] {
+  const kept = list.flatMap((item, i): T[] => {
+    const change = changes.length === 0 ? "keep" : changes[i % changes.length];
+    const replacement = other[i % Math.max(other.length, 1)];
+    if (change === "drop") return [];
+    if (change === "change" && replacement !== undefined) return [{ ...replacement, id: item.id }];
+    return [item];
+  });
+  return [...kept, ...added];
+}
+
+const withOrigin = <T extends { readonly origin?: string }>(list: readonly T[], origin: string | undefined): T[] =>
+  list.map((item, i) => (origin !== undefined && i % 2 === 0 ? { ...item, origin } : item));
+
+/** The keys the rules cite, in the order they first cite them. */
+const citedKeys = (list: readonly FileRule[]): string[] => [...new Set(list.flatMap((rule) => rule.references ?? []))];
+
+/** A value that replaces the rule set's own, or undefined to keep it. */
+const replacing = <T>(arbitrary: fc.Arbitrary<T>): fc.Arbitrary<{ readonly value: T } | undefined> => maybe(arbitrary.map((value) => ({ value })));
+
+/** A region of DE in `state` with valid local rules or none. */
+function regionIn(state: string): fc.Arbitrary<FileContract["region"]> {
+  const local = LOCAL_RULES[state] ?? [];
+  return maybe(fc.tuple(...local.map(() => fc.boolean())).map((flags) => Object.fromEntries(local.map((id, i) => [id, flags[i] ?? false])) as Record<string, boolean>)).map(
+    (options) => compact({ country: "DE", state, options }) as FileContract["region"],
+  );
+}
+
+/** The rule set's contract fields that may differ from the plan's: each undefined keeps the plan's value. */
+const contractChanges = fc.record({
+  name: replacing(fc.oneof(fc.constant(undefined), plainText(200), fc.record({ de: plainText(200), en: plainText(200) }))),
+  description: replacing(maybe(text(2000))),
+  minUnit: replacing(fc.constantFrom(15, 30, 60, 96, 120, 160, 240, 480)),
+  week: replacing(week),
+  // No state; the plan's state, with other local rules perhaps; or any state, with valid local rules or none.
+  place: replacing(fc.oneof(fc.constant<"none" | "planState">("none"), fc.constant<"none" | "planState">("planState"), fc.constantFrom(...STATES))),
+  theme: replacing(theme),
+});
+
+/**
+ * A plan file and a rule set made from it by `toRuleSet`, with rules, sources and templates dropped, changed and
+ * added (from another rule set's parts, under fresh ids), and the plan's `ruleSet` naming the rule set's `id` with
+ * a lower or the same revision in some cases, so that `id`s and `origin`s meet. The rule set's name, description,
+ * smallest leave unit, week, place and colour scheme differ from the plan's in some cases. Its references are
+ * those its rules cite, from the other rule set where it has the key and with other content for some of the
+ * plan's keys; the keys only the plan's rules cite are left out. The rule set reads back without an Error.
+ */
+export const planAndRuleSet: fc.Arbitrary<{ readonly plan: PlanFile; readonly ruleSet: RuleSetFile }> = fc
+  .record({
+    plan: planFileModel,
+    other: ruleSetModel,
+    id: identifier,
+    revision: fc.integer({ min: 2, max: 1000 }),
+    link: fc.constantFrom("lower", "same", "asIs"),
+    copied: fc.boolean(),
+    changes: fc.array(fc.constantFrom<Change>("keep", "drop", "change"), { maxLength: 8 }),
+    adds: fc.integer({ min: 0, max: 3 }),
+    terms: contractChanges,
+    // Other content for the plan's cited keys at the even indexes, while they last.
+    rewrites: fc.array(reference, { maxLength: 3 }),
+  })
+  .chain((input) => {
+    const state = input.plan.contract.region.state ?? "BY";
+    const place = input.terms.place?.value;
+    const region: fc.Arbitrary<FileContract["region"] | undefined> =
+      place === undefined ? fc.constant(undefined) : place === "none" ? fc.constant({ country: "DE" }) : regionIn(place === "planState" ? state : place);
+    return region.map((reg) => ({ ...input, region: reg }));
+  })
+  .map(({ plan, other, id, revision, link, copied, changes, adds, terms, rewrites, region }) => {
+    const origin = copied ? id : undefined;
+    const ruleSetRef = link === "asIs" ? plan.ruleSet : { id, name: plan.contract.name ?? id, revision: link === "lower" ? revision - 1 : revision };
+    const base = compact({
+      ...plan,
+      ruleSet: ruleSetRef,
+      contract: { ...plan.contract, rules: withOrigin(plan.contract.rules, origin) },
+      sources: withOrigin(plan.sources, origin),
+      templates: withOrigin(plan.templates, origin),
+    }) as PlanFile;
+    const made = toRuleSet(base, id);
+    // Fresh ids are 12 or more characters long, so `identifier` (at most 11) never makes one, and they keep the
+    // template id form (`TEMPLATE_ID`) for templates too.
+    const fresh = <T extends { readonly id: string }>(list: readonly T[], prefix: string): T[] =>
+      list.slice(0, adds).map((item, i) => ({ ...item, id: `${prefix}-added-${String(i)}` }));
+    const rules = changed(made.contract.rules, changes, other.contract.rules, fresh(other.contract.rules, "rule"));
+    const references: Record<string, Reference> = {};
+    citedKeys(rules).forEach((key, i) => {
+      const theirs = Object.hasOwn(other.contract.references, key) ? other.contract.references[key] : undefined;
+      const rewrite = i % 2 === 0 ? rewrites[i / 2] : undefined;
+      const content = theirs ?? rewrite ?? made.contract.references[key];
+      if (content !== undefined) references[key] = content;
+    });
+    let contract: FileContract = { ...made.contract, references, rules };
+    if (terms.name !== undefined) contract = compact({ ...contract, name: terms.name.value }) as FileContract;
+    if (terms.description !== undefined) contract = compact({ ...contract, description: terms.description.value }) as FileContract;
+    if (terms.minUnit !== undefined) contract = { ...contract, minUnit: terms.minUnit.value };
+    if (terms.week !== undefined) contract = { ...contract, week: terms.week.value };
+    if (region !== undefined) contract = { ...contract, region };
+    const ruleSet: RuleSetFile = {
+      ...made,
+      revision,
+      contract,
+      sources: changed(made.sources, changes, other.sources, fresh(other.sources, "source")),
+      templates: changed(made.templates, changes, other.templates, fresh(other.templates, "template")),
+      theme: terms.theme === undefined ? made.theme : terms.theme.value,
+    };
+    return { plan: base, ruleSet };
+  });

@@ -10,6 +10,9 @@
 //
 // This is also the keyboard path to the week action: select the week with Shift+arrows and press
 // Space or Delete; a week number is a button, but this is how the whole range is reached from the grid.
+//
+// A rule set on screen has no leave: Space opens the day's detail as Enter does, and H, Delete, Backspace and Shift
+// with a movement key say why in the hint line; Shift and a movement key only move.
 import type { DayNumber } from "../../engine/days.ts";
 import { i18n } from "../i18n/i18n.svelte.ts";
 import type { app as appState } from "../state/app.svelte.ts";
@@ -77,11 +80,17 @@ export function calendarKeyboard(node: HTMLElement, initial: KeyboardOptions): {
     void app.apply(changes);
   }
 
+  /** Says in the hint line that a rule set has no leave. */
+  function noLeave(): void {
+    options.app.report({ kind: "ruleSetNoLeave" });
+  }
+
   function onKeyDown(event: KeyboardEvent): void {
     const cell = cellOf(node, event.target);
     const state = options.app.state;
     if (cell === undefined || state === undefined) return;
     const from = Number(cell.dataset.day);
+    const leaveless = state.meta.kind === "ruleSet";
 
     const key = navKeyOf(event);
     if (key !== undefined) {
@@ -89,8 +98,9 @@ export function calendarKeyboard(node: HTMLElement, initial: KeyboardOptions): {
       event.preventDefault();
       const ctx = { dir: i18n.dir, weekStart: state.meta.weekStart, period: state.result.period, alignByWeekday: options.app.align };
       const to = nextDay(options.view(), key, from, ctx);
-      if (event.shiftKey) extend(from, to);
+      if (event.shiftKey && !leaveless) extend(from, to);
       else clearSelection();
+      if (event.shiftKey && leaveless && !event.repeat) noLeave();
       focusCell(to);
       return;
     }
@@ -118,7 +128,9 @@ export function calendarKeyboard(node: HTMLElement, initial: KeyboardOptions): {
     event.stopPropagation();
     // Holding the key must not toggle back and forth; while a change is applied, the result is about to be replaced.
     if (event.repeat || options.app.applying) return;
-    apply(action, from);
+    if (!leaveless) apply(action, from);
+    else if (action === "toggle") options.openDetail(from, cell);
+    else noLeave();
   }
 
   node.addEventListener("keydown", onKeyDown);

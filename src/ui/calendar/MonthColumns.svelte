@@ -72,10 +72,16 @@ SPDX-License-Identifier: EUPL-1.2
 
   /**
    * A week-marker click; ignored while a change is being applied, like the cells (gestures.svelte.ts). In the
-   * selection mode it selects the week's working days, which the selection bar applies.
+   * selection mode it selects the week's working days, which the selection bar applies. On a rule set it says why
+   * nothing happens.
    */
   function planWeek(startDay: DayNumber): void {
     if (app.applying) return;
+    // A rule set has no leave: the hint line says so (docs/dev/en/reference/calendar-interaction.md, "A rule set on screen").
+    if (meta.kind === "ruleSet") {
+      app.report({ kind: "ruleSetNoLeave" });
+      return;
+    }
     if (app.selectMode) {
       const range = weekSelection(result, startDay);
       app.select(range, range === undefined ? [] : rangeChanges(result, range.anchor, range.head, "full"));

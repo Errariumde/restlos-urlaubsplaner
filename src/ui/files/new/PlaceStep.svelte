@@ -12,6 +12,7 @@ SPDX-License-Identifier: EUPL-1.2
 
   // The first step of New, "Where do you work?": the country, the state, and below it that state's local rules. For a
   // rule set without a state, the rule set fixes the country, which shows as text; so does the Plan settings dialog.
+  // For the rule set on screen, the state has a first choice "Kein Bundesland", which leaves the country alone.
 
   interface Props {
     countries: readonly CountryMeta[];
@@ -25,16 +26,19 @@ SPDX-License-Identifier: EUPL-1.2
     ruleSet?: RuleSetMeta | undefined;
     /** The country shows as text, without a select, as for a rule set: the Plan settings dialog keeps the plan's country. */
     countryFixed?: boolean;
+    /** The state's first choice is "Kein Bundesland", with its hint: the rule set on screen may have no state. */
+    noState?: boolean;
   }
 
-  let { countries, answers, onchange, stateError, stateElement = $bindable(), ruleSet, countryFixed = false }: Props = $props();
+  let { countries, answers, onchange, stateError, stateElement = $bindable(), ruleSet, countryFixed = false, noState = false }: Props = $props();
 
   const uid = $props.id();
 
   const country = $derived(countries.find((candidate) => candidate.id === answers.country));
   const countryOptions = $derived(countries.map((candidate) => ({ value: candidate.id, label: i18n.t(candidate.nameKey) })));
   // Sorted in the UI language: a language change sorts them again, and the chosen value stays.
-  const states = $derived(country === undefined ? [] : stateOptions(country, (key) => i18n.t(key), i18n.lang));
+  const sorted = $derived(country === undefined ? [] : stateOptions(country, (key) => i18n.t(key), i18n.lang));
+  const states = $derived(noState ? [{ value: "", label: i18n.t("new.place.noStateChoice") }, ...sorted] : sorted);
   const chosenState = $derived(country?.regions.find((region) => region.id === answers.state));
   const rules = $derived(chosenState === undefined ? [] : (country?.localRules.filter((rule) => rule.regions.includes(chosenState.id)) ?? []));
 
@@ -43,6 +47,11 @@ SPDX-License-Identifier: EUPL-1.2
     const chosen = countries.find((candidate) => candidate.id === id);
     if (chosen === undefined || chosen.id === answers.country) return;
     onchange({ ...answers, country: chosen.id, state: undefined, week: { ...chosen.workWeek }, options: {} });
+  }
+
+  /** A state, or with `noState` the empty value of "Kein Bundesland": no state and no local rules. */
+  function chooseState(state: string): void {
+    onchange(noState && state === "" ? { ...answers, state: undefined, options: {} } : { ...answers, state });
   }
 
   function toggle(id: string, checked: boolean): void {
@@ -59,11 +68,12 @@ SPDX-License-Identifier: EUPL-1.2
   <Select
     label={i18n.t("new.place.state")}
     options={states}
-    value={chosenState?.id}
+    value={chosenState?.id ?? (noState ? "" : undefined)}
     placeholder={i18n.t("new.place.statePlaceholder")}
+    hint={noState ? i18n.t("new.place.noStateHint") : undefined}
     error={stateError}
     bind:element={stateElement}
-    onchange={(state: string) => onchange({ ...answers, state })}
+    onchange={chooseState}
   />
 </div>
 {#if chosenState !== undefined && rules.length > 0}

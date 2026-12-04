@@ -27,7 +27,7 @@ The page before any step (`src/ui/files/new/WaysPage.svelte`) is a `<form>` with
 
 | Way | Shows | Hint |
 | --- | --- | --- |
-| "Plan für den nächsten Zeitraum" ("Plan for the next period", `new.ways.next`) | only while a plan other than the example is on screen (`app.nextBasis`), then first | "Übernimmt Arbeitswoche, Tagesregeln und Kalenderquellen aus „{name}“. Zeitraum und Kontingent gibst du neu an; die verplanten Tage bleiben im alten Plan." (`new.ways.nextHint`) |
+| "Plan für den nächsten Zeitraum" ("Plan for the next period", `new.ways.next`) | only while a plan other than the example is on screen (`app.nextBasis`), never with a rule set on screen, then first | "Übernimmt Arbeitswoche, Tagesregeln und Kalenderquellen aus „{name}“. Zeitraum und Kontingent gibst du neu an; die verplanten Tage bleiben im alten Plan." (`new.ways.nextHint`) |
 | "Leerer Plan" ("Empty plan", `new.ways.empty`) | always | "Du gibst Arbeitsort, Arbeitszeit, Zeitraum und Kontingent selbst an." (`new.ways.emptyHint`); while answers of an earlier New are [kept](#kept-answers) (`app.newAnswers`), "Deine Angaben vom letzten Mal sind noch da." (`new.ways.emptyKept`); not after Back within the same dialog |
 | "Aus Regelwerk…" ("From rule set…", `new.ways.ruleSet`) | always | "Hat dein Arbeitgeber ein Regelwerk (.regeln.json), übernimmt der Plan dessen Regeln." (`new.ways.ruleSetHint`); after Back from a rule set's first step, until the dialog closes, "Wähle das Regelwerk noch einmal, um damit weiterzumachen." ("Choose the rule set again to go on with it.", `new.ways.ruleSetAgain`) |
 

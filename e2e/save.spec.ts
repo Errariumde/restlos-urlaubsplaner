@@ -141,6 +141,51 @@ test.describe("in English", () => {
       await expectNoPageProblems(page);
     });
 
+    test("Save as rule set lists the plan, downloads ContractName.regeln.json with the choice, and leaves the plan alone", async ({ page }) => {
+      await openApp(page);
+      await openThroughInput(page, jsonFile("Plan.rev1.urlaub.json", await musterAg(page)));
+      await expect(title(page)).toHaveText("Muster-AG");
+      const file = button(page, "File");
+      await file.click();
+      await button(page.getByRole("dialog", { name: "File commands" }), "Save as rule set…").click();
+      const dialog = page.getByRole("dialog", { name: "Save as rule set", exact: true });
+      await expect(dialog.getByRole("heading", { level: 2, name: "Save as rule set" })).toBeFocused();
+      await expect(dialog).toHaveAccessibleDescription(/^This makes a new rule set\. For a new version of a rule set you already passed on, open it and choose “Edit rule set”\./);
+      const goesIn = dialog.getByRole("region", { name: "Goes into the rule set" });
+      await expect(goesIn.getByRole("listitem")).toHaveText([
+        "Name: Muster-AG",
+        "Place of work: Bavaria, Germany; local holidays: Assumption Day (municipality with a mostly Catholic population)",
+        "Work week: Mon–Fri full and Sat–Sun free",
+        "3 day rules",
+      ]);
+      // The personal source is no choice: it stays in the plan, by name.
+      const sources = dialog.getByRole("group", { name: "Calendar sources" });
+      await expect(sources.getByRole("checkbox")).toHaveCount(1);
+      await expect(sources.getByRole("checkbox", { name: "Project phase" })).toBeChecked();
+      await expect(dialog.getByRole("group", { name: "Templates" })).toContainText("None");
+      await expect(dialog.getByRole("region", { name: "Stays in the plan" }).getByRole("listitem")).toHaveText([
+        "Period, allowance, leave, notes and manually changed days",
+        "Leave 2026",
+      ]);
+      await sources.getByRole("checkbox", { name: "Project phase" }).uncheck();
+      const place = dialog.getByRole("checkbox", { name: "Include the state and the local holidays in the rule set" });
+      await expect(place).toHaveAccessibleDescription("Without it, a new plan from the rule set asks for the state and the local holidays.");
+      await place.uncheck();
+      await expect(goesIn.getByRole("listitem").nth(1)).toHaveText("Place of work: Germany");
+      const download = await downloadBy(page, () => button(dialog, "Save…").click());
+      expect(download.suggestedFilename()).toBe("Muster-AG.regeln.json");
+      await expect(dialog).toBeHidden();
+      await expect(file).toBeFocused();
+      await expect(page.getByTestId("hint-line")).toContainText("Downloaded the rule set as “Muster-AG.regeln.json”.");
+      const saved = JSON.parse(await downloadedText(page, download)) as { kind: string; revision: number; contract: { region: object }; sources: readonly object[]; plan?: object };
+      expect(saved).toMatchObject({ kind: "ruleSet", revision: 1, contract: { region: { country: "DE" } }, sources: [] });
+      expect(saved.contract.region).toEqual({ country: "DE" });
+      expect(saved.plan).toBeUndefined();
+      // The plan on screen has no unsaved changes and keeps its file.
+      await expect(page).toHaveTitle("Plan.rev1.urlaub.json – restlos");
+      await expectNoPageProblems(page);
+    });
+
     test("the example's Save as own file downloads ContractName_2027, and the note is gone", async ({ page }) => {
       await openEditedExample(page, { contract: { name: "Muster-AG" } });
       await expect(page.getByRole("banner")).toContainText("Example – changes are not saved");
@@ -668,7 +713,7 @@ test.describe("in English", () => {
 test.describe("compact toolbar at 375 px", () => {
   test.use({ locale: "en-GB", viewport: { width: 375, height: 700 } });
 
-  test("the compact More menu holds New plan, Open, Save as, Export as calendar file, Print and Close in that order", async ({ page }) => {
+  test("the compact More menu holds New plan, Open, Save as, Save as rule set, Export as calendar file, Print and Close in that order", async ({ page }) => {
     await openApp(page);
     await openExampleFromStart(page);
     await expect(button(page, "Save as own file")).toBeVisible();
@@ -677,8 +722,8 @@ test.describe("compact toolbar at 375 px", () => {
     const menu = page.getByRole("dialog", { name: "More options" });
     await expect(menu).toBeVisible();
     const names = await menu.getByRole("button").evaluateAll((buttons) => buttons.map((element) => element.getAttribute("aria-label") ?? element.textContent.trim()));
-    expect(names.slice(0, 6)).toEqual(["New plan…", "Open", "Save as", "Export as calendar file…", "Print…", "Close file"]);
-    expect(names.indexOf("Dark")).toBeGreaterThan(5);
+    expect(names.slice(0, 7)).toEqual(["New plan…", "Open", "Save as", "Save as rule set…", "Export as calendar file…", "Print…", "Close file"]);
+    expect(names.indexOf("Dark")).toBeGreaterThan(6);
     // Close in More goes to the start screen; the example has no changes, so nothing asks.
     await button(menu, "Close file").click();
     await expect(menu).toBeHidden();

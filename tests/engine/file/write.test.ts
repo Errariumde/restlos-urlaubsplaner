@@ -6,9 +6,10 @@ import { describe, expect, it } from "vitest";
 import { dayFromIso } from "../../../src/engine/days";
 import { LIMITS, utf8Length } from "../../../src/engine/file/limits";
 import { readFile } from "../../../src/engine/file/read";
+import { SEVERITY } from "../../../src/engine/file/severity";
 import type { PlanFile, RuleSetFile } from "../../../src/engine/file/types";
-import { prepareSave, toRuleSet, writeFile } from "../../../src/engine/file/write";
-import { fileModel } from "./arbitraries";
+import { isPersonal, prepareSave, toRuleSet, writeFile } from "../../../src/engine/file/write";
+import { fileModel, planFileModel } from "./arbitraries";
 
 const d = dayFromIso;
 
@@ -459,6 +460,64 @@ describe("toRuleSet", () => {
     expect(written).not.toContain("origin");
     expect(written).not.toContain("otherPlan");
     expect(readFile(written)).toMatchObject({ ok: true, report: [] });
+  });
+  it("toRuleSet without the place keeps the country alone", () => {
+    const file: PlanFile = { ...MODEL, contract: { ...MODEL.contract, region: { country: "DE", state: "BY", options: { augsburg: true } } } };
+    const all = toRuleSet(file, "r");
+    const choice = { keepPlace: false, sources: file.sources.map((source) => source.id), templates: file.templates.map((template) => template.id) };
+    const placeless = toRuleSet(file, "r", choice);
+    expect(placeless.contract.region).toStrictEqual({ country: "DE" });
+    expect({ ...placeless, contract: { ...placeless.contract, region: all.contract.region } }).toEqual(all);
+    expect(toRuleSet(file, "r", { ...choice, keepPlace: true })).toEqual(all);
+  });
+  it("toRuleSet takes only the chosen sources and templates", () => {
+    const partner = MODEL.sources[1];
+    const template = MODEL.templates[0];
+    if (partner === undefined || template === undefined) throw new Error("MODEL changed");
+    expect(isPersonal(partner)).toBe(true);
+    const base = { name: "Source", color: { slot: "blue" }, visible: true };
+    const file: PlanFile = {
+      ...MODEL,
+      sources: [
+        { ...base, id: "a", type: "info", entries: [{ date: d("2027-03-01") }] },
+        { ...base, id: "b", type: "mandatory", origin: "rs", entries: [{ date: d("2027-03-02"), take: 480 }] },
+        { ...partner, id: "p" },
+      ],
+      templates: [
+        { ...template, id: "t1" },
+        { ...template, id: "t2", origin: "rs" },
+      ],
+    };
+    const ruleSet = toRuleSet(file, "r", { keepPlace: true, sources: ["b", "p"], templates: ["t2"] });
+    expect(ruleSet.sources.map((source) => source.id)).toEqual(["b"]);
+    expect(ruleSet.templates.map((t) => t.id)).toEqual(["t2"]);
+    expect(ruleSet.sources.some((source) => "origin" in source)).toBe(false);
+    expect(ruleSet.templates.some((t) => "origin" in t)).toBe(false);
+  });
+  it("a rule set of the choice reads back", () => {
+    const withChoice = planFileModel.chain((file) =>
+      fc
+        .record({
+          keepPlace: fc.boolean(),
+          sources: fc.subarray(file.sources.map((source) => source.id)),
+          templates: fc.subarray(file.templates.map((t) => t.id)),
+        })
+        .map((choice) => ({ file, choice })),
+    );
+    fc.assert(
+      fc.property(withChoice, ({ file, choice }) => {
+        const ruleSet = toRuleSet(file, "r", choice);
+        const personal = new Set(file.sources.filter(isPersonal).map((source) => source.id));
+        for (const source of ruleSet.sources) expect([choice.sources.includes(source.id), personal.has(source.id)]).toEqual([true, false]);
+        for (const t of ruleSet.templates) expect(choice.templates.includes(t.id)).toBe(true);
+        if (!choice.keepPlace) expect(ruleSet.contract.region).toStrictEqual({ country: file.contract.region.country });
+        const result = readFile(writeFile(ruleSet));
+        expect(result.ok).toBe(true);
+        if (!result.ok) return;
+        expect(result.file.kind).toBe("ruleSet");
+        expect(result.report.filter((entry) => SEVERITY[entry.code] === "error")).toEqual([]);
+      }),
+    );
   });
 });
 

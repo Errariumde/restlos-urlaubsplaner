@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 import { describe, expect, it } from "vitest";
-import { baseName, fileYears, safeBase, saveAsName, saveName } from "../../../src/ui/files/names.ts";
+import { baseName, fileYears, ruleSetName, safeBase, saveAsName, saveName } from "../../../src/ui/files/names.ts";
 
 const count = (s: string): number => [...s].length;
 
@@ -125,6 +125,11 @@ describe("saveName", () => {
   it("names the file with the new revision", () => {
     expect(saveName("Urlaub_2027.rev3.urlaub (2).json", 4)).toBe("Urlaub_2027.rev4.urlaub.json");
   });
+
+  it("names a rule set's file with the new revision and its own kind", () => {
+    expect(saveName("firma.regeln.json", 4, "ruleSet")).toBe("firma.rev4.regeln.json");
+    expect(saveName("firma.rev3.regeln (1).json", 4, "ruleSet")).toBe("firma.rev4.regeln.json");
+  });
 });
 
 describe("saveAsName", () => {
@@ -139,5 +144,18 @@ describe("saveAsName", () => {
 
   it("guards a device name", () => {
     expect(saveAsName("CON", 2027)).toBe("CON__2027.urlaub.json");
+  });
+});
+
+describe("ruleSetName", () => {
+  it("is the contract name's safe base with .regeln.json", () => {
+    expect(ruleSetName("Beispiel GmbH (Stand 2026)")).toBe("Beispiel GmbH (Stand 2026).regeln.json");
+    expect(ruleSetName(undefined)).toBe("restlos.regeln.json");
+    expect(ruleSetName("")).toBe("restlos.regeln.json");
+  });
+
+  it("drops what a file name can't hold, as saveAsName does", () => {
+    expect(ruleSetName("Team/Nord: 2027")).toBe("Team-Nord- 2027.regeln.json");
+    expect(saveAsName("Team/Nord: 2027", 2027)).toBe("Team-Nord- 2027_2027.urlaub.json");
   });
 });

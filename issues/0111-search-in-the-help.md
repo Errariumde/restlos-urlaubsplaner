@@ -21,7 +21,7 @@ The help dialog has no search. Its Contents page lists every topic, grouped as "
 
 - The dialog and its Contents page: `docs/dev/en/reference/help.md`, "The dialog"; `src/ui/help/HelpDialog.svelte` and `src/ui/help/HelpContents.svelte`.
 - The help data is a closed tree per language in the HTML (`src/ui/help/tree.ts`), so a search runs over data the page already holds, with no network.
-- The help has 21 topics: the tutorial, the how-tos, the reference topics of the dialogs and the explanations.
+- The help has 23 topics: the tutorial, the how-tos, the reference topics of the dialogs and the explanations.
 
 ## Acceptance criteria
 

@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { dayFromIso } from "../../../src/engine/days.ts";
-import { failureField, namesDiffer, settingsAnswers, settingsCheckEdit, settingsEdit, settingsWeekChange, type SettingsAnswers } from "../../../src/ui/plan/settings.ts";
+import { failureField, namesDiffer, settingsAnswers, settingsCheckEdit, settingsDatedWeeks, settingsEdit, settingsWeekChange, type SettingsAnswers } from "../../../src/ui/plan/settings.ts";
 import type { CountryMeta, PlanMeta } from "../../../src/ui/worker/protocol.ts";
 import { Session } from "../../../src/ui/worker/session.ts";
 import { openPlan } from "../../fixtures/open-plan.ts";
@@ -196,5 +196,68 @@ describe("namesDiffer", () => {
     expect(namesDiffer({ ...meta, name: "Plan" })).toBe(false);
     expect(namesDiffer({ ...meta, name: { de: "Plan", en: "Plan" } })).toBe(false);
     expect(namesDiffer({ ...meta, name: undefined })).toBe(false);
+  });
+});
+
+describe("a rule set's settings", () => {
+  const ruleSetText = readFileSync("examples/rules/beispiel-gmbh.regeln.json", "utf8");
+
+  /** The meta and country of the rule set `text` on screen, previewed in `year`. */
+  function editing(text = ruleSetText, year = 2027): { meta: PlanMeta; country: CountryMeta } {
+    const session = new Session();
+    expect(session.open(text, false).kind).toBe("ruleSet");
+    const opened = session.editRuleSet(year);
+    if (opened.kind !== "plan") throw new Error("Not opened");
+    const found = session.setupData().countries.find((candidate) => candidate.id === opened.state.meta.terms.country);
+    if (found === undefined) throw new Error("The rule set's country is not in the setup data");
+    return { meta: opened.state.meta, country: found };
+  }
+
+  const PART = { mon: FULL, tue: FULL, wed: FULL, thu: HALF, fri: 0, sat: 0, sun: 0 };
+  /** The rule set with a second week entry from 1 June 2027. */
+  const twoEntries = (rule: { meta: PlanMeta; country: CountryMeta }): PlanMeta => ({
+    ...rule.meta,
+    terms: { ...rule.meta.terms, week: [...rule.meta.terms.week, { from: dayFromIso("2027-06-01"), required: PART }] },
+  });
+
+  it("presets the week of the entry valid on 1 January of the preview year", () => {
+    const rule = editing();
+    const preview2027 = twoEntries(rule);
+    expect(settingsAnswers(preview2027, rule.country, "de").week).toEqual({ mon: FULL, tue: FULL, wed: FULL, thu: FULL, fri: FULL, sat: 0, sun: 0 });
+    const preview2028 = { ...preview2027, period: { from: { year: 2028, month: 1 }, to: { year: 2028, month: 12 } }, previewYear: 2028 };
+    expect(settingsAnswers(preview2028, rule.country, "de").week).toEqual(PART);
+  });
+
+  it("counts the dated work weeks for the line above the week, and names no week change", () => {
+    const rule = editing();
+    expect(settingsDatedWeeks(rule.meta)).toBeUndefined();
+    expect(settingsDatedWeeks(twoEntries(rule))).toBe(2);
+    expect(settingsWeekChange(twoEntries(rule))).toBeUndefined();
+    const plan = opened(twoWeeks);
+    expect(settingsDatedWeeks(plan.meta)).toBeUndefined();
+  });
+
+  it("sends no period and no allowance, whatever the answers say about them", () => {
+    const rule = editing();
+    const answers: SettingsAnswers = { ...settingsAnswers(rule.meta, rule.country, "de"), allowance: "", period: { kind: "calendarYear", year: 2030 } };
+    expect(settingsEdit(answers, rule.meta, rule.country, "de")).toEqual({ ok: true, edit: { kind: "settings" } });
+    expect(settingsEdit({ ...answers, minUnit: FULL }, rule.meta, rule.country, "de")).toEqual({ ok: true, edit: { kind: "settings", minUnit: FULL } });
+  });
+
+  it("sends state null for Kein Bundesland, and a state for a rule set without one", () => {
+    const rule = editing();
+    const answers = settingsAnswers(rule.meta, rule.country, "de");
+    expect(settingsEdit({ ...answers, state: undefined, options: {} }, rule.meta, rule.country, "de")).toEqual({ ok: true, edit: { kind: "settings", state: null } });
+    const countryOnly = editing(readFileSync("examples/rules/banken.regeln.json", "utf8"));
+    const none = settingsAnswers(countryOnly.meta, countryOnly.country, "de");
+    expect(none.state).toBeUndefined();
+    expect(settingsEdit(none, countryOnly.meta, countryOnly.country, "de")).toEqual({ ok: true, edit: { kind: "settings" } });
+    expect(settingsEdit({ ...none, state: "BE" }, countryOnly.meta, countryOnly.country, "de")).toEqual({ ok: true, edit: { kind: "settings", state: "BE", options: {} } });
+  });
+
+  it("has nothing to warn about", () => {
+    const rule = editing();
+    const answers = settingsAnswers(rule.meta, rule.country, "de");
+    expect(settingsCheckEdit({ ...answers, minUnit: FULL, state: "BE", week: PART }, rule.meta, rule.country, "de")).toBeUndefined();
   });
 });

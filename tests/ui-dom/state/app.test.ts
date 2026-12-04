@@ -4,12 +4,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dayFromYmd } from "../../../src/engine/days.ts";
 import type { NewSetup, NextSetup, PersonalSetup } from "../../../src/engine/file/new.ts";
+import { textFor } from "../../../src/engine/file/text.ts";
 import type { Text } from "../../../src/engine/file/types.ts";
 import type { FileHandle, FileLike, PickedFile } from "../../../src/ui/files/opening.ts";
 import { fileCommands } from "../../../src/ui/files/commands.svelte.ts";
 import { ruleSetSteps } from "../../../src/ui/files/new-bases.ts";
 import type { RevisionNote, SeenPlan } from "../../../src/ui/files/revisions.ts";
 import { download } from "../../../src/ui/files/writing.ts";
+import { i18n } from "../../../src/ui/i18n/i18n.svelte.ts";
 import type { CopyRow } from "../../../src/ui/recovery/list.ts";
 import { webLocks } from "../../../src/ui/recovery/locks.ts";
 import type { CopyRecord } from "../../../src/ui/recovery/record.ts";
@@ -22,7 +24,8 @@ import type { Hint, LeaveChange, OpenList, PlanState, Request, Response, RuleSet
 import { makeRecovery } from "../recovery/fakes.ts";
 
 /** A response without its id. */
-type Answer = { [K in Response["type"]]: Omit<Extract<Response, { type: K }>, "id"> }[Response["type"]];
+/** A response without its id, each member of the union on its own, so a type with two shapes keeps both. */
+type Answer = Response extends infer R ? (R extends unknown ? Omit<R, "id"> : never) : never;
 
 // The tests in tests/ui-dom/ are type-checked with the UI program (tsconfig.ui.json), which has the DOM and Svelte
 // types and declares this module (src/ui/vite-env.d.ts). Vitest hoists the mock above the imports.
@@ -485,6 +488,44 @@ describe("app.edit", () => {
     worker.answer("edit", { type: "state", state: undoable(5) });
     await renaming;
     expect(app.status).toBeUndefined();
+  });
+
+  describe("the focused day after a period change", () => {
+    const next = { from: { year: 2028, month: 1 }, to: { year: 2028, month: 12 } };
+    /** A plan state whose period is `over`, with undo and redo. */
+    const over = (planned: number, within: typeof period): PlanState => ({ ...undoable(planned), meta: { period: within } }) as unknown as PlanState;
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(2026, 10, 30, 12));
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("moves to the new period's initial day when a settings edit moves the period away from it, and back on undo", async () => {
+      const worker = await openPlan(1);
+      app.focusDay = dayFromYmd(2027, 6, 14);
+      const editing = app.edit({ kind: "settings", allowance: 20 }, { de: "", en: "" });
+      worker.answer("edit", { type: "state", state: over(2, next) });
+      await editing;
+      expect(app.focusDay).toBe(dayFromYmd(2028, 1, 1));
+      const undoing = app.undo();
+      worker.answer("undo", { type: "state", state: over(3, period), step: { kind: "settings" } });
+      await undoing;
+      expect(app.focusDay).toBe(dayFromYmd(2027, 1, 1));
+    });
+
+    it("stays where it is when the new period still holds it", async () => {
+      const worker = await openPlan(1);
+      app.focusDay = dayFromYmd(2027, 6, 14);
+      const wider = { from: { year: 2027, month: 4 }, to: { year: 2028, month: 3 } };
+      const editing = app.edit({ kind: "settings", allowance: 20 }, { de: "", en: "" });
+      worker.answer("edit", { type: "state", state: over(2, wider) });
+      await editing;
+      expect(app.focusDay).toBe(dayFromYmd(2027, 6, 14));
+    });
   });
 
   it("shows a source edit's result as the status, which the next change or preview replaces", async () => {
@@ -1180,7 +1221,512 @@ describe("app.save", () => {
     error.mockRestore();
   });
 
+  // Inside app.save's block, for its plan states, its handles and its fake worker's answers.
+  describe("app.saveRuleSet", () => {
+    const choice = { keepPlace: true, sources: ["ferien"], templates: [] };
+    const answered = { type: "ruleSetText", text: "RULES", name: "Beispiel GmbH" } as const;
+
+    it("starts the save picker inside the call, writes the rule set and leaves the plan, its file and its state as they were", async () => {
+      const chosen = fakeHandle("Beispiel GmbH.regeln.json");
+      const showSaveFilePicker = vi.fn(() => Promise.resolve(chosen.handle));
+      vi.stubGlobal("showSaveFilePicker", showSaveFilePicker);
+      const worker = await open(picked("Plan.rev3.urlaub.json"), plan({ revision: 3, name: "Beispiel GmbH" }));
+      const file = app.file;
+      const before = app.state;
+      const downloads = app.downloads;
+      const saving = app.saveRuleSet(choice);
+      // Nothing was awaited yet: the browser still counts the click.
+      expect(showSaveFilePicker).toHaveBeenCalledWith({
+        suggestedName: "Beispiel GmbH.regeln.json",
+        types: [{ description: i18n.t("ruleSet.pickerType"), accept: { "application/json": [".json"] } }],
+      });
+      expect(worker.received.at(-1)).toMatchObject({ type: "ruleSetText", choice });
+      worker.answer("ruleSetText", answered);
+      await expect(saving).resolves.toBe(true);
+      expect(chosen.texts).toEqual(["RULES"]);
+      expect(download).not.toHaveBeenCalled();
+      expect(app.file).toBe(file);
+      expect(app.state).toBe(before);
+      expect(app.state?.changed).toBe(true);
+      expect(app.downloads).toBe(downloads);
+      expect(worker.received.some((r) => r.type === "save" || r.type === "saved")).toBe(false);
+      expect(app.status).toEqual({ kind: "ruleSetSaved", name: "Beispiel GmbH.regeln.json", downloaded: false });
+      expect(app.saving).toBe(false);
+    });
+
+    it("marks the app as saving while the picker and the write run, so it is occupied", async () => {
+      const texts: string[] = [];
+      let written: () => void = () => {};
+      const handle: FileHandle = {
+        kind: "file",
+        name: "Beispiel GmbH.regeln.json",
+        getFile: () => Promise.resolve({ name: "Beispiel GmbH.regeln.json", size: 2, text: () => Promise.resolve("{}") }),
+        requestPermission: () => Promise.resolve("granted"),
+        createWritable: () =>
+          Promise.resolve({
+            write: (text: string) => new Promise<void>((resolve) => (written = () => (texts.push(text), resolve()))),
+            close: () => Promise.resolve(),
+            abort: () => Promise.resolve(),
+          }),
+      };
+      let pick: (chosen: FileHandle) => void = () => {};
+      vi.stubGlobal("showSaveFilePicker", vi.fn(() => new Promise<FileHandle>((resolve) => (pick = resolve))));
+      const worker = await open(picked("Plan.urlaub.json"), plan({ name: "Beispiel GmbH" }));
+      expect(app.occupied).toBe(false);
+      const saving = app.saveRuleSet(choice);
+      expect(app.saving).toBe(true);
+      expect(app.occupied).toBe(true);
+      worker.answer("ruleSetText", answered);
+      pick(handle);
+      await drain();
+      // The write runs.
+      expect(texts).toEqual([]);
+      expect(app.occupied).toBe(true);
+      written();
+      await expect(saving).resolves.toBe(true);
+      expect(texts).toEqual(["RULES"]);
+      expect(app.saving).toBe(false);
+      expect(app.occupied).toBe(false);
+    });
+
+    it("a cancelled save picker writes nothing and returns false", async () => {
+      vi.stubGlobal("showSaveFilePicker", vi.fn(() => Promise.reject(new DOMException("The user aborted a request.", "AbortError"))));
+      const worker = await open(picked("Plan.urlaub.json"), plan({ name: "Beispiel GmbH" }));
+      app.report({ kind: "days", count: 2 });
+      const saving = app.saveRuleSet(choice);
+      worker.answer("ruleSetText", answered);
+      await expect(saving).resolves.toBe(false);
+      await drain();
+      expect(download).not.toHaveBeenCalled();
+      expect(app.status).toEqual({ kind: "days", count: 2 });
+    });
+
+    it("without a save picker downloads the rule set and counts the download", async () => {
+      const worker = await open(picked("Plan.urlaub.json"), plan());
+      const file = app.file;
+      const downloads = app.downloads;
+      const saving = app.saveRuleSet(choice);
+      worker.answer("ruleSetText", { type: "ruleSetText", text: "RULES", name: undefined });
+      await expect(saving).resolves.toBe(true);
+      expect(vi.mocked(download).mock.calls[0]?.slice(1)).toEqual(["RULES", "restlos.regeln.json", "application/json"]);
+      expect(app.downloads).toBe(downloads + 1);
+      expect(app.file).toBe(file);
+      expect(app.status).toEqual({ kind: "ruleSetSaved", name: "restlos.regeln.json", downloaded: true });
+    });
+
+    it("a failing text in the worker sets failed and writes nothing", async () => {
+      const worker = await open(picked("Plan.urlaub.json"), plan());
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const saving = app.saveRuleSet(choice);
+      worker.answer("ruleSetText", { type: "failed", message: "RangeError" });
+      await expect(saving).resolves.toBe(false);
+      expect(app.engineError).toBe("failed");
+      expect(download).not.toHaveBeenCalled();
+      error.mockRestore();
+    });
+
+    it("with a dead worker asks for nothing", async () => {
+      const showSaveFilePicker = vi.fn(() => Promise.resolve(fakeHandle("x.regeln.json").handle));
+      vi.stubGlobal("showSaveFilePicker", showSaveFilePicker);
+      const worker = await open(picked("Plan.urlaub.json"), plan());
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      worker.onerror?.({});
+      const count = worker.received.length;
+      await expect(app.saveRuleSet(choice)).resolves.toBe(false);
+      expect(showSaveFilePicker).not.toHaveBeenCalled();
+      expect(worker.received).toHaveLength(count);
+      error.mockRestore();
+    });
+  });
+
+  describe("app.ruleSetRead, app.ruleSetCheck and app.ruleSetUpdate", () => {
+    const view = {
+      ruleSet: { id: "rules", name: { de: "Beispiel GmbH", en: "Example Ltd" }, revision: 4 },
+      planRuleSet: undefined,
+      relation: "other",
+      recordable: true,
+      rows: [],
+      unchanged: 0,
+    } as const;
+    const check = { before: 4800, after: 4320, freeDays: 0, offUnit: [], offUnitCount: 0 };
+
+    it("reads a rule set in the plan's worker and answers its view or its refusal, without changing the plan", async () => {
+      const worker = await open(picked("Plan.urlaub.json"), plan());
+      const before = app.state;
+      const reading = app.ruleSetRead("{ rules }");
+      expect(worker.received.at(-1)).toEqual({ id: worker.received.at(-1)?.id, type: "ruleSetRead", text: "{ rules }" });
+      expect(app.applying).toBe(false);
+      worker.answer("ruleSetRead", { type: "ruleSetRead", view, check });
+      await expect(reading).resolves.toEqual({ ok: true, view, check });
+      const limited = app.ruleSetRead("{ big }");
+      worker.answer("ruleSetRead", { type: "ruleSetRead", view, refused: "fileBytes" });
+      await expect(limited).resolves.toEqual({ ok: true, view, refused: "fileBytes" });
+      const refused = app.ruleSetRead("{ plan }");
+      worker.answer("ruleSetRead", { type: "ruleSetRefused", refusal: { code: "notRuleSet" } });
+      await expect(refused).resolves.toEqual({ ok: false, refusal: { code: "notRuleSet" } });
+      expect(app.state).toBe(before);
+    });
+
+    it("checks the chosen rows and answers the check or the reason of a refusal", async () => {
+      const worker = await open(picked("Plan.urlaub.json"), plan());
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const checking = app.ruleSetCheck(["rule:a"]);
+      expect(worker.received.at(-1)).toMatchObject({ type: "ruleSetCheck", chosen: ["rule:a"] });
+      worker.answer("ruleSetCheck", { type: "ruleSetCheck", ...check });
+      await expect(checking).resolves.toEqual(check);
+      const refused = app.ruleSetCheck([]);
+      worker.answer("ruleSetCheck", { type: "failed", message: "Too many rules", edit: "rules" });
+      await expect(refused).resolves.toBe("rules");
+      expect(app.engineError).toBeUndefined();
+      expect(error).not.toHaveBeenCalled();
+      error.mockRestore();
+    });
+
+    it("updates in one step and counts the chosen rows, or names the revision it only recorded", async () => {
+      const worker = await open(picked("Plan.urlaub.json"), plan());
+      const reading = app.ruleSetRead("{ rules }");
+      worker.answer("ruleSetRead", { type: "ruleSetRead", view, check });
+      await reading;
+      const updating = app.ruleSetUpdate(["rule:a", "rule:b"], 2);
+      expect(app.applying).toBe(true);
+      expect(worker.received.at(-1)).toMatchObject({ type: "ruleSetUpdate", chosen: ["rule:a", "rule:b"] });
+      worker.answer("ruleSetUpdate", { type: "state", state: plan({ revision: 2 }) });
+      await expect(updating).resolves.toBe(true);
+      expect(app.state).toEqual(plan({ revision: 2 }));
+      expect(app.status).toEqual({ kind: "rulesUpdated", count: 2 });
+      const recording = app.ruleSetUpdate([], 0);
+      worker.answer("ruleSetUpdate", { type: "state", state: plan({ revision: 3 }) });
+      await expect(recording).resolves.toBe(true);
+      expect(app.status).toEqual({ kind: "ruleSetRecorded", name: textFor(view.ruleSet.name, i18n.lang), revision: 4 });
+      const refused = app.ruleSetUpdate(["rule:a"], 1);
+      worker.answer("ruleSetUpdate", { type: "failed", message: "Too large", edit: "fileBytes" });
+      await expect(refused).resolves.toBe("fileBytes");
+      expect(app.state).toEqual(plan({ revision: 3 }));
+    });
+
+    it("names a rule set without a name by its id", async () => {
+      const worker = await open(picked("Plan.urlaub.json"), plan());
+      const reading = app.ruleSetRead("{ rules }");
+      worker.answer("ruleSetRead", { type: "ruleSetRead", view: { ...view, ruleSet: { id: "rules", name: undefined, revision: 1 } }, check });
+      await reading;
+      const recording = app.ruleSetUpdate([], 0);
+      worker.answer("ruleSetUpdate", { type: "state", state: plan() });
+      await recording;
+      expect(app.status).toEqual({ kind: "ruleSetRecorded", name: "rules", revision: 1 });
+    });
+
+    it("reads and updates nothing while a file opens", async () => {
+      const worker = await open(picked("Plan.urlaub.json"), plan());
+      const opening = app.openFile(picked("Other.urlaub.json", 10, () => new Promise(() => {})));
+      await expect(app.ruleSetRead("{ rules }")).resolves.toBeUndefined();
+      await expect(app.ruleSetUpdate([], 0)).resolves.toBe(false);
+      expect(worker.received.some((r) => r.type.startsWith("ruleSet"))).toBe(false);
+      app.cancelOpen();
+      await Promise.race([opening, settle()]);
+    });
+  });
+
   // Inside app.save's block, for its plan states and its fake worker's answers.
+  // Inside app.save's block, for its handles, its fake worker's answers and its waits.
+  describe("a rule set for editing", () => {
+    const rules = (over: { revision?: number; changed?: boolean; name?: Text; year?: number } = {}): PlanState =>
+      ({
+        meta: { kind: "ruleSet", previewYear: over.year ?? 2027, period, name: over.name, example: false },
+        result: { totals: { planned: 0 } },
+        canUndo: false,
+        canRedo: false,
+        changed: over.changed ?? false,
+        revision: over.revision ?? 3,
+      }) as unknown as PlanState;
+    const meta: RuleSetMeta = { name: "Firma", country: "DE", week: [], minUnit: 240 };
+    /** Every call of a recovery or a revision record, by its method's name. */
+    let calls: string[];
+    const recorder = <T extends object>(kind: string): T =>
+      new Proxy({} as T, {
+        get: (_target, key) => (...args: unknown[]) => {
+          calls.push(`${kind}.${String(key)}`);
+          void args;
+          return undefined;
+        },
+      });
+
+    /** From now on every call of the recovery and of the revision record is in `calls`. */
+    const record = (): void => {
+      calls = [];
+      app.recovery = recorder("recovery");
+      app.revisions = recorder("revisions");
+    };
+
+    beforeEach(() => {
+      record();
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(2026, 10, 30, 12));
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** Picks `file`, whose read answers a rule set with `openList`; returns its worker with the list on show. */
+    async function pickRuleSet(file: PickedFile, openList: OpenList = list(0)): Promise<FakeWorker> {
+      const opening = app.openFile(file);
+      await settle();
+      const worker = FakeWorker.all.at(-1)!;
+      worker.answer("open", { type: "opened", opened: { kind: "ruleSet", list: openList, ruleSet: meta } });
+      await opening;
+      expect(app.opening).toMatchObject({ step: "list", kind: "ruleSet" });
+      return worker;
+    }
+
+    /** Edits the rule set on show: the worker answers `editRuleSet` with `state`. */
+    async function edit(worker: FakeWorker, state: PlanState = rules()): Promise<void> {
+      app.editRuleSet();
+      worker.answer("editRuleSet", { type: "opened", opened: { kind: "plan", state, list: list(0) } });
+      await drain();
+    }
+
+    it("says the rule set is being built for editing from the press until the worker answers", async () => {
+      const worker = await pickRuleSet(picked("firma.regeln.json"));
+      expect(app.editingRuleSet).toBe(false);
+      app.editRuleSet();
+      expect(app.editingRuleSet).toBe(true);
+      worker.answer("editRuleSet", { type: "opened", opened: { kind: "plan", state: rules(), list: list(0) } });
+      await drain();
+      expect(app.opening).toBeUndefined();
+      expect(app.editingRuleSet).toBe(false);
+    });
+
+    it("puts the rule set on screen in New's starting year, with its handle, and without a recovery copy or a revision look-up", async () => {
+      const { handle } = fakeHandle("firma.regeln.json");
+      app.recovery = undefined;
+      app.revisions = undefined;
+      const before = await openPlan(1);
+      record();
+      const worker = await pickRuleSet(withHandle("firma.regeln.json", handle));
+      app.editRuleSet();
+      expect(worker.received.at(-1)).toEqual({ id: worker.received.at(-1)?.id, type: "editRuleSet", year: 2027 });
+      // The list stays until the worker answers; a second click sends nothing.
+      expect(app.opening).toMatchObject({ step: "list", kind: "ruleSet" });
+      app.editRuleSet();
+      app.acceptOpen();
+      expect(worker.received.filter((r) => r.type === "editRuleSet")).toHaveLength(1);
+      expect(app.opening).toMatchObject({ step: "list", kind: "ruleSet" });
+      worker.answer("editRuleSet", { type: "opened", opened: { kind: "plan", state: rules(), list: list(0) } });
+      await drain();
+      expect(app.opening).toBeUndefined();
+      expect(app.state).toEqual(rules());
+      expect(app.screen).toBe("main");
+      expect(app.file).toEqual({ name: "firma.regeln.json", handle });
+      expect(app.isNew).toBe(false);
+      expect(before.terminated).toBe(true);
+      expect(worker.terminated).toBe(false);
+      expect(worker.received.some((r) => r.type === "fingerprint" || r.type === "snapshot")).toBe(false);
+      expect(calls.filter((call) => call.startsWith("revisions.") || ["recovery.accepted", "recovery.others", "recovery.removeSame"].includes(call))).toEqual([]);
+    });
+
+    it("sends the next year from October on, as New's year select starts with", async () => {
+      vi.setSystemTime(new Date(2026, 8, 30, 12));
+      const september = await pickRuleSet(picked("firma.regeln.json"));
+      app.editRuleSet();
+      expect(september.received.at(-1)).toMatchObject({ type: "editRuleSet", year: 2026 });
+      app.cancelOpen();
+      vi.setSystemTime(new Date(2026, 9, 1, 12));
+      const october = await pickRuleSet(picked("firma.regeln.json"));
+      app.editRuleSet();
+      expect(october.received.at(-1)).toMatchObject({ type: "editRuleSet", year: 2027 });
+    });
+
+    it("keeps no handle after an Error, whose parts the open left out", async () => {
+      const { handle } = fakeHandle("firma.regeln.json");
+      const errors: OpenList = { entries: [], total: 1, counts: { error: 1, warning: 0, info: 0 } };
+      const worker = await pickRuleSet(withHandle("firma.regeln.json", handle), errors);
+      await edit(worker, rules({ changed: true }));
+      expect(app.file).toEqual({ name: "firma.regeln.json" });
+    });
+
+    it("edits nothing within a New run, where the rule set is only for a plan", async () => {
+      app.newRun = { back: "ruleSet" };
+      const worker = await pickRuleSet(picked("firma.regeln.json"));
+      app.editRuleSet();
+      expect(worker.received.some((r) => r.type === "editRuleSet")).toBe(false);
+      expect(app.opening).toMatchObject({ step: "list", kind: "ruleSet" });
+    });
+
+    it("says why when the starting year has too many source days, and keeps the plan on screen", async () => {
+      app.recovery = undefined;
+      app.revisions = undefined;
+      await openPlan(1);
+      const before = app.state;
+      const worker = await pickRuleSet(picked("firma.regeln.json"));
+      app.editRuleSet();
+      worker.answer("editRuleSet", { type: "failed", message: "Too many source days", edit: "sourceDays" });
+      await drain();
+      expect(app.opening).toEqual({ step: "refused", name: "firma.regeln.json", refusal: { code: "limitExceeded", path: "sources", data: { limit: "sourceDays" } } });
+      expect(worker.terminated).toBe(true);
+      expect(app.state).toBe(before);
+      app.acceptOpen();
+      expect(app.opening).toBeUndefined();
+    });
+
+    it("Cancel while the worker builds the rule set keeps the plan on screen", async () => {
+      app.recovery = undefined;
+      app.revisions = undefined;
+      await openPlan(1);
+      const before = app.state;
+      const worker = await pickRuleSet(picked("firma.regeln.json"));
+      app.editRuleSet();
+      app.cancelOpen();
+      expect(worker.terminated).toBe(true);
+      worker.answer("editRuleSet", { type: "opened", opened: { kind: "plan", state: rules(), list: list(0) } });
+      await drain();
+      expect(app.state).toBe(before);
+      expect(app.opening).toBeUndefined();
+    });
+
+    it("Save writes through the handle with the revision raised, says the revision and writes no record", async () => {
+      const { handle, texts } = fakeHandle("firma.regeln.json");
+      const worker = await pickRuleSet(withHandle("firma.regeln.json", handle));
+      await edit(worker, rules({ revision: 3, changed: true }));
+      calls = [];
+      const saving = app.save("save");
+      expect(worker.received.at(-1)).toMatchObject({ type: "save", mode: "same" });
+      worker.answer("save", written(4, 2));
+      await posted(worker, "saved");
+      expect(texts).toEqual(["TEXT"]);
+      worker.answer("saved", { type: "state", state: rules({ revision: 4 }) });
+      await expect(saving).resolves.toBe(true);
+      await drain();
+      expect(app.file).toMatchObject({ name: "firma.regeln.json", handle, saved: { downloaded: false } });
+      expect(app.status).toEqual({ kind: "revisionSaved", revision: 4, name: "firma.regeln.json", downloaded: false });
+      expect(calls.filter((call) => call.startsWith("revisions.") || call === "recovery.saved")).toEqual([]);
+    });
+
+    it("Save without a handle asks the save picker for Base.revN.regeln.json as a rule set", async () => {
+      const chosen = fakeHandle("firma.rev4.regeln.json");
+      const showSaveFilePicker = vi.fn(() => Promise.resolve(chosen.handle));
+      vi.stubGlobal("showSaveFilePicker", showSaveFilePicker);
+      const worker = await pickRuleSet(picked("firma.rev3.regeln.json"));
+      await edit(worker, rules({ revision: 3, changed: true }));
+      const saving = app.save("save");
+      expect(showSaveFilePicker).toHaveBeenCalledWith({
+        suggestedName: "firma.rev4.regeln.json",
+        types: [{ description: i18n.t("ruleSet.pickerType"), accept: { "application/json": [".json"] } }],
+      });
+      worker.answer("save", written(4, 1));
+      await posted(worker, "saved");
+      worker.answer("saved", { type: "state", state: rules({ revision: 4 }) });
+      await expect(saving).resolves.toBe(true);
+      expect(chosen.texts).toEqual(["TEXT"]);
+    });
+
+    it("Save without a save picker downloads Base.revN.regeln.json and names the download", async () => {
+      const worker = await pickRuleSet(picked("firma.regeln.json"));
+      await edit(worker, rules({ revision: 1, changed: true }));
+      const saving = app.save("save");
+      worker.answer("save", written(2, 1));
+      await posted(worker, "saved");
+      expect(vi.mocked(download).mock.calls[0]?.slice(1)).toEqual(["TEXT", "firma.rev2.regeln.json", "application/json"]);
+      worker.answer("saved", { type: "state", state: rules({ revision: 2 }) });
+      await expect(saving).resolves.toBe(true);
+      expect(app.status).toEqual({ kind: "revisionSaved", revision: 2, name: "firma.rev2.regeln.json", downloaded: true });
+    });
+
+    it("Save as never writes through the handle and suggests the contract's name as a rule set", async () => {
+      const { handle, texts, requestPermission } = fakeHandle("firma.regeln.json");
+      const chosen = fakeHandle("Firma.regeln.json");
+      const showSaveFilePicker = vi.fn(() => Promise.resolve(chosen.handle));
+      vi.stubGlobal("showSaveFilePicker", showSaveFilePicker);
+      const worker = await pickRuleSet(withHandle("firma.regeln.json", handle));
+      await edit(worker, rules({ revision: 3, name: { de: "Firma", en: "Company" } }));
+      const saving = app.save("saveAs");
+      expect(requestPermission).not.toHaveBeenCalled();
+      expect(showSaveFilePicker).toHaveBeenCalledWith({
+        suggestedName: `${i18n.lang === "de" ? "Firma" : "Company"}.regeln.json`,
+        types: [{ description: i18n.t("ruleSet.pickerType"), accept: { "application/json": [".json"] } }],
+      });
+      expect(worker.received.at(-1)).toMatchObject({ type: "save", mode: "copy" });
+      worker.answer("save", written(1, 1));
+      await posted(worker, "saved");
+      worker.answer("saved", { type: "state", state: rules({ revision: 1 }) });
+      await expect(saving).resolves.toBe(true);
+      expect(texts).toEqual([]);
+      expect(chosen.texts).toEqual(["TEXT"]);
+      expect(app.file).toMatchObject({ name: "Firma.regeln.json", handle: chosen.handle });
+      expect(app.status).toEqual({ kind: "saved", name: "Firma.regeln.json", downloaded: false });
+    });
+
+    it("previewYear asks the worker for the year and returns its refusal", async () => {
+      const worker = await pickRuleSet(picked("firma.regeln.json"));
+      await edit(worker);
+      calls = [];
+      const shown = app.previewYear(2028);
+      expect(worker.received.at(-1)).toEqual({ id: worker.received.at(-1)?.id, type: "previewYear", year: 2028 });
+      worker.answer("previewYear", { type: "state", state: rules({ year: 2028 }) });
+      await expect(shown).resolves.toBe(true);
+      expect(app.state).toEqual(rules({ year: 2028 }));
+      const refused = app.previewYear(2029);
+      worker.answer("previewYear", { type: "failed", message: "Too many source days", edit: "sourceDays" });
+      await expect(refused).resolves.toBe("sourceDays");
+      expect(app.state).toEqual(rules({ year: 2028 }));
+      expect(app.engineError).toBeUndefined();
+      expect(calls.filter((call) => call !== "recovery.keep" && call !== "recovery.changed")).toEqual([]);
+    });
+
+    it("a preview year without the focused day moves the focus to the new year's initial day", async () => {
+      const worker = await pickRuleSet(picked("firma.regeln.json"));
+      await edit(worker);
+      app.focusDay = dayFromYmd(2027, 6, 14);
+      const later = { from: { year: 2029, month: 1 }, to: { year: 2029, month: 12 } };
+      const year = (state: PlanState, within: typeof period): PlanState => ({ ...state, meta: { ...state.meta, period: within } });
+      const shown = app.previewYear(2029);
+      worker.answer("previewYear", { type: "state", state: year(rules({ year: 2029 }), later) });
+      await expect(shown).resolves.toBe(true);
+      expect(app.focusDay).toBe(dayFromYmd(2029, 1, 1));
+      app.focusDay = dayFromYmd(2029, 3, 5);
+      const same = app.previewYear(2029);
+      worker.answer("previewYear", { type: "state", state: year(rules({ year: 2029 }), later) });
+      await same;
+      expect(app.focusDay).toBe(dayFromYmd(2029, 3, 5));
+    });
+
+    it("a refused preview year says why in the hint line, and a shown one clears it", async () => {
+      const worker = await pickRuleSet(picked("firma.regeln.json"));
+      await edit(worker);
+      const refused = app.previewYear(2029);
+      worker.answer("previewYear", { type: "failed", message: "Too many source days", edit: "sourceDays" });
+      await expect(refused).resolves.toBe("sourceDays");
+      expect(app.status).toEqual({ kind: "previewYearRefused", year: 2029, reason: "sourceDays" });
+      const shown = app.previewYear(2028);
+      worker.answer("previewYear", { type: "state", state: rules({ year: 2028 }) });
+      await expect(shown).resolves.toBe(true);
+      expect(app.status).toBeUndefined();
+    });
+
+    it("books no leave: apply, preview and the day detail's preview send nothing to the worker", async () => {
+      const worker = await pickRuleSet(picked("firma.regeln.json"));
+      await edit(worker);
+      const sent = worker.received.length;
+      const day = dayFromYmd(2027, 6, 14);
+      await app.apply([{ day, take: 480 }]);
+      await app.preview([{ day, take: 480 }]);
+      await expect(app.previewDay({ day, take: 480 })).resolves.toBeUndefined();
+      app.select({ anchor: day, head: day + 2 }, [{ day, take: 480 }]);
+      expect(app.selection).toBeUndefined();
+      await drain();
+      expect(worker.received.slice(sent)).toEqual([]);
+      expect(app.hint).toBeUndefined();
+      expect(app.leaveChanged).toBe(false);
+    });
+
+    it("has no selection mode and no next period", async () => {
+      const worker = await pickRuleSet(picked("firma.regeln.json"));
+      await edit(worker);
+      app.selectMode = true;
+      expect(app.selectMode).toBe(false);
+      expect(app.nextBasis).toBeUndefined();
+    });
+  });
+
   describe("app.close", () => {
     it("close stops the worker and clears the plan", async () => {
       const worker = await open(picked("Plan.urlaub.json"), plan());
@@ -3747,7 +4293,7 @@ describe("the recovery copies", () => {
     it("the commands wait for the prompt, and tell what failed", async () => {
       const first = await row();
       const failed: string[] = [];
-      fileCommands.prompt = { next: "close", restored: false, then: () => undefined, afterSave: () => undefined };
+      fileCommands.prompt = { next: "close", kind: "plan", restored: false, then: () => undefined, afterSave: () => undefined };
       fileCommands.restore(first, { focus: () => undefined } as HTMLElement, (why) => void failed.push(why));
       await drain();
       expect(app.opening).toBeUndefined();

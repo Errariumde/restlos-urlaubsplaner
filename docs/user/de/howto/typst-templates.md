@@ -64,7 +64,7 @@ Nimm für eine Vorlage das Projekt, nicht {ui:typ.one}. Die einzelne Datei enth�
 2. Wähle die geänderte Vorlagendatei, etwa `template-starter.typ`. Wähle nicht `plan.typ`: restlos lehnt sie ab. Es sagt dir, die Datei daneben zu laden, deren Name mit `template-` beginnt.
 3. Drücke {ui:dialog.back}. Wähle dann die Vorlage unter {ui:typ.template} in {ui:typ.heading} und drücke {ui:typ.download}.
 
-restlos speichert die Vorlage im Plan und mit der Plandatei. Die Datei darf bis 512 KB haben. Ihre Daten-Version darf nicht neuer sein als die der App. Eine Vorlage einer älteren Daten-Version wird geladen. Sie ist aber unter {ui:typ.template} nicht wählbar und lässt sich nicht exportieren. Ein Plan hat bis 20 Vorlagen, eine 21. wird abgelehnt. Eine Vorlage mit dem Namen einer Vorlage im Plan ersetzt diese, wenn du {ui:typ.replace} drückst. Ihre Bilder bleiben.
+Für ein [Regelwerk auf dem Bildschirm](rule-sets#edit) öffnet {ui:typ.templates} im Menü {ui:toolbar.ruleSet} die Seite der Vorlagen in einem eigenen Dialog, und die Vorlage kommt ins Regelwerk. restlos speichert die Vorlage im Plan und mit der Plandatei. Die Datei darf bis 512 KB haben. Ihre Daten-Version darf nicht neuer sein als die der App. Eine Vorlage einer älteren Daten-Version wird geladen. Sie ist aber unter {ui:typ.template} nicht wählbar und lässt sich nicht exportieren. Ein Plan hat bis 20 Vorlagen, eine 21. wird abgelehnt. Eine Vorlage mit dem Namen einer Vorlage im Plan ersetzt diese, wenn du {ui:typ.replace} drückst. Ihre Bilder bleiben.
 
 Für ein Bild, etwa ein Logo, drücke {ui:typ.addImages} in der Zeile der Vorlage. Dort wählst du PNG-, JPEG- und SVG-Bilder, jedes bis 1 MB und alle zusammen bis 2 MB. Die Zeile zeigt den Schlüssel jedes Bilds, den die Vorlage liest:
 

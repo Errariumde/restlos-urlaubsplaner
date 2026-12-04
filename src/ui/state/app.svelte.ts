@@ -4,20 +4,22 @@
 // The central state of the page: which screen shows, the last plan state from the engine worker and the
 // view settings. Every change of the plan goes through the worker; the page never computes costs itself.
 import workerSource from "virtual:restlos-worker";
-import type { DayNumber } from "../../engine/days.ts";
+import { ymdFromDay, type DayNumber } from "../../engine/days.ts";
 import type { PlanPeriod } from "../../engine/counting/types.ts";
 import type { IcsEventOptions } from "../../engine/export/ics-events.ts";
 import type { EditFailure, PlanEdit } from "../../engine/file/edit.ts";
 import type { IcsHalves } from "../../engine/file/ics.ts";
 import type { IcsChoice } from "../../engine/file/ics-source.ts";
 import type { BuildFailure, NewSetup, NextSetup, PersonalSetup } from "../../engine/file/new.ts";
+import type { RowKey } from "../../engine/file/rule-set-diff.ts";
 import { textFor } from "../../engine/file/text.ts";
 import type { Text } from "../../engine/file/types.ts";
+import type { RuleSetChoice } from "../../engine/file/write.ts";
 import type { Units } from "../../engine/weight.ts";
 import { announces, type Status, type TemplateResult } from "../calendar/status.ts";
-import { baseName, safeBase, saveAsName, saveName } from "../files/names.ts";
+import { baseName, ruleSetName, safeBase, saveAsName, saveName } from "../files/names.ts";
 import { planName, ruleSetSteps } from "../files/new-bases.ts";
-import type { NewAnswers, NewStep } from "../files/new-setup.ts";
+import { setupYear, type NewAnswers, type NewStep } from "../files/new-setup.ts";
 import { restorable, tooLargeToRead, type FileHandle, type OfferStage, type OpenStage, type PageRefusal, type PickedFile, type RestorePlace } from "../files/opening.ts";
 import type { RevisionNote, SeenPlan } from "../files/revisions.ts";
 import { i18n } from "../i18n/i18n.svelte.ts";
@@ -43,7 +45,10 @@ import type {
   PlanIdentity,
   PlanState,
   PrintOverview,
+  RuleSetCheck,
   RuleSetMeta,
+  RuleSetReadOutcome,
+  RuleSetRef,
   SettingsCheck,
   SettingsEdit,
   SetupData,
@@ -86,6 +91,26 @@ interface OpenedFile {
   readonly offers: OfferLook | undefined;
   /** The user accepted its list while its copies are looked up. */
   accepted: boolean;
+}
+
+/**
+ * A rule set read and checked in the open dialog; `name` is its file's, `picked` the file, whose handle an edit keeps
+ * when `keepHandle`: false after an Error, as for a plan. `editing`, reactive: the worker builds the rule set for
+ * editing, so the dialog's buttons do nothing more and are unavailable for a moment.
+ */
+class KeptRuleSet {
+  readonly meta: RuleSetMeta;
+  readonly name: string;
+  readonly picked: PickedFile;
+  readonly keepHandle: boolean;
+  editing = $state(false);
+
+  constructor(meta: RuleSetMeta, name: string, picked: PickedFile, keepHandle: boolean) {
+    this.meta = meta;
+    this.name = name;
+    this.picked = picked;
+    this.keepHandle = keepHandle;
+  }
 }
 
 /** The look-up of the recovery copies of a file's plan. */
@@ -251,6 +276,8 @@ class App {
   }
 
   set selectMode(on: boolean) {
+    // A rule set on screen has no leave to select (docs/dev/en/reference/calendar-interaction.md, "A rule set on screen").
+    if (on && this.#leaveless()) return;
     this.#selectMode = on;
     if (!on) {
       this.selection = undefined;
@@ -365,7 +392,7 @@ class App {
   }
 
   #downloads = $state(0);
-  /** The saves that went out as a download in this page session. */
+  /** The saves, of plans and of rule sets from them, that went out as a download in this page session. */
   get downloads(): number {
     return this.#downloads;
   }
@@ -395,6 +422,9 @@ class App {
    */
   #watched = { warned: false, saved: false };
 
+  /** The rule set the last successful `ruleSetRead` kept in the worker `engine`, for the status of its update. */
+  #keptRuleSet: { readonly engine: Engine; readonly ruleSet: RuleSetRef } | undefined;
+
   /** The engine that holds the plan on screen; set only when the user accepts a file. */
   #engine: Engine | undefined;
   /**
@@ -414,8 +444,8 @@ class App {
   #restoring: Restore | undefined;
   /** Ends once the copy that was being restored before is taken, and free again unless it became the plan on screen. */
   #freed: Promise<void> = Promise.resolve();
-  /** The rule set read and checked, waiting for the user to create a plan from it; `name` is its file's. */
-  #ruleSet: { readonly meta: RuleSetMeta; readonly name: string } | undefined;
+  /** The rule set read and checked, waiting for the user to create a plan from it or edit it. */
+  #ruleSet: KeptRuleSet | undefined = $state.raw();
   /**
    * The engine that opens the next period's text. It is not `#pending`: that one keeps Empty's setup data, should
    * the user go back to the ways-in page.
@@ -487,6 +517,11 @@ class App {
     }
   }
 
+  /** The worker builds the rule set of the open dialog for editing: the dialog's buttons are unavailable for a moment. */
+  get editingRuleSet(): boolean {
+    return this.#ruleSet?.editing === true;
+  }
+
   /** `#occupied`, for the start screen's copies; it isn't reactive. */
   get occupied(): boolean {
     return this.#occupied();
@@ -495,6 +530,11 @@ class App {
   /** Ends once the copy whose restore ended is free. */
   get restoreFreed(): Promise<void> {
     return this.#freed;
+  }
+
+  /** A rule set is on screen: it has no leave, so nothing books or previews any (`apply`, `preview`, `previewDay`). */
+  #leaveless(): boolean {
+    return this.state?.meta.kind === "ruleSet";
   }
 
   /** A file opens, its dialog or New shows, or a save runs: no other open, New or Close starts. */
@@ -544,6 +584,36 @@ class App {
    * it was never saved.
    */
   #accept(engine: Engine, state: PlanState, picked: PickedFile | undefined, keepHandle = true, look?: Look, restored?: RestoredPlan): void {
+    // A rule set on screen has no recovery copy and no revision record, so it is never asked for its fingerprint.
+    if (state.meta.kind === "ruleSet") {
+      this.#acceptRuleSet(engine, state, picked, keepHandle);
+      return;
+    }
+    this.#show(engine, state, picked, keepHandle, restored);
+    this.recovery?.accepted({
+      kind: restored !== undefined ? "restored" : state.meta.example ? "example" : picked === undefined ? "new" : "opened",
+      whole: look?.whole ?? true,
+      plan: state.meta.example ? Promise.resolve(undefined) : (look?.plan ?? this.#seen(engine, true)),
+      ...(restored === undefined ? {} : { restored: { copy: restored.copy, parts: restored.parts } }),
+      name: () => this.#copyRecordName(),
+      snapshot: () => engine.snapshot(),
+    });
+    this.#watch(look?.note);
+    if (look !== undefined) void this.#looked(look, this.#watched, restored === undefined);
+  }
+
+  /**
+   * The rule set opened for editing becomes the document on screen, as `#accept` does for a plan, but without a
+   * recovery copy and without a look-up or a record of its revision (docs/dev/en/reference/files.md). `keepHandle` is
+   * false after "Ohne diese Teile bearbeiten", for the reason of a plan's.
+   */
+  #acceptRuleSet(engine: Engine, state: PlanState, picked: PickedFile | undefined, keepHandle: boolean): void {
+    this.#show(engine, state, picked, keepHandle);
+    this.#watch();
+  }
+
+  /** The screen, the file and the engine of a document that becomes the one on screen; the one before leaves it. */
+  #show(engine: Engine, state: PlanState, picked: PickedFile | undefined, keepHandle: boolean, restored?: RestoredPlan): void {
     this.#leave();
     this.#engine = engine;
     // A copy opens beside the file that opened before it.
@@ -574,16 +644,6 @@ class App {
     this.screen = "main";
     this.shows += 1;
     this.opening = undefined;
-    this.recovery?.accepted({
-      kind: restored !== undefined ? "restored" : state.meta.example ? "example" : picked === undefined ? "new" : "opened",
-      whole: look?.whole ?? true,
-      plan: state.meta.example ? Promise.resolve(undefined) : (look?.plan ?? this.#seen(engine, true)),
-      ...(restored === undefined ? {} : { restored: { copy: restored.copy, parts: restored.parts } }),
-      name: () => this.#copyRecordName(),
-      snapshot: () => engine.snapshot(),
-    });
-    this.#watch(look?.note);
-    if (look !== undefined) void this.#looked(look, this.#watched, restored === undefined);
   }
 
   /**
@@ -801,7 +861,7 @@ class App {
       }
       this.#offerOrAccept(engine, opened);
     } else {
-      this.#ruleSet = { meta: outcome.ruleSet, name };
+      this.#ruleSet = new KeptRuleSet(outcome.ruleSet, name, picked, outcome.list.counts.error === 0);
       this.opening = { step: "list", name, kind: outcome.kind, list: outcome.list };
     }
   }
@@ -913,7 +973,8 @@ class App {
         },
         record.neverSaved ? "never" : isDownload(record) ? "saved" : "changed",
       );
-      if (outcome.kind === "plan") identity = await engine.fingerprint();
+      // A copy is never a rule set's: the worker isn't asked for the fingerprint of one.
+      if (outcome.kind === "plan" && outcome.state.meta.kind !== "ruleSet") identity = await engine.fingerprint();
     } catch (error) {
       // A rejection after Cancel is the stop itself, and `#died` handles a death.
       if (!this.#isRestoring(restore, engine)) return;
@@ -1036,6 +1097,8 @@ class App {
       this.#acceptFile(this.#pending, opened);
     } else if (stage.step === "list" && stage.kind === "plan" && opened !== undefined && this.#pending !== undefined) {
       this.#acceptList(this.#pending, opened);
+    } else if (stage.step === "list" && stage.kind === "ruleSet" && this.#ruleSet?.editing === true) {
+      // The worker builds the rule set for editing; the dialog closes once it answers.
     } else if (stage.step === "list" && stage.kind === "ruleSet" && this.#ruleSet !== undefined && this.#pending !== undefined) {
       const engine = this.#pending;
       const { meta, name } = this.#ruleSet;
@@ -1048,6 +1111,44 @@ class App {
       this.#loadSetup(engine);
     } else if (stage.step === "list" || stage.step === "refused" || stage.step === "notRuleSet") {
       this.#closeOpen();
+    }
+  }
+
+  /**
+   * "Regelwerk bearbeiten" and "Ohne diese Teile bearbeiten" in the open dialog of a rule set: its worker turns the kept
+   * rule set into the document on screen, in the preview year New's year select starts with, and it replaces the plan on
+   * screen without a recovery copy or a revision look-up; the file's handle stays unless the rule set had an Error.
+   * Nothing happens within a New run, which takes the rule set only for a plan, nor while the worker builds it. A year
+   * with too many source days shows its refusal in the dialog, any other failure that opening failed.
+   */
+  editRuleSet(): void {
+    const stage = this.opening;
+    const kept = this.#ruleSet;
+    const engine = this.#pending;
+    if (stage?.step !== "list" || stage.kind !== "ruleSet" || kept === undefined || kept.editing || engine === undefined || this.newRun !== undefined) return;
+    kept.editing = true;
+    void this.#editRuleSet(engine, kept, this.#token);
+  }
+
+  async #editRuleSet(engine: Engine, kept: KeptRuleSet, token: number): Promise<void> {
+    const current = (): boolean => token === this.#token && this.#isPending(engine) && this.#ruleSet === kept;
+    const { year, month } = ymdFromDay(today());
+    try {
+      const outcome = await engine.editRuleSet(setupYear({ year, month }));
+      if (!current()) return;
+      if (outcome.kind !== "plan") throw new Error("The worker opened no rule set for editing");
+      this.#acceptRuleSet(engine, outcome.state, kept.picked, kept.keepHandle);
+    } catch (error) {
+      if (!current()) return;
+      if (error instanceof EngineError && error.edit === "sourceDays") {
+        engine.stop();
+        this.#pending = undefined;
+        this.#ruleSet = undefined;
+        this.opening = { step: "refused", name: kept.name, refusal: { code: "limitExceeded", path: "sources", data: { limit: "sourceDays" } } };
+        return;
+      }
+      this.#fail(engine, kept.name);
+      console.error(error);
     }
   }
 
@@ -1257,11 +1358,12 @@ class App {
 
   /**
    * What the next period's page knows of the plan on screen: its period, the allowance and the days that remain, as
-   * the allowance panel shows them, and its name. `undefined` without a plan and for the example.
+   * the allowance panel shows them, and its name. `undefined` without a plan, for the example and for a rule set,
+   * which has no period.
    */
   get nextBasis(): NextBasis | undefined {
     const state = this.state;
-    if (state === undefined || state.meta.example) return undefined;
+    if (state === undefined || state.meta.example || state.meta.kind === "ruleSet") return undefined;
     const fileName = this.file?.name;
     const language = fileLanguage();
     const range = state.meta.period;
@@ -1419,7 +1521,7 @@ class App {
    */
   async #change(
     request: (engine: Engine) => Promise<{ readonly state: PlanState; readonly step?: StepLabel | undefined }>,
-    status: Status | ((step: StepLabel | undefined) => Status) | undefined,
+    status: Status | ((step: StepLabel | undefined) => Status | undefined) | undefined,
     clearsHint = false,
   ): Promise<boolean | EditFailure> {
     const end = this.#begin();
@@ -1429,7 +1531,7 @@ class App {
       const { state, step } = await request(engine);
       // An answer that came just before its engine was stopped for another file must not replace that file's plan.
       if (engine !== this.#engine) return false;
-      this.state = state;
+      this.#update(state);
       if (clearsHint) this.hint = undefined;
       if (this.engineError === "failed") this.engineError = undefined;
       this.recovery?.changed(state.changed);
@@ -1445,12 +1547,26 @@ class App {
   }
 
   /**
+   * Shows a new state of the document on screen. When its period no longer holds the focused day (a preview year,
+   * a period changed in Plan settings, or the undo or redo of either), the focus moves to the period's initial day,
+   * as when the document opened: no day cell would hold the calendar's Tab stop otherwise.
+   */
+  #update(state: PlanState): void {
+    this.state = state;
+    const focused = this.focusDay;
+    if (focused !== undefined && initialFocusDay(state.meta.period, focused) !== focused) {
+      this.focusDay = initialFocusDay(state.meta.period, today());
+    }
+  }
+
+  /**
    * Saves the plan (docs/dev/en/reference/file-operations.md, "Save" and "Save as"); true when the file was written
    * or downloaded and the worker committed it. Call it inside the click: the call that needs the user's action,
    * the write permission or the save picker, starts before the first `await`. Save writes through the file's
    * handle; without one, Save as, and Save in the example ask the save picker, where the browser has it. Every
    * failure but the picker's cancel falls back to the download. Nothing happens while another save runs, nor when
    * the worker died: it holds the plan, so there is nothing to write, and the browser shouldn't ask for anything.
+   * A rule set on screen saves under its own names and picker type, and writes no recovery copy and no revision record.
    */
   async save(mode: "save" | "saveAs"): Promise<boolean> {
     const state = this.state;
@@ -1458,9 +1574,14 @@ class App {
     if (this.#saving || this.engineError === "dead" || state === undefined || engine === undefined) return false;
     const file = this.file;
     const copy = mode === "saveAs" || state.meta.example || file === undefined;
+    const ruleSet = state.meta.kind === "ruleSet";
     // `file === undefined` is in `copy` already; it is repeated only for TypeScript's narrowing of `file`.
-    const nameFor = (revision: number): string => (copy || file === undefined ? copyName(state.meta) : saveName(file.name, revision));
-    const target = saveTarget(copy ? undefined : resolved(file?.handle), nameFor(Math.min(state.revision + 1, Number.MAX_SAFE_INTEGER)));
+    const nameFor = (revision: number): string => {
+      if (copy || file === undefined) return ruleSet ? ruleSetName(state.meta.name === undefined ? undefined : textFor(state.meta.name, i18n.lang)) : copyName(state.meta);
+      return saveName(file.name, revision, ruleSet ? "ruleSet" : "plan");
+    };
+    const pickerType = ruleSet ? i18n.t("ruleSet.pickerType") : i18n.t("save.pickerType");
+    const target = saveTarget(copy ? undefined : resolved(file?.handle), nameFor(Math.min(state.revision + 1, Number.MAX_SAFE_INTEGER)), pickerType);
     this.#saving = true;
     const end = this.#begin();
     try {
@@ -1477,13 +1598,18 @@ class App {
       // that file. A copy has none. The download's name is in the hint line's status.
       const handle = out.downloaded ? (copy ? undefined : this.file?.handle) : where;
       const saved = { at: Date.now(), downloaded: out.downloaded };
-      this.state = committed;
+      this.#update(committed);
       if (handle === undefined) this.file = { name: out.name, saved };
       else this.file = { name: resolved(handle)?.name ?? this.file?.name ?? out.name, handle, saved };
       this.isNew = false;
+      if (this.engineError === "failed") this.engineError = undefined;
+      if (ruleSet) {
+        // A rule set on screen has no recovery copy and no revision record.
+        this.report(copy ? { kind: "saved", name: out.name, downloaded: out.downloaded } : { kind: "revisionSaved", revision: written.revision, name: out.name, downloaded: out.downloaded });
+        return true;
+      }
       // Nothing is awaited since the commit: a snapshot in between would have a base the copy doesn't know.
       this.recovery?.saved(written, { downloaded: out.downloaded, changed: committed.changed });
-      if (this.engineError === "failed") this.engineError = undefined;
       this.report({ kind: "saved", name: out.name, downloaded: out.downloaded });
       if (copy) this.#watch();
       this.#watched.saved = true;
@@ -1491,6 +1617,38 @@ class App {
       const held = this.#revisionNote?.kind === "clash" && this.#revisionNote !== this.#shownNote;
       if (!held) this.#revisionNote = undefined;
       void this.#compareSaved(written, out.downloaded ? "downloaded" : "saved");
+      return true;
+    } catch (error) {
+      this.#failed(engine, error);
+      return false;
+    } finally {
+      this.#saving = false;
+      end();
+    }
+  }
+
+  /**
+   * Saves the plan on screen as a new rule set with `choice` (docs/dev/en/reference/file-operations.md, "Save as rule
+   * set"); true when the file was written or downloaded, false when the save picker was cancelled or the worker failed,
+   * which `engineError` shows. Call it inside the click: the save picker starts before the first `await`, with the
+   * contract's name in the UI language as `Name.regeln.json`. It changes nothing of the plan: neither its file, nor its
+   * unsaved state, nor the revision record. While the picker and the write run, the app is saving, as for `save`, so
+   * `occupied` holds. Nothing happens while a save runs, nor when the worker died.
+   */
+  async saveRuleSet(choice: RuleSetChoice): Promise<boolean> {
+    const state = this.state;
+    const engine = this.#engine;
+    if (this.#saving || this.engineError === "dead" || state === undefined || engine === undefined) return false;
+    const name = ruleSetName(state.meta.name === undefined ? undefined : textFor(state.meta.name, i18n.lang));
+    const target = saveTarget(undefined, name, i18n.t("ruleSet.pickerType"));
+    this.#saving = true;
+    const end = this.#begin();
+    try {
+      const [where, written] = await Promise.all([target, engine.ruleSetText($state.snapshot(choice))]);
+      if (engine !== this.#engine || where === "cancelled") return false;
+      const out = await writeOut(where, written.text, name);
+      if (out.downloaded) this.#downloads += 1;
+      if (engine === this.#engine) this.report({ kind: "ruleSetSaved", name: out.name, downloaded: out.downloaded });
       return true;
     } catch (error) {
       this.#failed(engine, error);
@@ -1560,9 +1718,9 @@ class App {
     this.report({ kind: "copyFailed", before: before !== undefined && announces(before) ? before : undefined });
   }
 
-  /** Sets the plan's own leave and then says what changed; no worker call when nothing changes. */
+  /** Sets the plan's own leave and then says what changed; no worker call when nothing changes, or for a rule set. */
   async apply(changes: readonly LeaveChange[]): Promise<void> {
-    if (changes.length === 0) return;
+    if (changes.length === 0 || this.#leaveless()) return;
     const copy = $state.snapshot(changes);
     const days = new Set(changes.map((change) => change.day));
     const [day] = days;
@@ -1587,8 +1745,23 @@ class App {
     if (this.#occupied()) return false;
     const copy: PlanEdit = $state.snapshot(edit);
     const label = { de: names.de, en: names.en };
-    const status: Status | undefined = copy.kind === "settings" ? { kind: "edited", step: { kind: "settings" } } : undefined;
-    return await this.#change(async (engine) => ({ state: await engine.edit(copy, label) }), status, true);
+    // The worker labels the step: a settings edit of the rule set on screen is the rule set's.
+    const status = (step: StepLabel | undefined): Status | undefined =>
+      copy.kind === "settings" ? { kind: "edited", step: step ?? { kind: "settings" } } : undefined;
+    return await this.#change(async (engine) => await engine.edit(copy, label), status, true);
+  }
+
+  /**
+   * Shows the rule set on screen in the calendar year `year`, without an undo step and without a change. Returns true
+   * when the state updated, the reason when the worker refused the year (`sourceDays`, `range`), which keeps the year
+   * before and is said in the hint line, and false as `edit` does. The status goes: the line shows the rule set in the
+   * new year.
+   */
+  async previewYear(year: number): Promise<boolean | EditFailure> {
+    if (this.#occupied()) return false;
+    const shown = await this.#change(async (engine) => ({ state: await engine.previewYear(year) }), undefined);
+    if (typeof shown === "string") this.report({ kind: "previewYearRefused", year, reason: shown });
+    return shown;
   }
 
   /**
@@ -1710,6 +1883,53 @@ class App {
   }
 
   /**
+   * Reads a rule set in the worker of the plan on screen for an update of the plan, which the worker keeps for
+   * `ruleSetCheck` and `ruleSetUpdate`. Returns its view with the check of the rows that start chosen or the reason
+   * their update is refused, or the refusal of the file; `undefined` as `icsRead` does.
+   */
+  async ruleSetRead(text: string): Promise<RuleSetReadOutcome | undefined> {
+    if (this.#occupied()) return undefined;
+    const engine = this.#engine;
+    const outcome = await this.#read((current) => current.ruleSetRead(text));
+    // A refused read and one that fails keep no rule set in the worker.
+    this.#keptRuleSet = outcome?.ok === true && engine !== undefined ? { engine, ruleSet: outcome.view.ruleSet } : undefined;
+    return outcome;
+  }
+
+  /**
+   * What the update with the `chosen` rows of the kept rule set would do, without making it (`RuleSetCheck`), or the
+   * reason the worker refuses it; `undefined` as `settingsCheck` does.
+   */
+  async ruleSetCheck(chosen: readonly RowKey[]): Promise<RuleSetCheck | EditFailure | undefined> {
+    let engine: Engine | undefined;
+    try {
+      engine = this.#current();
+      const check = await engine.ruleSetCheck($state.snapshot(chosen));
+      return engine === this.#engine ? check : undefined;
+    } catch (error) {
+      if (error instanceof EngineError && error.edit !== undefined) return engine === this.#engine ? error.edit : undefined;
+      this.#failed(engine, error);
+      return undefined;
+    }
+  }
+
+  /**
+   * Updates the plan with the `chosen` rows of the kept rule set as one undo step. `count` is the number of chosen
+   * rows: the status counts them, and with none it names the revision of the rule set the update recorded. Returns as
+   * `edit` does.
+   */
+  async ruleSetUpdate(chosen: readonly RowKey[], count: number): Promise<boolean | EditFailure> {
+    if (this.#occupied()) return false;
+    const copy: readonly RowKey[] = $state.snapshot(chosen);
+    const kept = this.#keptRuleSet?.engine === this.#engine ? this.#keptRuleSet?.ruleSet : undefined;
+    const status: Status =
+      count > 0 || kept === undefined
+        ? { kind: "rulesUpdated", count }
+        : { kind: "ruleSetRecorded", name: kept.name === undefined ? kept.id : textFor(kept.name, i18n.lang), revision: kept.revision };
+    return await this.#change(async (engine) => ({ state: await engine.ruleSetUpdate(copy) }), status, true);
+  }
+
+  /**
    * The setup data of the worker of the plan on screen, for the Plan settings dialog: the countries with their
    * states, work weeks and local rules. `undefined` when no plan is open or the request fails, which is logged.
    */
@@ -1746,9 +1966,10 @@ class App {
   /**
    * Shows what the changes would do, unless a newer request made the hint stale or `current` says the
    * gesture that asked for it is over (a drag that ended while the worker was still computing). A failure never
-   * rejects: it sets `engineError`.
+   * rejects: it sets `engineError`. A rule set has no leave: nothing is asked.
    */
   async preview(changes: readonly LeaveChange[], current: () => boolean = () => true): Promise<void> {
+    if (this.#leaveless()) return;
     let engine: Engine | undefined;
     let hint;
     try {
@@ -1767,10 +1988,12 @@ class App {
   /**
    * What one change would do to its day (`Hint.day`), for the day detail's preview while a drag along its leave
    * bar goes on. The hint line stays as it is: neither `hint` nor `status` changes. `undefined` when a newer request
-   * made the answer stale, when its engine was stopped for another file, or when no plan is open. A failure sets
+   * made the answer stale, when its engine was stopped for another file, when no plan is open, or for a rule set, which
+   * has no leave. A failure sets
    * `engineError`, is logged here and rejects, so the leave bar shows the day's own values.
    */
   async previewDay(change: LeaveChange): Promise<Hint | undefined> {
+    if (this.#leaveless()) return undefined;
     let engine: Engine | undefined;
     try {
       engine = this.#current();
@@ -1784,9 +2007,11 @@ class App {
 
   /**
    * Selects a range (or ends the selection) and previews `changes`, the days the selection bar's Full day
-   * would set. A preview that arrives after the selection changed or ended doesn't refill the hint.
+   * would set. A preview that arrives after the selection changed or ended doesn't refill the hint. A rule set has
+   * no leave to select.
    */
   select(range: { anchor: DayNumber; head: DayNumber } | undefined, changes: readonly LeaveChange[]): void {
+    if (range !== undefined && this.#leaveless()) return;
     this.selection = range;
     this.hint = undefined;
     if (range === undefined) return;

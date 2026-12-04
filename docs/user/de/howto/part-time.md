@@ -33,7 +33,7 @@ An einem Wochentag mit {ui:new.workingTime.half} liegt die Arbeit am Anfang des 
 
 Ein Regelwerk kann eine Arbeitswoche enthalten, die sich zu Daten ändert. So bleibt ein Vertrag mit einem Wechsel in Teilzeit eine Datei. Was ein Plan aus einem Regelwerk übernimmt, steht unter [Neuer Plan](new-plan#rule-set).
 
-1. Hol dir ein Regelwerk, eine Datei `.regeln.json`, mit dem Wechsel von der Stelle, die die Regeln deines Arbeitgebers pflegt. Oder schreib es selbst in einem Texteditor, denn restlos kann Regelwerke nicht bearbeiten: Unter `contract.week` ist jede Woche ein Eintrag mit ihrem Startdatum `from` und der Arbeit aller sieben Wochentage unter `required`, etwa `"1"` oder `"1/2"`. Die erste Woche gilt auch vor ihrem Datum.
+1. Hol dir ein Regelwerk, eine Datei `.regeln.json`, mit dem Wechsel von der Stelle, die die Regeln deines Arbeitgebers pflegt. Oder schreib es selbst in einem Texteditor. {ui:toolbar.ruleSetSettings} fügt keine Woche mit Datum hinzu: Ein geänderter Wochentag macht dort eine Woche für alle Tage ([Ein Regelwerk bearbeiten](rule-sets#edit)). Unter `contract.week` ist jede Woche ein Eintrag mit ihrem Startdatum `from` und der Arbeit aller sieben Wochentage unter `required`, etwa `"1"` oder `"1/2"`. Die erste Woche gilt auch vor ihrem Datum.
 2. Öffne {ui:new.title} wie in Schritt 1 des ersten Abschnitts und wähle {ui:new.ways.ruleSet}. Wähle die Datei und drücke {ui:open.createPlan}.
 3. Prüfe im Schritt {ui:new.workingTime.question}, dass die Zeile über der Woche den Tag des Wechsels nennt. Ändere keinen Wochentag: Ein geänderter Wochentag lässt die Woche des Schritts für den ganzen Zeitraum gelten. Drücke {ui:new.next}.
 4. Gib das Kontingent für den ganzen Zeitraum ein und drücke {ui:new.create}. Der Plan hat ein Kontingent.

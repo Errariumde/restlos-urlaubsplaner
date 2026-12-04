@@ -81,18 +81,26 @@ After every change, by keyboard, mouse or touch, the hint line states the result
 | --- | --- | --- |
 | One day | "15. Jan.: ganzer Tag Urlaub. 6 Tage übrig." | "15 Jan: leave full. 6 days left." |
 | Several days | "5 Tage geändert. 6 Tage übrig." | "5 days changed. 6 days left." |
+| An update from a rule set, with the number of rows chosen | "Regeln aktualisiert: 3 Änderungen übernommen. 6 Tage übrig." | "Rules updated: 3 changes applied. 6 days left." |
 | Plan settings | "Planeinstellungen geändert. 6 Tage übrig." | "Plan settings changed. 6 days left." |
 | Undo of the plan settings | "Rückgängig: Planeinstellungen. 6 Tage übrig." | "Undone: plan settings. 6 days left." |
 | Redo of the plan settings | "Wiederholt: Planeinstellungen. 6 Tage übrig." | "Redone: plan settings. 6 days left." |
+| Rule set settings, on a rule set on screen | "Regelwerkseinstellungen geändert." | "Rule set settings changed." |
+| Undo of the rule set settings | "Rückgängig: Regelwerkseinstellungen." | "Undone: rule set settings." |
+| Redo of the rule set settings | "Wiederholt: Regelwerkseinstellungen." | "Redone: rule set settings." |
 | Undo of a calendar source step | "Rückgängig: Entfernen von „Kita“. 6 Tage übrig." | "Undone: removing “Kita”. 6 days left." |
 | Redo of a calendar source step | "Wiederholt: Reihenfolge der Kalenderquellen. 6 Tage übrig." | "Redone: order of calendar sources. 6 days left." |
+| Undo of an update from a rule set | "Rückgängig: Regeln aktualisiert. 6 Tage übrig." | "Undone: rules updated. 6 days left." |
+| Redo of an update from a rule set | "Wiederholt: Regeln aktualisiert. 6 Tage übrig." | "Redone: rules updated. 6 days left." |
 | Any other undo | "Rückgängig. 6 Tage übrig." | "Undone. 6 days left." |
 | Any other redo | "Wiederholt. 6 Tage übrig." | "Redone. 6 days left." |
 | A calendar source edit | "„Kita“ entfernt. 6 Tage übrig." | "Removed “Kita”. 6 days left." |
 
-Past the allowance, the result ends with "3½ Tage über dem Kontingent." or "3½ days over the allowance." instead of the days left. The texts come from the catalog key `status.text`.
+With one row chosen, the update says "Regeln aktualisiert: eine Änderung übernommen." or "Rules updated: one change applied." (`rulesUpdated` in `src/ui/calendar/status.ts`). An update with no row chosen only records the rule set, and the hint line says "Revision {revision} von „{name}“ vermerkt, keine Regeln geändert." or "Recorded revision {revision} of “{name}”, no rules changed.", with the rule set's revision and its contract name in the UI language, else its `id`, and without the days left (`ruleSetRecorded`, catalog key `status.ruleSetRecorded`; [Rule sets, The update](rule-sets.md#the-update)). A rule set picked from the menu while a file opens or a save runs isn't read, and the hint line says "Das Regelwerk wurde nicht gelesen, weil gerade eine Datei gespeichert oder geöffnet wird. Wähle es danach noch einmal." or "The rule set wasn't read because a file is being saved or opened. Choose it again afterwards." (`ruleSetBusy`, catalog key `updateRules.busy`).
 
-An undo or a redo names the step it moved over (`StepLabel` in `src/ui/worker/protocol.ts`): the plan settings, a calendar source step with the source's name in the UI language, or a template step with the template's name. A leave step and a step without a label get the plain text. The source steps' names:
+Past the allowance, the result ends with "3½ Tage über dem Kontingent." or "3½ days over the allowance." instead of the days left. For a rule set on screen (`PlanMeta.kind` `"ruleSet"`), which has no allowance, the result ends without either. The texts come from the catalog key `status.text`.
+
+An undo or a redo names the step it moved over (`StepLabel` in `src/ui/worker/protocol.ts`), and a settings edit names the step it made, as the worker labels them: the plan settings, the rule set settings for a settings edit of a rule set on screen (`ruleSetSettings`), a calendar source step with the source's name in the UI language, a template step with the template's name, or an update from a rule set. A leave step and a step without a label get the plain text. The source steps' names:
 
 | Step | German | English |
 | --- | --- | --- |
@@ -141,7 +149,9 @@ The Vorlagen page's last result shows the same way, beside the live region (`tem
 
 When H changes nothing because the plan's smallest leave unit has no half days ([Units](counting-model.md#units)), the hint line says "In diesem Plan gibt es keine halben Tage." or "This plan has no half days." (`noHalfDays` in `src/ui/calendar/status.ts`, catalog key `hint.noHalfDays`).
 
-After a save, the hint line names the saved file: "Gespeichert als {name}." or "Saved as {name}.", and after a download "Heruntergeladen als {name}." or "Downloaded as {name}." (`saved` in `src/ui/calendar/status.ts`, catalog keys `status.saved` and `status.downloaded`; [File operations, Save](file-operations.md#save)).
+With a [rule set on screen](rule-sets.md#on-the-page), H, the range keys and the range gestures say "Ein Regelwerk hat keinen Urlaub. Wähle einen Tag, um zu sehen, wie viel an ihm zu arbeiten ist." or "A rule set has no leave. Choose a day to see how much work it has." (`ruleSetNoLeave`, catalog key `hint.ruleSetNoLeave`; [Calendar interaction, A rule set on screen](calendar-interaction.md#a-rule-set-on-screen)). A preview year the worker refuses keeps the year shown, and the line says "Im Jahr {year} hätten die Kalenderquellen zu viele Tage. Wähle ein anderes Jahr." or "In {year} the calendar sources would have too many days. Choose another year." for `sourceDays`, and "Das Jahr {year} kann restlos nicht zeigen. Wähle ein anderes Jahr." or "restlos can’t show the year {year}. Choose another year." for `range` (`previewYearRefused`, catalog key `hint.previewYearRefused`). A preview year shown clears the line's status.
+
+After a save, the hint line names the saved file: "Gespeichert als {name}." or "Saved as {name}.", and after a download "Heruntergeladen als {name}." or "Downloaded as {name}." (`saved` in `src/ui/calendar/status.ts`, catalog keys `status.saved` and `status.downloaded`; [File operations, Save](file-operations.md#save)). After [Save as rule set](file-operations.md#save-as-rule-set), it says "Regelwerk „{name}“ gespeichert." or "Saved the rule set “{name}”.", and after a download "Regelwerk als „{name}“ heruntergeladen." or "Downloaded the rule set as “{name}”." (`ruleSetSaved`, catalog keys `status.ruleSetSaved` and `status.ruleSetDownloaded`). After Save of a [rule set on screen](file-operations.md#editing-a-rule-set), it says "Als Revision {n} gespeichert." or "Saved as revision {n}.", and after a download "Revision {n} heruntergeladen als {name}." or "Downloaded revision {n} as {name}." (`revisionSaved`, catalog keys `status.revisionSaved` and `status.revisionDownloaded`); after its Save as it names the file as after a plan's.
 
 After a [restore](file-operations.md#restoring-a-copy), the hint line says that the plan is restored and not saved to a file yet; for a downloaded plan, to save it again if the file is missing; and without its broken parts, that the complete copy stays on the start screen (`restored` in `src/ui/calendar/status.ts`, catalog key `status.restored`). It shows a frame after the main screen is in place and the last modal dialog has closed (`app.restoredDue`).
 

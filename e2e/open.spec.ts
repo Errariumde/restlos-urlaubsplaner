@@ -128,7 +128,7 @@ test.describe("in English", () => {
     await expect(dialog(page)).toContainText("Old closure");
     await expect(dialog(page)).toContainText("This file is a rule set.");
     // The first button is the title row's "?", an icon button without text.
-    await expect(dialog(page).getByRole("button")).toHaveText(["", "Cancel", "Create a plan from it"]);
+    await expect(dialog(page).getByRole("button")).toHaveText(["", "Cancel", "Edit rule set", "Create a plan from it"]);
     await dialog(page).getByRole("button", { name: "Cancel" }).click();
     await expect(dialog(page)).toBeHidden();
     await expect(title(page)).toHaveText("restlos");

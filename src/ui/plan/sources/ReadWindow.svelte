@@ -18,7 +18,7 @@ SPDX-License-Identifier: EUPL-1.2
 
   interface Props {
     ics: MonthsWindow;
-    /** The months' hint; the iCal import's by default. */
+    /** The months' hint; the iCal import's of a plan by default. */
     hint?: string | undefined;
     /** The zone's hint; the iCal import's by default. */
     zoneHint?: string | undefined;
@@ -80,7 +80,7 @@ SPDX-License-Identifier: EUPL-1.2
     {#if outside !== undefined}
       <p id="{uid}-outside">{outside}</p>
     {/if}
-    <p id="{uid}-hint" class="field-hint">{hint ?? i18n.t("sources.ics.monthsHint")}</p>
+    <p id="{uid}-hint" class="field-hint">{hint ?? i18n.t("sources.ics.monthsHint", { doc: "plan" })}</p>
   </fieldset>
 {/if}
 {@render children?.()}

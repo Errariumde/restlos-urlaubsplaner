@@ -81,12 +81,17 @@ export function baseName(fileName: string): string {
   return safeBase(stripped);
 }
 
-/** The name of a saved plan file: `Base.revN.urlaub.json`. */
-export function saveName(fileName: string, revision: number): string {
-  return `${baseName(fileName)}.rev${revision}.urlaub.json`;
+/** The name of a saved plan file, `Base.revN.urlaub.json`, or of a saved rule set, `Base.revN.regeln.json`. */
+export function saveName(fileName: string, revision: number, kind: "plan" | "ruleSet" = "plan"): string {
+  return `${baseName(fileName)}.rev${revision}.${kind === "ruleSet" ? "regeln" : "urlaub"}.json`;
 }
 
 /** The suggested name of a plan file saved as new: `ContractName_Year.urlaub.json`. */
 export function saveAsName(contractName: string | undefined, year: number): string {
   return `${safeBase(contractName ?? "")}_${year}.urlaub.json`;
+}
+
+/** The suggested name of a rule set saved from a plan: `ContractName.regeln.json`. */
+export function ruleSetName(contractName: string | undefined): string {
+  return `${safeBase(contractName ?? "")}.regeln.json`;
 }

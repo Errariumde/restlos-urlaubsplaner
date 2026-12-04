@@ -11,6 +11,7 @@ import {
   setupYear,
   stateOptions,
   yearChoices,
+  yearsWith,
   endYearChoices,
 } from "../../../src/ui/files/new-setup.ts";
 import type { CountryMeta } from "../../../src/ui/worker/protocol.ts";
@@ -73,6 +74,14 @@ describe("setupYear", () => {
     [{ year: 9998, month: 12 }, 9998],
   ])("%j gives %i", (ym, year) => {
     expect(setupYear(ym)).toBe(year);
+  });
+});
+
+describe("yearsWith", () => {
+  it("adds a chosen year outside the years in order, and keeps one inside them once", () => {
+    expect(yearsWith([2025, 2026, 2027], 2030)).toEqual([2025, 2026, 2027, 2030]);
+    expect(yearsWith([2025, 2026, 2027], 2020)).toEqual([2020, 2025, 2026, 2027]);
+    expect(yearsWith([2025, 2026, 2027], 2026)).toEqual([2025, 2026, 2027]);
   });
 });
 

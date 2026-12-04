@@ -72,6 +72,8 @@ Reading and checking count as one step, since Cancel stays in place. A dialog th
 
 The calendar grid is one Tab stop (ARIA grid, roving tabindex). Week numbers are buttons for the pointer only and take no Tab stop.
 
+The focused day of a newly shown plan or rule set is today when the period holds it, else the period's first day. When a change shows a period that no longer holds the focused day, a preview year, a period changed in Plan settings or the undo or redo of one, the focus moves to that initial day; a focused day the period still holds stays.
+
 The table lists the movement keys. Left and Right follow the reading direction and swap in right-to-left text.
 
 | Key | Month tiles | Month columns |
@@ -123,6 +125,16 @@ A new plan ([File operations, Unsaved state](file-operations.md#unsaved-state)) 
 
 - **The variant** follows the last input on the page (`app.lastInput`, set in `src/ui/App.svelte`): a key press other than a modifier alone gives the keyboard variant, a touch or a pen the touch variant, a mouse the pointer variant. Before any input, a touch screen (`pointer: coarse`, as for the selection mode's button in [Touch](#touch)) gives the touch variant, else the pointer variant.
 - **Announced once:** the text goes into the hint line's live region a frame after the main screen's layout is known and no modal dialog is open, so screen readers announce it once per new plan (`app.restingAnnounced`). While a dialog opened with `showModal()` is open, the page behind it is inert and its live region isn't announced: the text waits and goes in a frame after the last such dialog closes. `Dialog` and `Sheet` count themselves in `modals` (`src/ui/controls/modals.svelte.ts`), `Dialog` until it gave the focus back. The focus stays on the toolbar's heading, which takes it after Create ([File operations, New](file-operations.md#new)). Once the live region has held anything else, a preview, a result, another variant or another language, the resting text shows beside the live region and is not announced again, also after a preview that ends without a change.
+
+## A rule set on screen
+
+A rule set has no leave ([Rule sets, On the page](rule-sets.md#on-the-page)). Every input that books or previews leave in a plan does something else (`src/ui/calendar/gestures.svelte.ts`, `src/ui/calendar/keyboard.svelte.ts`, the week buttons in `MonthTiles.svelte` and `MonthColumns.svelte`):
+
+- **A click or a tap** on a day opens its [detail](day-detail.md), once the button or the finger is up; a tap opens it as a sheet. A long press, a right-click and Enter open it as in a plan.
+- **Space** opens the day's detail, as Enter does.
+- **H, Delete, Backspace, Shift with a movement key, a drag, a Shift-click and a week button** put "Ein Regelwerk hat keinen Urlaub. Wähle einen Tag, um zu sehen, wie viel an ihm zu arbeiten ist." ("A rule set has no leave. Choose a day to see how much work it has.", `ruleSetNoLeave`, catalog key `hint.ruleSetNoLeave`) into the hint line. Shift with a movement key moves the focus as the key alone does, without a selection. A held key says it once.
+- **A drag** draws no preview in the cells.
+- **The selection mode** doesn't start: "Auswählen" doesn't show, and the selection bar never shows.
 
 ## Range rules
 

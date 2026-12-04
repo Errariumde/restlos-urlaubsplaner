@@ -7,7 +7,7 @@ SPDX-License-Identifier: EUPL-1.2
   import { UNITS_PER_DAY, type Units } from "../../../engine/weight.ts";
   import Checkbox from "../../controls/Checkbox.svelte";
   import RadioGroup from "../../controls/RadioGroup.svelte";
-  import { formatDate, formatDays } from "../../i18n/format.ts";
+  import { formatDate, formatDays, formatNumber } from "../../i18n/format.ts";
   import { i18n } from "../../i18n/i18n.svelte.ts";
   import type { CountryMeta, RuleSetMeta } from "../../worker/protocol.ts";
   import { unitKind } from "../new-bases.ts";
@@ -30,6 +30,8 @@ SPDX-License-Identifier: EUPL-1.2
     weekChange?: number | undefined;
     /** The line above the week names the plan's week change rather than the rule set's, as in the Plan settings dialog. */
     planWeekChange?: boolean;
+    /** The rule set on screen has this many dated week entries, more than one: the line above the week says so. */
+    datedWeeks?: number | undefined;
     /** Whether the 24 and 31 December box shows; the Plan settings dialog leaves the plan's day rules alone. */
     eves?: boolean;
     /** The plan's own smallest leave unit, offered as a choice of its own when it is neither half nor whole days. */
@@ -48,6 +50,7 @@ SPDX-License-Identifier: EUPL-1.2
     preset,
     weekChange,
     planWeekChange = false,
+    datedWeeks,
     eves = true,
     planUnit,
     unitError,
@@ -118,8 +121,12 @@ SPDX-License-Identifier: EUPL-1.2
     return i18n.t("new.workingTime.minUnitFixed", { unit, fraction: formatDays(ruleSet.minUnit, i18n.locale) });
   });
 
-  /** The line above the week on a later week entry: the plan's in the Plan settings dialog, else the rule set's. */
+  /**
+   * The line above the week on a later week entry: the plan's in the Plan settings dialog, else the rule set's; for
+   * the rule set on screen, how many dated weeks it has. Empty without one.
+   */
   const weekChangeText = $derived.by(() => {
+    if (datedWeeks !== undefined) return i18n.t("plan.settings.datedWeeks", { number: formatNumber(datedWeeks, i18n.locale) });
     if (weekChange === undefined) return "";
     const date = formatDate(weekChange, i18n.locale, "long");
     return planWeekChange ? i18n.t("plan.settings.weekChange", { date }) : i18n.t("new.workingTime.weekChange", { date });
@@ -130,11 +137,11 @@ SPDX-License-Identifier: EUPL-1.2
   }
 </script>
 
-{#if weekChange !== undefined}
+{#if weekChangeText !== ""}
   <p id="{uid}-change" class="change">{weekChangeText}</p>
 {/if}
 <!-- The line on a later week entry describes the week it is about. -->
-<fieldset class="week" aria-describedby={weekChange === undefined ? undefined : `${uid}-change`}>
+<fieldset class="week" aria-describedby={weekChangeText === "" ? undefined : `${uid}-change`}>
   <legend class="field-label">{i18n.t("new.workingTime.week")}</legend>
   {#each days as day (day.weekday)}
     <RadioGroup

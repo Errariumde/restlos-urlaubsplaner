@@ -198,8 +198,8 @@ function writePlan(plan: FilePlan): Json {
   ]);
 }
 
-/** Rule sets hold neither personal sources nor `origin`s, whatever the model contains. */
-const isPersonal = (source: FileSource): boolean => source.type === "otherPlan" || source.type === "needed";
+/** A personal source (leave from another plan, time off needed): rule sets never hold one. */
+export const isPersonal = (source: FileSource): boolean => source.type === "otherPlan" || source.type === "needed";
 
 /** The file as a JSON value, with its keys in canonical order. */
 function fileJson(file: AnyFile): Json {
@@ -261,15 +261,34 @@ function withoutOrigin<T extends { readonly origin?: string }>(item: T): Omit<T,
   return rest;
 }
 
-/** "Save as rule set": the rule set of a plan file without plan, `ruleSet`, `origin`s and personal sources, at revision 1. */
-export function toRuleSet(file: PlanFile, id: string): RuleSetFile {
+/** What "Save as rule set" takes from the plan file. */
+export interface RuleSetChoice {
+  /** false: the region is the country alone, without `state` and `options`. */
+  readonly keepPlace: boolean;
+  /** The ids of the plan file's sources that go in; personal sources never do. */
+  readonly sources: readonly string[];
+  /** The ids of the plan file's templates that go in. */
+  readonly templates: readonly string[];
+}
+
+/**
+ * "Save as rule set": the rule set of a plan file without plan, `ruleSet`, `origin`s and personal sources, at revision 1.
+ * With `choice`, only the chosen sources and templates go in, in the plan file's order, and with `keepPlace: false`
+ * the region is the country alone. Without `choice`, the region, every non-personal source and every template go in.
+ */
+export function toRuleSet(file: PlanFile, id: string, choice?: RuleSetChoice): RuleSetFile {
+  const region = choice === undefined || choice.keepPlace ? file.contract.region : { country: file.contract.region.country };
+  const chosenSources = choice === undefined ? undefined : new Set(choice.sources);
+  const chosenTemplates = choice === undefined ? undefined : new Set(choice.templates);
   return {
     kind: "ruleSet",
     id,
     revision: 1,
-    contract: { ...file.contract, rules: file.contract.rules.map(withoutOrigin) as FileRule[] },
-    sources: file.sources.filter((source) => !isPersonal(source)).map(withoutOrigin) as FileSource[],
-    templates: file.templates.map(withoutOrigin),
+    contract: { ...file.contract, region, rules: file.contract.rules.map(withoutOrigin) as FileRule[] },
+    sources: file.sources
+      .filter((source) => !isPersonal(source) && (chosenSources?.has(source.id) ?? true))
+      .map(withoutOrigin) as FileSource[],
+    templates: file.templates.filter((template) => chosenTemplates?.has(template.id) ?? true).map(withoutOrigin),
     theme: file.theme,
   };
 }

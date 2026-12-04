@@ -104,6 +104,43 @@ test.describe("calendar-apps", () => {
   });
 });
 
+test.describe("share-rules", () => {
+  const SHARE_RULES = "Regeln des Arbeitgebers als Regelwerk weitergeben";
+
+  test("share-rules: Contents opens the how-to with its anchors, and its link opens the update's section", async ({ page }) => {
+    const help = await openThroughContents(page, SHARE_RULES);
+    for (const id of ["decide", "make", "pass-on", "create", "new-version", "update"]) await expect(anchor(page, id)).toHaveCount(1);
+    await expect(topicLink(page, "Neuer Plan, Aus einem Regelwerk")).toHaveCount(1);
+    await topicLink(page, "Regeln aus einem Regelwerk aktualisieren").click();
+    await expect(anchor(page, "update")).toBeFocused();
+    await expect(title(page, "Regelwerke")).toBeAttached();
+    await page.keyboard.press("Escape");
+    await expect(helpDialog(page)).toBeHidden();
+    await expect(help).toBeFocused();
+    await expectNoPageProblems(page);
+  });
+
+  test("share-rules: the decision leads to the steps for a new version, and they link to Ein Regelwerk bearbeiten", async ({ page }) => {
+    await openThroughContents(page, SHARE_RULES);
+    await topicLink(page, "Eine neue Version machen").click();
+    const steps = anchor(page, "new-version");
+    await expect(steps).toBeFocused();
+    await expect(steps).toHaveText("Eine neue Version des Regelwerks machen");
+    await expect(helpDialog(page).getByRole("listitem").filter({ hasText: "Drücke „Regelwerk bearbeiten“." })).toHaveCount(1);
+    await topicLink(page, "Regelwerke, Ein Regelwerk bearbeiten").click();
+    await expect(anchor(page, "edit")).toBeFocused();
+    await expect(title(page, "Regelwerke")).toBeAttached();
+    await expectNoPageProblems(page);
+  });
+
+  test("share-rules: the calendar-apps how-to links to it", async ({ page }) => {
+    await openThroughContents(page, "Urlaub in deinen Kalender bringen");
+    await topicLink(page, SHARE_RULES).click();
+    await expect(title(page, SHARE_RULES)).toBeFocused();
+    await expectNoPageProblems(page);
+  });
+});
+
 test.describe("typst-data", () => {
   const TYPST_DATA = "Typst-Daten";
 

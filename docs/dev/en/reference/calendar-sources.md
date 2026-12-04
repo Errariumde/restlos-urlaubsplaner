@@ -328,6 +328,32 @@ The dialog's actions are "Zurück" ("Back", `dialog.back`) and "Exportieren" ("E
 - **The file:** the ids from the events' keys (`uidsOf`, [Ids](calendar-file.md#ids)), the time stamp of the press, the calendar's name `X-WR-CALNAME` the source's name in the UI language, and each `SUMMARY` the entry's name in the UI language, else the source's (`makeSourceIcs` in `src/ui/export/ics-file.ts`). A source's name that shows nothing, as only a file can bring, is replaced by the name of its type as the type select shows it (`sources.type`). The file's name is that name made safe as a plan's file names are (`safeBase`), and `.ics` (`sourceIcsFileName`).
 - **After the download:** the live line says "Heruntergeladen als {name}." (`ics.done`), followed by `ics.large` for a file over 1 MB and `ics.noHash` for random ids, as the calendar file's dialog does; the page stays.
 
+## A rule set on screen
+
+For a rule set on screen (`PlanMeta.kind` `"ruleSet"`, [Rule sets, The rule set on screen](rule-sets.md#the-rule-set-on-screen)), "Kalenderquellen…" in the menu "Regelwerk", the More menu or the panel's legend opens the dialog in its rule set mode, whose reasons are in [Rule set choices, Editing a rule set](../explanation/rule-set-choices.md#editing-a-rule-set). The rest of the dialog is as for a plan.
+
+- **No other plan's leave:** the add area has no "Urlaub aus anderem Plan…", no file input for it and no hint under it, so the page `other` can't show.
+- **No "Freizeit nötig":** the iCal import's meanings are `info`, `holiday`, `paidClosure` and `mandatory` (`IcsPageState.typeOptions`, with the dep `ruleSet` in `src/ui/plan/sources/ics-page.svelte.ts`).
+- **The preview year:** the page's `period` is the preview year ([Rule sets, The rule set on screen](rule-sets.md#the-rule-set-on-screen)), so the [first read](#first-read)'s months and a source's [export](#export) months start from it: for the preview year 2027, the read window is November 2026 to February 2028.
+- **Texts that don't address the employee:** the texts with the argument `doc` take its `ruleSet` case:
+
+  | Key | German | English |
+  | --- | --- | --- |
+  | `sources.ics.typeHint`, `info` | "Zeigt die Tage im Kalender und zählt nichts. Zum Beispiel Schulferien." | "Shows the days in the calendar and counts nothing. For example school holidays." |
+  | `sources.ics.typeHint`, `holiday` | "Senkt das Soll an diesen Tagen, Urlaub kostet dort nichts. Zum Beispiel ein Feiertag, den die App nicht kennt." | "Lowers the required work on these days, so leave there costs nothing. For example a holiday the app doesn't know." |
+  | `sources.ics.typeHint`, `paidClosure` | "Der Betrieb schließt: An diesen Tagen wird nicht gearbeitet, und es braucht keinen Urlaub." | "The employer closes: nobody works on these days, and no leave is needed." |
+  | `sources.ics.typeHint`, `mandatory` | "Der Betrieb legt Urlaub auf diese Tage. Er wird vom Kontingent abgezogen." | "The employer sets leave on these days. It is taken from the allowance." |
+  | `sources.ics.ownExport` | "„{file}“ ist ein Urlaubsexport von restlos, also der Urlaub einer Person. Füge ihn nur hinzu, wenn er für alle gilt, die mit dem Regelwerk planen." | "“{file}” is a leave export from restlos, so one person's leave. Add it only if it applies to everyone who plans with the rule set." |
+  | `sources.ics.wholeDays` | "In diesem Regelwerk gibt es keine halben Tage: Pflichturlaub zählt hier immer als ganzer Tag." | "This rule set has no half days: mandatory leave always counts as a full day here." |
+  | `sources.ics.monthsHint` | "Termine außerhalb dieser Monate werden nicht übernommen. Regelmäßige Wiederholungen gelten auch darüber hinaus." | "Events outside these months are not added. Regular repeats also apply beyond them." |
+  | `sources.empty` | as for a plan, ending "Du kannst das auch später über „Regelwerk“ → „Kalenderquellen…“ tun." | as for a plan, with “Rule set” → “Calendar sources…” as the later way in |
+  | `sources.full` | "Ein Regelwerk hat höchstens {max} Kalenderquellen. Entferne eine, um eine neue hinzuzufügen." | "A rule set has at most {max} calendar sources. Remove one to add a new one." |
+  | `sources.removeConfirm` | "„{name}“ entfernen? Du kannst es danach im Regelwerk rückgängig machen." | "Remove “{name}”?", then that the removal can be undone in the rule set |
+  | `sources.ics.addRefused`, `sources` | "Ein Regelwerk hat höchstens {max} Kalenderquellen. Entferne zuerst eine." | "A rule set has at most {max} calendar sources. Remove one first." |
+  | `sources.ics.addRefused`, `sourceDays` | "Für das Vorschaujahr wären es zu viele Tage in den Kalenderquellen. Wähle weniger Gruppen oder entferne eine andere Kalenderquelle." | "For the preview year the calendar sources would hold too many days. Choose fewer groups or remove another calendar source." |
+
+- **A plan file picked as an iCal file:** the refusal is "Das ist keine iCal-Datei (.ics)." ("This isn't an iCal file (.ics)."), without the pointer to "Urlaub aus anderem Plan…".
+
 ## Narrow screens
 
 On a screen narrower than 32.5rem the open panel stacks its controls: each button of the panel takes a line of its own, and the panel has no indent.

@@ -17,16 +17,19 @@ SPDX-License-Identifier: EUPL-1.2
   import WorkingTimeStep from "../files/new/WorkingTimeStep.svelte";
   import type { NewAnswers } from "../files/new-setup.ts";
   import type { HelpTarget } from "../help/layers.svelte.ts";
-  import { formatDate, formatList, formatNumber } from "../i18n/format.ts";
+  import { formatNumber } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { app } from "../state/app.svelte.ts";
   import { today } from "../state/today.ts";
   import type { SettingsCheck, SetupData } from "../worker/protocol.ts";
   import {
     failureField,
+    freeDaysWarning,
     namesDiffer,
+    offUnitWarning,
     settingsAnswers,
     settingsCheckEdit,
+    settingsDatedWeeks,
     settingsEdit,
     settingsWeekChange,
     type SettingsAnswers,
@@ -37,7 +40,9 @@ SPDX-License-Identifier: EUPL-1.2
   // the name, the place of work, the working time, and the period with the allowance, preset from the plan on screen.
   // "Übernehmen" applies what changed as one edit. The worker of the plan sends the setup data when the dialog opens,
   // and says what a changed period, unit, week or place would do to the plan's leave, which the warnings show in the
-  // dialog's footer, in view above the actions while the form scrolls.
+  // dialog's footer, in view above the actions while the form scrolls. For the rule set on screen it is
+  // "Regelwerkseinstellungen": the state may be "Kein Bundesland", the line above the week counts the dated work
+  // weeks, and there is no period, no allowance and nothing to warn about, since a rule set has no leave.
 
   interface Props {
     open: boolean;
@@ -48,15 +53,11 @@ SPDX-License-Identifier: EUPL-1.2
 
   let { open, opener, onclose }: Props = $props();
 
-  /** The help topic, at its title: the dialog has one page. */
-  const help: HelpTarget = { topic: "plan-settings" };
   const uid = $props.id();
   const formId = `${uid}-form`;
   const warningsId = `${uid}-warnings`;
   /** How long the setup data may take before the dialog says that it loads, so a fast start doesn't flash the text. */
   const LOADING_DELAY_MS = 300;
-  /** The most dates the unit's warning names; one more is named rather than counted. */
-  const NAMED_DATES = 3;
   const PERIOD_CODES: readonly string[] = ["order", "tooLong", "years"];
 
   let stage = $state<"loading" | "failed" | "ready">("loading");
@@ -89,6 +90,11 @@ SPDX-License-Identifier: EUPL-1.2
   /** The week the dialog offers, the plan's on the period's first day: a changed day replaces the plan's entries. */
   const preset = $derived(meta === undefined || country === undefined ? undefined : settingsAnswers(meta, country, lang));
   const weekChange = $derived(meta === undefined ? undefined : settingsWeekChange(meta));
+  const datedWeeks = $derived(meta === undefined ? undefined : settingsDatedWeeks(meta));
+  /** The rule set on screen: the dialog is its "Regelwerkseinstellungen". */
+  const ruleSet = $derived(meta?.kind === "ruleSet");
+  /** The help topic: for a plan at its title, the dialog has one page; for the rule set at its section. */
+  const help: HelpTarget = $derived(ruleSet ? { topic: "plan-settings", anchor: "rule-set" } : { topic: "plan-settings" });
   const todayMonth = $derived.by(() => {
     void setup;
     const { year, month } = ymdFromDay(today());
@@ -163,30 +169,14 @@ SPDX-License-Identifier: EUPL-1.2
     });
   });
 
-  /** The unit's warning names up to `NAMED_DATES` dates, and one more rather than "one more", then how many more. */
-  const offUnitDates = $derived.by(() => {
-    if (check === undefined || check.offUnitCount === 0) return undefined;
-    const shown = check.offUnitCount === NAMED_DATES + 1 ? check.offUnit : check.offUnit.slice(0, NAMED_DATES);
-    const dates = shown.map((day) => formatDate(day, i18n.locale, "short"));
-    const more = check.offUnitCount - shown.length;
-    if (more > 0) dates.push(i18n.t("plan.settings.moreDates", { count: more, number: formatNumber(more, i18n.locale) }));
-    return formatList(dates, i18n.locale);
-  });
   const outsideText = $derived(
     check === undefined || check.outside === 0
       ? undefined
       : i18n.t("plan.settings.outside", { count: check.outside, number: formatNumber(check.outside, i18n.locale) }),
   );
-  const freeDaysText = $derived(
-    check === undefined || check.freeDays === 0
-      ? undefined
-      : i18n.t("plan.settings.freeDays", { count: check.freeDays, number: formatNumber(check.freeDays, i18n.locale) }),
-  );
-  const offUnitText = $derived(
-    check === undefined || offUnitDates === undefined
-      ? undefined
-      : i18n.t("plan.settings.offUnit", { count: check.offUnitCount, number: formatNumber(check.offUnitCount, i18n.locale), dates: offUnitDates }),
-  );
+  const t = (key: string, args?: Record<string, string | number>): string => i18n.t(key, args);
+  const freeDaysText = $derived(check === undefined ? undefined : freeDaysWarning(check.freeDays, t, i18n.locale));
+  const offUnitText = $derived(check === undefined ? undefined : offUnitWarning(check, t, i18n.locale));
 
   /** The warnings' lines: the period's, the unit's, then those of the week and the place. */
   const warningLines = $derived([outsideText, offUnitText, freeDaysText].filter((line) => line !== undefined));
@@ -198,7 +188,7 @@ SPDX-License-Identifier: EUPL-1.2
     if (field === "place" && code === "noState") return i18n.t("new.place.noState");
     if (field === "period" && PERIOD_CODES.includes(code)) return undefined;
     if (field === "allowance") return i18n.t("new.allowance.error", { code: code === "allowance" ? "allowanceRange" : code });
-    return i18n.t("plan.settings.refused", { reason: field === "form" || field === "period" ? code : field, max: formatNumber(LIMITS.shortText, i18n.locale) });
+    return i18n.t("plan.settings.refused", { reason: field === "form" || field === "period" ? code : field, max: formatNumber(LIMITS.shortText, i18n.locale), doc: ruleSet ? "ruleSet" : "plan" });
   }
 
   const periodError = $derived(error?.field === "period" && PERIOD_CODES.includes(error.code) ? error.code : undefined);
@@ -308,7 +298,7 @@ SPDX-License-Identifier: EUPL-1.2
   });
 </script>
 
-<Dialog {open} title={i18n.t("plan.settings.title")} onescape={cancel} {opener} titleFocus {help} scrollCue>
+<Dialog {open} title={ruleSet ? i18n.t("plan.settings.ruleSetTitle") : i18n.t("plan.settings.title")} onescape={cancel} {opener} titleFocus {help} scrollCue>
   {#if stage === "loading"}
     <p role="status">{slow ? i18n.t("new.loading") : ""}</p>
   {:else if stage === "failed"}
@@ -340,6 +330,7 @@ SPDX-License-Identifier: EUPL-1.2
           stateError={errorText("place")}
           bind:stateElement={stateSelect}
           countryFixed
+          noState={ruleSet}
         />
       </fieldset>
       <fieldset>
@@ -351,35 +342,38 @@ SPDX-License-Identifier: EUPL-1.2
           preset={preset?.week}
           {weekChange}
           planWeekChange
+          {datedWeeks}
           eves={false}
           planUnit={meta?.minUnit}
           unitError={errorText("unit")}
           bind:unitElement={unitRadio}
         />
       </fieldset>
-      <fieldset>
-        <legend><h3>{i18n.t("plan.settings.periodAndAllowance")}</h3></legend>
-        <PeriodFields
-          {answers}
-          onchange={change}
-          today={todayMonth}
-          {periodError}
-          periodMessage={periodError === undefined ? errorText("period") : undefined}
-          yearHint={false}
-          bind:yearElement={yearSelect}
-          bind:lastMonthElement={lastMonthSelect}
-        />
-        <TextField
-          label={i18n.t("new.allowance.label")}
-          value={answers.allowance}
-          inputmode="decimal"
-          width="short"
-          hint={i18n.t("new.allowance.hint")}
-          error={errorText("allowance")}
-          bind:element={allowanceField}
-          oninput={(value: string) => changeText("allowance", value)}
-        />
-      </fieldset>
+      {#if !ruleSet}
+        <fieldset>
+          <legend><h3>{i18n.t("plan.settings.periodAndAllowance")}</h3></legend>
+          <PeriodFields
+            {answers}
+            onchange={change}
+            today={todayMonth}
+            {periodError}
+            periodMessage={periodError === undefined ? errorText("period") : undefined}
+            yearHint={false}
+            bind:yearElement={yearSelect}
+            bind:lastMonthElement={lastMonthSelect}
+          />
+          <TextField
+            label={i18n.t("new.allowance.label")}
+            value={answers.allowance}
+            inputmode="decimal"
+            width="short"
+            hint={i18n.t("new.allowance.hint")}
+            error={errorText("allowance")}
+            bind:element={allowanceField}
+            oninput={(value: string) => changeText("allowance", value)}
+          />
+        </fieldset>
+      {/if}
     </form>
   {/if}
   {#snippet footer()}

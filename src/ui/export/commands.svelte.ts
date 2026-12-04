@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 // "Als Kalenderdatei exportieren…" and "Drucken…" of the toolbar's File and More menus, which open the dialogs of
-// those names (docs/dev/en/reference/calendar-file.md, "The dialog", and print.md, "The print dialog").
+// those names (docs/dev/en/reference/calendar-file.md, "The dialog", and print.md, "The print dialog"), and
+// "Vorlagen…" of a rule set's menu "Regelwerk" (print.md, "The Vorlagen dialog").
 import { app } from "../state/app.svelte.ts";
 
 class ExportCommands {
@@ -10,6 +11,8 @@ class ExportCommands {
   icsOpen = $state(false);
   /** The dialog "Drucken" shows. */
   printOpen = $state(false);
+  /** The dialog "Vorlagen" of a rule set shows. */
+  templatesOpen = $state(false);
   /** Where the focus goes when a dialog closes: the menu's button, "Datei" or "Mehr". */
   opener: HTMLElement | undefined;
 
@@ -33,6 +36,17 @@ class ExportCommands {
 
   closePrint(): void {
     this.printOpen = false;
+  }
+
+  /** The dialog opens on the rule set on screen; nothing happens without one. */
+  openTemplates(opener: HTMLElement): void {
+    if (app.state?.meta.kind !== "ruleSet") return;
+    this.opener = opener;
+    this.templatesOpen = true;
+  }
+
+  closeTemplates(): void {
+    this.templatesOpen = false;
   }
 }
 

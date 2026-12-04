@@ -6,7 +6,9 @@ SPDX-License-Identifier: EUPL-1.2
   // The detail of a day (docs/dev/en/reference/day-detail.md, "Detail view"): the date and the "?"; the required work as a line
   // and a bar of work and free time; the leave as a line with the "Full day" checkbox and a bar of switches
   // (LeaveBar.svelte), its cost and the work left; the calendars as bars; the reasons; the problems. A popover next
-  // to the cell; a bottom sheet on a narrow calendar or a touch screen; inline in the gallery.
+  // to the cell; a bottom sheet on a narrow calendar or a touch screen; inline in the gallery. A rule set on screen
+  // has no leave: its detail shows the required work, the calendars and the reasons, without the leave, its cost and
+  // problems.
   import type { DayResult, Problem } from "../../engine/counting/plan.ts";
   import { textFor } from "../../engine/file/text.ts";
   import type { Units } from "../../engine/weight.ts";
@@ -53,6 +55,7 @@ SPDX-License-Identifier: EUPL-1.2
 
   const words = $derived({ t: (key: string, args?: Record<string, string | number>) => i18n.t(key, args), locale: i18n.locale });
   const detail = $derived(dayDetail(day, meta, problems, i18n.locale));
+  const ruleSet = $derived(meta.kind === "ruleSet");
   const date = $derived(formatDate(day.day, i18n.locale, "long"));
   const label = $derived(i18n.t("detail.label", { date }));
   const id = $derived(`day-detail-${String(day.day)}`);
@@ -114,7 +117,9 @@ SPDX-License-Identifier: EUPL-1.2
         {/each}
       </div>
     </div>
-    {#if leave}
+    {#if ruleSet}
+      <!-- No leave, cost or work left: a rule set has no leave. -->
+    {:else if leave}
       <LeaveBar {day} {leave} minUnit={meta.minUnit} off={required.off} {content} {onapply} {onpreview} bind:preview />
       <div class="part">
         <p class="line">{@render amount(i18n.t("detail.cost.label"), preview?.cost ?? leave.cost, i18n.t("detail.cost.none"))}</p>
@@ -147,7 +152,7 @@ SPDX-License-Identifier: EUPL-1.2
         <li>{reasonText(reason, words)}</li>
       {/each}
     </ul>
-    {#if detail.problems.length > 0}
+    {#if !ruleSet && detail.problems.length > 0}
       <ul class="part problems" aria-label={i18n.t("detail.problems")}>
         {#each detail.problems as problem, index (index)}
           <li>{problemSentence(problem, meta, words)}</li>

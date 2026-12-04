@@ -15,13 +15,16 @@ SPDX-License-Identifier: EUPL-1.2
   import FileLayer from "./files/FileLayer.svelte";
   import HelpDialog from "./help/HelpDialog.svelte";
   import NewDialog from "./files/NewDialog.svelte";
+  import SaveRuleSetDialog from "./files/SaveRuleSetDialog.svelte";
   import { i18n } from "./i18n/i18n.svelte.ts";
   import PlanSettingsDialog from "./plan/PlanSettingsDialog.svelte";
   import { print } from "./print/print.svelte.ts";
   import PrintDialog from "./print/PrintDialog.svelte";
+  import TemplatesDialog from "./print/TemplatesDialog.svelte";
   import PrintRoot from "./print/PrintRoot.svelte";
   import { viewSheet, yearsOf } from "./print/sheet.ts";
   import { planCommands } from "./plan/commands.svelte.ts";
+  import UpdateRulesDialog from "./plan/rules/UpdateRulesDialog.svelte";
   import SourcesDialog from "./plan/sources/SourcesDialog.svelte";
   import MainScreen from "./screens/MainScreen.svelte";
   import StartScreen from "./screens/StartScreen.svelte";
@@ -30,6 +33,7 @@ SPDX-License-Identifier: EUPL-1.2
   import { app } from "./state/app.svelte.ts";
   import { pointerGesture } from "./state/pointer-gesture.svelte.ts";
   import { settings } from "./state/settings.svelte.ts";
+  import type { PlanMeta } from "./worker/protocol.ts";
 
   // The mode is color-scheme on <html> (docs/dev/en/reference/colors.md, "Mode"); with "light dark" the
   // light-dark() tokens follow prefers-color-scheme, also when it changes.
@@ -56,11 +60,15 @@ SPDX-License-Identifier: EUPL-1.2
   /**
    * The window title (docs/dev/en/reference/file-operations.md, "Unsaved state"): "restlos" on the start screen, on
    * the main screen the file's name, the example's contract name, or "Neuer Plan" for a plan never saved, with "• "
-   * in front while there are unsaved changes.
+   * in front while there are unsaved changes. A rule set on screen always came from a file, and its title says it is a
+   * rule set.
    */
   const windowTitle = $derived.by(() => {
     const state = app.state;
     if (app.screen !== "main" || state === undefined) return i18n.t("app.name");
+    if (state.meta.kind === "ruleSet") {
+      return i18n.t("app.titleRuleSet", { changed: state.changed ? "yes" : "no", name: app.file?.name ?? i18n.t("ruleSet.untitled") });
+    }
     const contract = state.meta.name === undefined ? undefined : textFor(state.meta.name, i18n.lang);
     const name = app.file?.name ?? (state.meta.example ? contract : i18n.t("plan.newName"));
     return i18n.t("app.title", { changed: state.changed ? "yes" : "no", named: name === undefined ? "no" : "yes", name: name ?? "" });
@@ -85,12 +93,19 @@ SPDX-License-Identifier: EUPL-1.2
    */
   function onbeforeprint(): void {
     const state = app.state;
-    const sheet =
-      app.screen === "main" && state !== undefined
-        ? viewSheet(app.view, { weeks: app.weeks, align: app.align }, i18n.t("print.wall.headingDefault", { years: yearsOf(state.meta.period) }))
-        : undefined;
+    const sheet = app.screen === "main" && state !== undefined ? viewSheet(app.view, { weeks: app.weeks, align: app.align }, viewHeading(state.meta)) : undefined;
     print.beforePrint(sheet);
     flushSync();
+  }
+
+  /**
+   * The heading of the view's sheet (docs/dev/en/reference/print.md, "The sheet of the view"): for a plan its years,
+   * for a rule set its name and the preview year.
+   */
+  function viewHeading(meta: PlanMeta): string {
+    if (meta.kind !== "ruleSet") return i18n.t("print.wall.headingDefault", { years: yearsOf(meta.period) });
+    const name = (meta.name === undefined ? undefined : textFor(meta.name, i18n.lang)) ?? app.file?.name;
+    return i18n.t("print.wall.headingRuleSet", { named: name === undefined ? "no" : "yes", name: name ?? "", year: String(meta.previewYear ?? meta.period.from.year) });
   }
 
   /** Keys that only change another input, such as Shift for Shift-click, don't count as keyboard input. */
@@ -188,6 +203,7 @@ SPDX-License-Identifier: EUPL-1.2
 {/if}
 <FileLayer />
 <NewDialog open={app.newStage !== undefined} opener={fileCommands.opener} />
+<SaveRuleSetDialog open={fileCommands.saveRuleSetOpen} opener={fileCommands.opener} onclose={() => fileCommands.closeSaveRuleSet()} />
 <PlanSettingsDialog open={planCommands.settingsOpen} opener={planCommands.opener} onclose={() => planCommands.closeSettings()} />
 <SourcesDialog
   open={planCommands.sourcesOpen}
@@ -195,7 +211,9 @@ SPDX-License-Identifier: EUPL-1.2
   created={planCommands.sourcesCreated}
   onclose={() => planCommands.closeSources()}
 />
+<UpdateRulesDialog open={planCommands.updateRulesOpen} opener={planCommands.opener} onclose={() => planCommands.closeUpdateRules()} />
 <IcsDialog open={exportCommands.icsOpen} opener={exportCommands.opener} onclose={() => exportCommands.closeIcs()} />
 <PrintDialog open={exportCommands.printOpen} opener={exportCommands.opener} onclose={() => exportCommands.closePrint()} />
+<TemplatesDialog open={exportCommands.templatesOpen} opener={exportCommands.opener} onclose={() => exportCommands.closeTemplates()} />
 <SettingsDialog open={settingsCommands.open} opener={settingsCommands.opener} onclose={() => settingsCommands.close()} />
 <HelpDialog />

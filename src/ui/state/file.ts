@@ -3,11 +3,11 @@
 
 // The file the plan on screen belongs to, and the steps of a save that need no engine
 // (docs/dev/en/reference/file-operations.md, "Save" and "Save as"): where it writes to, and the writing itself.
-// The save that runs them, with the worker's commit, is `app.save` (./app.svelte.ts).
+// The save that runs them, with the worker's commit, is `app.save` (./app.svelte.ts), and `app.saveRuleSet` runs them
+// for a rule set saved from the plan.
 import type { FileHandle } from "../files/opening.ts";
 import { pageDownload, pageSavePicker } from "../files/scopes.ts";
 import { askToWrite, download, hasSavePicker, JSON_TYPE, showSavePicker, writeText } from "../files/writing.ts";
-import { i18n } from "../i18n/i18n.svelte.ts";
 
 /**
  * The file the plan on screen was opened from or last saved as. `handle` is its File System Access handle in
@@ -30,13 +30,13 @@ export function resolved(handle: OpenFile["handle"]): FileHandle | undefined {
 
 /**
  * Starts the call of a save that needs the click, synchronously: the write permission of `handle`, else the save
- * picker with `suggestedName`. Resolves to the handle to write through, `undefined` for the download, or
- * `"cancelled"`.
+ * picker with `suggestedName` and `description`, the name of the file type in it. Resolves to the handle to write
+ * through, `undefined` for the download, or `"cancelled"`.
  */
-export function saveTarget(handle: FileHandle | undefined, suggestedName: string): Promise<Target> {
+export function saveTarget(handle: FileHandle | undefined, suggestedName: string, description: string): Promise<Target> {
   if (handle !== undefined) return askToWrite(handle).then((granted) => (granted ? handle : undefined));
   if (!hasSavePicker(pageSavePicker)) return Promise.resolve(undefined);
-  return showSavePicker(pageSavePicker, suggestedName, i18n.t("save.pickerType")).then(
+  return showSavePicker(pageSavePicker, suggestedName, description).then(
     (chosen) => chosen ?? "cancelled",
     (error: unknown) => {
       console.error(error);

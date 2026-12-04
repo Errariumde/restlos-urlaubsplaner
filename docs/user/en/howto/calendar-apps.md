@@ -51,4 +51,4 @@ None of this was tested with files of restlos. It comes from the apps' documenta
 
 ## A calendar shared with colleagues
 
-When colleagues import their leave into one calendar, each needs a plan of their own. A plan file copied in the file manager keeps its ID, also when you hand it to a colleague who saves it. Its events can then have the same IDs as yours. So share your employer's rule set (`.regeln.json`), not your plan file. Each colleague creates a plan from it with {ui:new.ways.ruleSet} in the dialog [New plan](new-plan#rule-set).
+When colleagues import their leave into one calendar, each needs a plan of their own. A plan file copied in the file manager keeps its ID, also when you hand it to a colleague who saves it. Its events can then have the same IDs as yours. So share your employer's rule set (`.regeln.json`), not your plan file ([Pass an employer's rules on as a rule set](share-rules)). Each colleague creates a plan from it with {ui:new.ways.ruleSet} in the dialog [New plan](new-plan#rule-set).

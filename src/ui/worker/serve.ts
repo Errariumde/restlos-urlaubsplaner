@@ -90,9 +90,10 @@ export function serve(session: Session, post: (response: Response) => void, cloc
         return;
       case "create":
       case "plan":
+      case "editRuleSet":
         // The pending open goes stale: its next slice ends without an answer, so it is never answered. The
-        // client's one-open guard sends no `create` and no `plan` while an open is pending, which makes that
-        // unreachable from the page.
+        // client's one-open guard sends no `create`, `plan` or `editRuleSet` while an open is pending, which makes
+        // that unreachable from the page.
         running = undefined;
         post(respond(session, request));
         return;

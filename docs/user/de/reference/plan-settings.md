@@ -7,7 +7,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 Der Dialog {ui:plan.settings.title} ändert die Bedingungen des Plans auf dem Bildschirm: seinen Namen, seinen Arbeitsort, seine Arbeitszeit, seine kleinste Urlaubseinheit, seinen Zeitraum und sein Kontingent. {ui:toolbar.planSettings} im Menü {ui:toolbar.plan} oder in der kompakten Werkzeugleiste unter {ui:toolbar.more} öffnet ihn. Die Felder für Arbeitsort, Arbeitszeit und Zeitraum sind die des Dialogs [Neuer Plan](new-plan), mit den Abweichungen unten. Solange der Dialog offen ist, warten die [Tastenkürzel](keyboard-shortcuts) des Hauptbildschirms.
 
-Jeder Aufruf beginnt mit dem Plan. Kein Wert ist als Wert aus einem Regelwerk markiert, denn die Bedingungen eines Plans sind seine eigenen. Dauern seine Daten länger als 300 ms, zeigt der Dialog {ui:new.loading}. Kann er nicht starten, sagt das eine Meldung, und {ui:dialog.cancel} ist neben der Schaltfläche für die Hilfe die einzige Schaltfläche.
+Jeder Aufruf beginnt mit dem Plan. Kein Wert ist als Wert aus einem Regelwerk markiert, denn die Bedingungen eines Plans sind seine eigenen. {ui:toolbar.updateRules} übernimmt Werte eines Regelwerks in den Plan ([Regeln aus einem Regelwerk aktualisieren](rule-sets#update)). Dauern seine Daten länger als 300 ms, zeigt der Dialog {ui:new.loading}. Kann er nicht starten, sagt das eine Meldung, und {ui:dialog.cancel} ist neben der Schaltfläche für die Hilfe die einzige Schaltfläche.
 
 ## Name {#name}
 
@@ -68,3 +68,11 @@ Ein Kasten über den Schaltflächen sagt, was {ui:plan.settings.apply} mit dem U
 Solange {ui:plan.settings.apply} auf den Plan wartet, sind beide Schaltflächen gesperrt. Läuft ein Speichern, ist {ui:plan.settings.apply} gesperrt. Sobald das Speichern endet, ist es wieder bereit.
 
 {ui:dialog.cancel} und Escape schließen den Dialog und ändern nichts. Schließt sich der Dialog, erhält {ui:toolbar.plan} oder {ui:toolbar.more} wieder den Fokus, die Schaltfläche, die ihn geöffnet hat.
+
+## Ein Regelwerk {#rule-set}
+
+Mit einem Regelwerk auf dem Bildschirm öffnet {ui:toolbar.ruleSetSettings} im Menü {ui:toolbar.ruleSet} oder in der kompakten Werkzeugleiste unter {ui:toolbar.more} diesen Dialog als {ui:plan.settings.ruleSetTitle} ([Ein Regelwerk bearbeiten](rule-sets#edit)). Er hat den Namen, den Arbeitsort und die Arbeitszeit, ohne Zeitraum, Kontingent und Warnungen.
+
+- **Bundesland:** Die erste Wahl ist {ui:new.place.noStateChoice}. Ihr Hinweis sagt, dass dann nur die bundesweiten Feiertage gelten und ein neuer Plan aus dem Regelwerk nach dem Bundesland fragt. Ohne Bundesland erscheinen keine örtlichen Feiertage.
+- **Arbeitswoche:** Sie beginnt mit der Woche, die am 1. Januar des Vorschaujahrs gilt. Ein Regelwerk mit Arbeitswochen mit Datum zeigt eine Zeile, die sie zählt. Ein geänderter Wochentag lässt die geänderte Woche für alle Tage gelten.
+- **Übernehmen:** ein Schritt zum Rückgängigmachen. Die Hinweiszeile sagt, dass die Regelwerkseinstellungen geändert sind, ohne übrige Tage.

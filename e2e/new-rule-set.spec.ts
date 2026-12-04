@@ -2,11 +2,14 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 // A plan from a rule set in the open dialog (docs/dev/en/reference/file-operations.md, "Rule sets"): the notice
-// with "Plan damit anlegen", with an Error "Plan ohne diese Teile anlegen", and the returns of a New run through
+// with "Regelwerk bearbeiten" and "Plan damit anlegen", with an Error their forms "without these parts", within a New
+// run without editing, and the returns of a New run through
 // "Aus Regelwerk…": a cancelled picker, Cancel and Escape, a refusal's OK, and a plan file, which never opens there.
 // Then the rule set's steps (docs/dev/en/reference/new-plan.md, "From rule set"): the source line, the steps the rule
 // set leaves open, the week preset with a fourth choice and a later week entry, the unit line, the marked summary,
-// Back, Cancel, the language and Create. The clock is fixed at 21 November 2026.
+// Back, Cancel, the language and Create. The dialog "Vorlagen" of a rule set on screen (docs/dev/en/reference/print.md,
+// "The Vorlagen dialog"). The clock is fixed at 21 November 2026.
+import { readFileSync } from "node:fs";
 import { expect, test, type FileChooser, type Locator, type Page } from "@playwright/test";
 import { dayFromYmd } from "../src/engine/days.ts";
 import beispiel from "../examples/rules/beispiel-gmbh.regeln.json" with { type: "json" };
@@ -31,6 +34,9 @@ test.beforeEach(async ({ page }) => {
   await useFileInput(page);
 });
 
+/** The built-in overview's text, which loads as an own template. */
+const TEMPLATE = readFileSync("templates/typst/overview.typ");
+
 const RULE_SET = jsonFile("beispiel-gmbh.regeln.json", JSON.stringify(beispiel));
 
 /** The example rule set with its first rule citing a reference the contract lacks: one Error (`unknownReference`). */
@@ -42,8 +48,15 @@ const RULE_SET_WITH_ERROR = jsonFile(
   }),
 );
 
-const NOTICE = "Diese Datei ist ein Regelwerk. Du kannst damit einen Plan anlegen. Regelwerke bearbeiten kann restlos noch nicht.";
-const NOTICE_EN = "This file is a rule set. You can create a plan from it. restlos can't edit rule sets yet.";
+const NOTICE =
+  "Diese Datei ist ein Regelwerk. Mit „Plan damit anlegen“ machst du daraus deinen Urlaubsplan. „Regelwerk bearbeiten“ ändert die Regeln selbst, für alle, die das Regelwerk bekommen.";
+const NOTICE_ERRORS =
+  "Die Teile mit einem Fehler werden nicht übernommen. Diese Datei ist ein Regelwerk. Mit „Plan ohne diese Teile anlegen“ machst du daraus deinen Urlaubsplan. „Ohne diese Teile bearbeiten“ ändert die Regeln selbst, für alle, die das Regelwerk bekommen. Speicherst du das Regelwerk, fehlen diese Teile auch in den Plänen, die daraus aktualisiert werden.";
+/** Within a New run, which takes the rule set only for a plan. */
+const NOTICE_RUN = "Diese Datei ist ein Regelwerk. Du kannst damit einen Plan anlegen.";
+const NOTICE_EN = "This file is a rule set. “Create a plan from it” makes your leave plan from it. “Edit rule set” changes the rules themselves, for everyone who gets the rule set.";
+const NOTICE_ERRORS_EN =
+  "The parts with an Error aren't taken over. This file is a rule set. “Create a plan without these parts” makes your leave plan from it. “Edit without these parts” changes the rules themselves, for everyone who gets the rule set. If you save the rule set, these parts are missing from the plans updated from it too.";
 const NOT_RULE_SET = "Diese Datei ist eine Plandatei, kein Regelwerk. Um sie zu öffnen, wähle „Datei öffnen“.";
 /** The same page on the main screen, whose open button is "Öffnen". */
 const NOT_RULE_SET_MAIN = "Diese Datei ist eine Plandatei, kein Regelwerk. Um sie zu öffnen, wähle „Öffnen“.";
@@ -55,6 +68,31 @@ const ruleSetWay = (page: Page): Locator => newDialog(page).getByRole("button", 
 const title = (page: Page): Locator => page.getByRole("heading", { level: 1 });
 const status = (page: Page): Locator => page.getByTestId("file-status");
 const button = (page: Page, name: string): Locator => openDialog(page).getByRole("button", { name, exact: true });
+
+/** The example rule set on screen, and "Regelwerk" → "Vorlagen…", with the focus on the dialog's title. */
+async function templatesDialog(page: Page): Promise<{ templates: Locator; menuButton: Locator }> {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openApp(page);
+  await openThroughInput(page, RULE_SET);
+  await button(page, "Regelwerk bearbeiten").click();
+  await expect(page.getByText("Regelwerk, Revision 1")).toBeVisible();
+  const menuButton = page.getByRole("toolbar").getByRole("button", { name: "Regelwerk", exact: true });
+  await menuButton.click();
+  await page.locator("#toolbar-plan").getByRole("button", { name: "Vorlagen…", exact: true }).click();
+  const templates = page.getByRole("dialog", { name: "Vorlagen", exact: true });
+  await expect(templates.getByRole("heading", { level: 2, name: "Vorlagen" })).toBeFocused();
+  return { templates, menuButton };
+}
+
+/** Loads the built-in overview's text through the dialog's "Vorlage laden…". */
+async function loadTemplate(page: Page, templates: Locator): Promise<void> {
+  // A click within half a second near the menu's entry would be the second press of a double one.
+  await page.waitForTimeout(500);
+  const chooser = page.waitForEvent("filechooser");
+  await templates.getByRole("button", { name: "Vorlage laden…", exact: true }).click();
+  await (await chooser).setFiles({ name: "my-overview.typ", mimeType: "text/plain", buffer: TEMPLATE });
+  await expect(templates.getByRole("status")).toHaveText(/^„Leave overview“ geladen\. In einem Plan aus dem Regelwerk wählst du sie unter/);
+}
 
 /** Opens a plan file "Test AG", without changes. */
 async function testPlan(page: Page): Promise<string> {
@@ -98,7 +136,7 @@ test.describe("plain Open of a rule set", () => {
     await openApp(page);
     await openThroughInput(page, RULE_SET);
     await expect(openDialog(page)).toContainText(NOTICE);
-    await expect(openDialog(page).getByRole("button")).toHaveText(["", "Abbrechen", "Plan damit anlegen"]);
+    await expect(openDialog(page).getByRole("button")).toHaveText(["", "Abbrechen", "Regelwerk bearbeiten", "Plan damit anlegen"]);
     await expect(button(page, "Plan damit anlegen")).toBeFocused();
     await button(page, "Abbrechen").click();
     await expect(openDialog(page)).toBeHidden();
@@ -134,8 +172,8 @@ test.describe("plain Open of a rule set", () => {
     await openApp(page);
     await openThroughInput(page, RULE_SET_WITH_ERROR);
     await expect(openDialog(page).getByRole("heading", { name: "Fehler (1)" })).toBeVisible();
-    await expect(openDialog(page)).toContainText(`Die Teile mit einem Fehler werden nicht übernommen. ${NOTICE}`);
-    await expect(openDialog(page).getByRole("button")).toHaveText(["", "Abbrechen", "Plan ohne diese Teile anlegen"]);
+    await expect(openDialog(page)).toContainText(NOTICE_ERRORS);
+    await expect(openDialog(page).getByRole("button")).toHaveText(["", "Abbrechen", "Ohne diese Teile bearbeiten", "Plan ohne diese Teile anlegen"]);
     await expect(button(page, "Abbrechen")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(openDialog(page)).toBeHidden();
@@ -149,6 +187,81 @@ test.describe("plain Open of a rule set", () => {
     await expectNoPageProblems(page);
   });
 
+  test("Regelwerk bearbeiten puts the rule set on screen in place of the plan", async ({ page }) => {
+    await testPlan(page);
+    await openThroughInput(page, RULE_SET);
+    await button(page, "Regelwerk bearbeiten").click();
+    await expect(openDialog(page)).toBeHidden();
+    await expect(newDialog(page)).toHaveCount(0);
+    await expect(page).toHaveTitle("beispiel-gmbh.regeln.json (Regelwerk) – restlos");
+    await expectNoPageProblems(page);
+  });
+
+  test("the main screen shows the rule set without leave or allowance", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await testPlan(page);
+    await openThroughInput(page, RULE_SET);
+    await button(page, "Regelwerk bearbeiten").click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Beispiel GmbH (ohne Tarifvertrag, Stand 2026)");
+    await expect(page.getByText("Regelwerk, Revision 1")).toBeVisible();
+    const year = page.getByRole("combobox", { name: "Vorschaujahr" });
+    // The clock stands at 21 November 2026: New's year select starts with 2027 and offers 2025 to 2029.
+    await expect(year).toHaveValue("2027");
+    await expect(year.locator("option")).toHaveText(["2025", "2026", "2027", "2028", "2029"]);
+    await expect(page.getByText("Nur zur Ansicht, wird nicht gespeichert.")).toBeVisible();
+    const panel = page.getByRole("complementary", { name: "Regelwerk" });
+    await expect(panel).toContainText("Der Kalender zeigt, wie viel an jedem Tag des Jahres 2027 zu arbeiten ist.");
+    await expect(panel).toContainText("Einen eigenen Plan legst du mit „Neuer Plan…“ → „Aus Regelwerk…“ an.");
+    await expect(panel).not.toContainText("Ohne Bundesland");
+    await expect(panel.getByRole("button", { name: /Kalenderquelle/ })).toBeVisible();
+    await expect(page.getByTestId("hint-line")).toHaveText("Wähle einen Tag, um zu sehen, wie viel an ihm zu arbeiten ist.");
+
+    const tools = page.getByRole("toolbar");
+    await tools.getByRole("button", { name: "Datei", exact: true }).click();
+    await expect(page.locator("#toolbar-file").getByRole("button")).toHaveText(["Neuer Plan…", "Speichern unter", "Datei schließen", "Einstellungen…"]);
+    await page.keyboard.press("Escape");
+    await tools.getByRole("button", { name: "Regelwerk", exact: true }).click();
+    await expect(page.locator("#toolbar-plan").getByRole("button")).toHaveText(["Regelwerkseinstellungen…", "Kalenderquellen…", "Vorlagen…"]);
+    await page.keyboard.press("Escape");
+
+    // A click on a day opens its detail without the leave bar; H says why nothing happens.
+    const day = page.locator(`[data-day="${String(dayFromYmd(2027, 6, 14))}"]`);
+    await day.click();
+    const detail = page.getByRole("dialog").or(page.locator("[popover]:popover-open")).first();
+    await expect(detail).toContainText("Montag, 14. Juni 2027");
+    await expect(detail.getByRole("checkbox")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await day.focus();
+    await page.keyboard.press("h");
+    await expect(page.getByTestId("hint-line")).toHaveText("Ein Regelwerk hat keinen Urlaub. Wähle einen Tag, um zu sehen, wie viel an ihm zu arbeiten ist.");
+    await expect(page.getByRole("button", { name: "Rückgängig" })).toBeDisabled();
+
+    await year.selectOption("2028");
+    await expect(panel).toContainText("an jedem Tag des Jahres 2028");
+    await expect(page.getByRole("button", { name: "Rückgängig" })).toBeDisabled();
+    await expect(page).toHaveTitle("beispiel-gmbh.regeln.json (Regelwerk) – restlos");
+    await expectNoPageProblems(page);
+  });
+
+  test("Regelwerk → Vorlagen… loads a template into the rule set, without a project export, and Schließen gives the focus back", async ({ page }) => {
+    const { templates, menuButton } = await templatesDialog(page);
+    await expect(templates.getByRole("heading", { level: 3 })).toHaveCount(0);
+    await expect(templates.getByRole("button", { name: "Vorlage laden…", exact: true })).toHaveAccessibleDescription(/In einem Plan aus dem Regelwerk wählst du sie danach unter/);
+    await loadTemplate(page, templates);
+    await expect(templates.getByText(/^Die Vorlage ist im Regelwerk gespeichert\./)).toBeVisible();
+    const row = templates.locator("li");
+    await expect(row.getByRole("button")).toHaveText(["Bilder hinzufügen…", "Entfernen"]);
+    await expect(templates.getByRole("button", { name: "Zurück" })).toHaveCount(0);
+    await expect(templates.getByRole("button", { name: "Drucken…" })).toHaveCount(0);
+    await templates.getByRole("button", { name: "Schließen", exact: true }).click();
+    await expect(templates).toBeHidden();
+    await expect(menuButton).toBeFocused();
+    await expect(page.getByTestId("hint-line")).toContainText("Vorlage „Leave overview“ geladen.");
+    await expect(status(page)).toHaveText("beispiel-gmbh.regeln.json – ungespeicherte Änderungen");
+    await expect(page.getByRole("button", { name: "Rückgängig" })).toBeEnabled();
+    await expectNoPageProblems(page);
+  });
+
   test.describe("in English", () => {
     test.use({ locale: "en-US" });
 
@@ -156,13 +269,13 @@ test.describe("plain Open of a rule set", () => {
       await openApp(page);
       await openThroughInput(page, RULE_SET);
       await expect(openDialog(page)).toContainText(NOTICE_EN);
-      await expect(openDialog(page).getByRole("button")).toHaveText(["", "Cancel", "Create a plan from it"]);
+      await expect(openDialog(page).getByRole("button")).toHaveText(["", "Cancel", "Edit rule set", "Create a plan from it"]);
       await page.keyboard.press("Escape");
       await expect(openDialog(page)).toBeHidden();
 
       await openThroughInput(page, RULE_SET_WITH_ERROR);
-      await expect(openDialog(page)).toContainText(`The parts with an Error aren't taken over. ${NOTICE_EN}`);
-      await expect(openDialog(page).getByRole("button")).toHaveText(["", "Cancel", "Create a plan without these parts"]);
+      await expect(openDialog(page)).toContainText(NOTICE_ERRORS_EN);
+      await expect(openDialog(page).getByRole("button")).toHaveText(["", "Cancel", "Edit without these parts", "Create a plan without these parts"]);
       await page.keyboard.press("Escape");
       await expect(openDialog(page)).toBeHidden();
 
@@ -294,7 +407,8 @@ test.describe("within a New run", () => {
     const chooser = page.waitForEvent("filechooser");
     await button(page, "Andere Datei wählen…").click();
     await (await chooser).setFiles(RULE_SET);
-    await expect(openDialog(page)).toContainText(NOTICE);
+    await expect(openDialog(page)).toContainText(NOTICE_RUN);
+    await expect(openDialog(page).getByRole("button")).toHaveText(["", "Abbrechen", "Plan damit anlegen"]);
     await expect(button(page, "Plan damit anlegen")).toBeFocused();
     await expectNoPageProblems(page);
   });
@@ -304,6 +418,13 @@ test.describe("axe", () => {
   test.skip(({ browserName }) => browserName === "webkit", "axe runs in Chromium and Firefox.");
   // axe is injected as a script, which the app's CSP would block.
   test.use({ bypassCSP: true });
+
+  test("the dialog Vorlagen of a rule set passes axe, with a template", async ({ page }) => {
+    const { templates } = await templatesDialog(page);
+    expect(await axeViolations(page)).toEqual([]);
+    await loadTemplate(page, templates);
+    expect(await axeViolations(page)).toEqual([]);
+  });
 
   test("the rule set's notice and the plan file's page pass axe", async ({ page }) => {
     await openApp(page);

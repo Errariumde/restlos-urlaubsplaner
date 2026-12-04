@@ -96,7 +96,7 @@ SPDX-License-Identifier: EUPL-1.2
   {#if confirmation !== undefined}
     <div class="confirm">
       <p id={confirmId}>
-        {confirmation.kind === "remove" ? i18n.t("typ.removeConfirm", { name }) : i18n.t("typ.replaceConfirm", { name })}
+        {confirmation.kind === "remove" ? i18n.t("typ.removeConfirm", { name, doc: page.doc }) : i18n.t("typ.replaceConfirm", { name, doc: page.doc })}
       </p>
       <div class="buttons">
         {#if confirmation.kind === "remove"}
@@ -114,7 +114,8 @@ SPDX-License-Identifier: EUPL-1.2
       <Button ariaDisabled={page.picking} describedby={nameId} bind:element={imagesButton} onclick={() => page.canPick() && imagesInput?.click()}>
         <span class="long">{i18n.t("typ.addImages")}</span>
       </Button>
-      {#if unusable === undefined}
+      <!-- A rule set's row has no export: a rule set has no leave to export. -->
+      {#if unusable === undefined && page.exports}
         <Button
           ariaDisabled={page.exportWaiting(template)}
           describedby={exportDescribedby}

@@ -15,7 +15,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 ## Problem
 
-The built-in help's two data blocks are stored as plain JSON ([Help](../docs/dev/en/reference/help.md), "Uncompressed"). With the help's 21 topics, the build reports them at 374.7 KB in German and 346.5 KB in English, about 721 KB together, and the HTML at 1749.9 KB of its 2560 KB budget ([Single-file build](../docs/dev/en/reference/architecture.md#single-file-build)). Before the topics were written, [Help choices](../docs/dev/en/explanation/help-choices.md) estimated 90–150 KB for both languages, so the room left, about 810 KB, is much smaller than planned. Version 1 still adds parts that count against the same budget, such as the embedded font the explanation [PDF with Typst](../docs/dev/en/explanation/pdf-with-typst.md) plans, and every new help topic adds to both blocks.
+The built-in help's two data blocks are stored as plain JSON ([Help](../docs/dev/en/reference/help.md), "Uncompressed"). With the help's 23 topics, the build reports them at 393.7 KB in German and 363.9 KB in English, about 758 KB together, and the HTML at 1836.8 KB of its 2560 KB budget ([Single-file build](../docs/dev/en/reference/architecture.md#single-file-build)). Before the topics were written, [Help choices](../docs/dev/en/explanation/help-choices.md) estimated 90–150 KB for both languages, so the room left, about 723 KB, is much smaller than planned. Version 1 still adds parts that count against the same budget, such as the embedded font the explanation [PDF with Typst](../docs/dev/en/explanation/pdf-with-typst.md) plans, and every new help topic adds to both blocks.
 
 ## Context
 
@@ -31,7 +31,7 @@ The built-in help's two data blocks are stored as plain JSON ([Help](../docs/dev
 ## Notes
 
 Options:
-1. **Leave it:** about 810 KB are left, enough for the planned parts that are known now.
+1. **Leave it:** about 723 KB are left, enough for the planned parts that are known now.
 2. **A smaller tree:** shorter keys or an array form for the help's tree in the blocks, read by `src/ui/help/data.ts`. The help stays synchronous; the saving depends on how much of each block is keys.
 3. **Compressed blocks:** gzip at build time, base64 in the block, `DecompressionStream` on the first opening. The largest saving, at the cost of an asynchronous first opening. Since the budget counts every part uncompressed (issue 0077), this saves room only if that rule changes, which is the maintainer's decision.
 

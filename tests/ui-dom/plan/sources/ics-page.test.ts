@@ -77,6 +77,8 @@ interface Options {
   readonly otherRead?: (text: string) => Promise<OtherPlanReadOutcome | undefined>;
   /** The fake add answers once this settles. */
   readonly addGate?: Promise<void>;
+  /** The document on screen is a rule set. */
+  readonly ruleSet?: boolean;
 }
 
 /** The two page states on a plan whose sources the fake add changes as the worker would. */
@@ -121,6 +123,7 @@ function setup(options: Options = {}) {
       },
       t,
       locale: () => "de",
+      ruleSet: () => options.ruleSet ?? false,
     },
     list,
   );
@@ -1410,5 +1413,59 @@ describe("the live line during a re-read the user left", () => {
     list.live = "„Projekt“ entfernt.";
     await worker.answer(read(GROUPS));
     expect(list.live).toBe("„Projekt“ entfernt.");
+  });
+});
+
+describe("a rule set's sources", () => {
+  it("offers every meaning but Freizeit nötig, with texts that don't address the employee", () => {
+    const plan = setup();
+    expect(plan.ics.typeOptions.map((option) => option.value)).toEqual(["info", "needed", "holiday", "paidClosure", "mandatory"]);
+    expect(plan.ics.typeOptions[4]?.hint).toBe("Dein Arbeitgeber legt Urlaub auf diese Tage. Er wird von deinem Kontingent abgezogen.");
+    const { ics } = setup({ ruleSet: true });
+    expect(ics.typeOptions).toEqual([
+      { value: "info", label: "Nur anzeigen", hint: "Zeigt die Tage im Kalender und zählt nichts. Zum Beispiel Schulferien." },
+      { value: "holiday", label: "Arbeitsfrei wie ein Feiertag", hint: "Senkt das Soll an diesen Tagen, Urlaub kostet dort nichts. Zum Beispiel ein Feiertag, den die App nicht kennt." },
+      { value: "paidClosure", label: "Bezahlte Betriebsruhe", hint: "Der Betrieb schließt: An diesen Tagen wird nicht gearbeitet, und es braucht keinen Urlaub." },
+      { value: "mandatory", label: "Pflichturlaub", hint: "Der Betrieb legt Urlaub auf diese Tage. Er wird vom Kontingent abgezogen." },
+    ]);
+  });
+
+  it("names no other plan's leave in its refusal and its note on a leave export", async () => {
+    const notIcs = setup({ outcome: { ok: false, refusal: "notIcs" }, ruleSet: true });
+    await notIcs.ics.pick(file("Partner.urlaub.json"));
+    expect(notIcs.list.refusal).toBe("Das ist keine iCal-Datei (.ics).");
+    const own = setup({ outcome: { ok: true, calendarName: "Urlaub 2028", groups: [GROUPS[0]!], skipped: [], own: true }, ruleSet: true });
+    await own.ics.pick(file("Urlaub_2028.ics"));
+    expect(own.ics.ownExport).toBe(
+      "„Urlaub_2028.ics“ ist ein Urlaubsexport von restlos, also der Urlaub einer Person. Füge ihn nur hinzu, wenn er für alle gilt, die mit dem Regelwerk planen.",
+    );
+  });
+
+  it("says that the rule set has no half days, and reads the window from the period it is given", async () => {
+    const { ics, reads } = setup({ minUnit: 480, ruleSet: true });
+    await ics.pick(file("Kita.ics"));
+    ics.setType("mandatory");
+    expect(ics.wholeDays).toBe("In diesem Regelwerk gibt es keine halben Tage: Pflichturlaub zählt hier immer als ganzer Tag.");
+    expect(reads[0]).toMatchObject({ from: { year: 2026, month: 11 }, to: { year: 2028, month: 2 } });
+    expect(ics.monthsHint).toBe("Termine außerhalb dieser Monate werden nicht übernommen. Regelmäßige Wiederholungen gelten auch darüber hinaus.");
+  });
+  it.each([
+    ["sources", "Ein Regelwerk hat höchstens 50 Kalenderquellen. Entferne zuerst eine.", "Ein Plan hat höchstens 50 Kalenderquellen. Entferne zuerst eine."],
+    [
+      "sourceDays",
+      "Für das Vorschaujahr wären es zu viele Tage in den Kalenderquellen. Wähle weniger Gruppen oder entferne eine andere Kalenderquelle.",
+      "Für diesen Zeitraum wären es zu viele Tage in den Kalenderquellen. Wähle weniger Gruppen oder entferne eine andere Kalenderquelle.",
+    ],
+  ] as const)("refuses an add over the limit %s in the rule set's words, and a plan's stay", async (answer, ruleSetText, planText) => {
+    for (const [ruleSet, text] of [
+      [true, ruleSetText],
+      [false, planText],
+    ] as const) {
+      const { list, ics } = setup({ answer, ruleSet });
+      await ics.pick(file("Kita.ics"));
+      ics.setType("info");
+      await ics.add();
+      expect(list.refusal).toBe(text);
+    }
   });
 });

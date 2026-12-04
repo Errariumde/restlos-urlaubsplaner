@@ -16,6 +16,8 @@ import type { IcsExtent, IcsGroup, IcsHalves, IcsRefusal, IcsSkip, IcsTimes } fr
 import type { IcsChoice, IcsSourceSetup } from "../../engine/file/ics-source.ts";
 import type { ImportNotice, OtherPlanRefusal } from "../../engine/file/other-plan.ts";
 import type { RefusalCode, ReportData, ReportEntry, ReportSubject } from "../../engine/file/report.ts";
+import type { Relation, RowKey, RowKind } from "../../engine/file/rule-set-diff.ts";
+import type { RuleSetChoice } from "../../engine/file/write.ts";
 import type { BuildFailure, NewSetup, NextSetup, PersonalSetup } from "../../engine/file/new.ts";
 import type { Severity } from "../../engine/file/severity.ts";
 import type { Color, FileSource, OtherPlanRef, TemplateImage, Text } from "../../engine/file/types.ts";
@@ -78,9 +80,14 @@ export interface PlanTerms {
 
 /**
  * What the page shows of the opened file besides the result. It changes with an edit of the plan's terms or
- * sources or templates, and `example` turns `false` once the example is saved as its own file.
+ * sources or templates, and `example` turns `false` once the example is saved as its own file. `kind` says what
+ * the document on screen is: a plan, or a rule set held as a plan without leave over its `previewYear`, which
+ * then gives `period` (1 January to 31 December) and an `allowance` of 0.
  */
 export interface PlanMeta {
+  readonly kind: "plan" | "ruleSet";
+  /** For a rule set only: the calendar year the screen shows it in; never written, never an undo step. */
+  readonly previewYear?: number;
   readonly name: Text | undefined; // contract.name
   readonly countryNameKey: string;
   readonly regionNameKey: string | undefined;
@@ -115,16 +122,17 @@ export interface PlanState {
 
 /**
  * What one step of the undo history did, for undo and redo to name: the opened file, a leave change, a settings
- * edit, or an edit of one source or template. `name` is the source's or template's name as the page sent it, in German
- * and English (`{ de, en }`).
+ * edit (`ruleSetSettings` for the rule set on screen), an edit of one source or template, or an update from a rule set. `name` is the source's, template's or rule
+ * set's name as the page sent it, in German and English (`{ de, en }`).
  */
 export type StepLabel =
   | { readonly kind: "opened" }
   | { readonly kind: "leave" }
-  | { readonly kind: "settings" }
+  | { readonly kind: "settings" | "ruleSetSettings" }
   | { readonly kind: "sourceAdd" | "sourceRemove" | "sourceRename" | "sourceColor" | "sourceVisible" | "sourceReplace"; readonly name: Text }
   | { readonly kind: "sourceMove" }
-  | { readonly kind: "templateAdd" | "templateReplace" | "templateRemove" | "templateImages"; readonly name: Text };
+  | { readonly kind: "templateAdd" | "templateReplace" | "templateRemove" | "templateImages"; readonly name: Text }
+  | { readonly kind: "ruleSetUpdate"; readonly name: Text };
 
 /** An edit of the plan's templates. */
 export type TemplateEdit = Extract<PlanEdit, { kind: `template${string}` }>;
@@ -376,6 +384,90 @@ export type OtherPlanReadOutcome =
     }
   | { readonly ok: false; readonly refusal: OtherPlanRefusal };
 
+/** The group of a row of the update from a rule set: the contract's fields, or one of the lists. */
+export type RuleSetGroup = "contract" | "rules" | "sources" | "templates";
+
+/**
+ * The value of a contract field as the update dialog shows it: the name or the description, the smallest leave
+ * unit, all week entries, the state and the local rules, or only that the colour scheme differs.
+ */
+export type FieldValue =
+  | { readonly field: "name" | "description"; readonly value: Text | undefined }
+  | { readonly field: "minUnit"; readonly value: Units }
+  | { readonly field: "week"; readonly value: readonly WorkWeekEntry[] }
+  | { readonly field: "place"; readonly state: string | undefined; readonly options: Readonly<Record<string, boolean>> | undefined }
+  | { readonly field: "theme" };
+
+/**
+ * One row of the difference between the plan on screen and a rule set (`ruleSetDiff` in
+ * src/engine/file/rule-set-diff.ts). `kind` is "field" for a contract row; `checked`, whether the row starts chosen.
+ * `name`: a source's or template's name, the plan's for `differs` and `gone` and the rule set's for `missing`; a
+ * rule's label from the same side, undefined for a rule without one and for a contract row. `id`: the part's id,
+ * undefined for a contract row. `inRuleSet` and `inPlan`: the field's two values, only on a contract row.
+ */
+export interface RuleSetRowView {
+  readonly key: RowKey;
+  readonly group: RuleSetGroup;
+  readonly kind: RowKind | "field";
+  readonly own: boolean;
+  readonly checked: boolean;
+  readonly name: Text | undefined;
+  readonly id: string | undefined;
+  readonly aspects: readonly string[];
+  readonly inRuleSet?: FieldValue;
+  readonly inPlan?: FieldValue;
+}
+
+/** A rule set by its id, its contract's name and its revision. */
+export interface RuleSetRef {
+  readonly id: string;
+  readonly name: Text | undefined;
+  readonly revision: number;
+}
+
+/**
+ * What a read rule set would change in the plan on screen: `ruleSet`, the rule set read; `planRuleSet`, the plan's
+ * `ruleSet`; `relation` and `recordable` as the difference has them; `rows` in the difference's order, the
+ * contract rows, then the rules, the sources and the templates; `unchanged`, the parts and fields that match.
+ */
+export interface RuleSetView {
+  readonly ruleSet: RuleSetRef;
+  readonly planRuleSet: RuleSetRef | undefined;
+  readonly relation: Relation;
+  readonly recordable: boolean;
+  readonly rows: readonly RuleSetRowView[];
+  readonly unchanged: number;
+}
+
+/**
+ * What an update with the chosen rows would do to the plan on screen, without making it: `before` and `after`, the
+ * days left (`totals.remaining`) before and after it; `freeDays` as `SettingsCheck` has it, counted always;
+ * `offUnit` and `offUnitCount` as `SettingsCheck` has them, counted only when the update changes the smallest leave
+ * unit.
+ */
+export interface RuleSetCheck {
+  readonly before: Units;
+  readonly after: Units;
+  readonly freeDays: number;
+  readonly offUnit: readonly DayNumber[];
+  readonly offUnitCount: number;
+}
+
+/**
+ * Why a file read for an update isn't taken: it is a plan file (`notRuleSet`), its report has Errors (`errors`, with
+ * those entries), or the reader refused it, as the open dialog has the refusal.
+ */
+export type RuleSetRefusal = { readonly code: "notRuleSet" } | { readonly code: "errors"; readonly report: readonly ReportEntry[] } | OpenRefusal;
+
+/**
+ * What a rule set read for an update gives: the view with the check of the rows that start chosen or, when the
+ * update with them is refused, its reason (`refused`); or the refusal of the file.
+ */
+export type RuleSetReadOutcome =
+  | { readonly ok: true; readonly view: RuleSetView; readonly check: RuleSetCheck }
+  | { readonly ok: true; readonly view: RuleSetView; readonly refused: EditFailure }
+  | { readonly ok: false; readonly refusal: RuleSetRefusal };
+
 /** The source an `otherPlanAdd` builds from the kept read of another plan, without its id. */
 export interface OtherPlanSetup {
   readonly name: string;
@@ -385,7 +477,7 @@ export interface OtherPlanSetup {
 /**
  * The requests about the open plan; `respond` in session.ts answers each with one response: `apply`, `edit`,
  * `undo`, `redo` and `saved` with `state`, `preview` with `hint`, `save` with `written`. `undo` and `redo` answer
- * with the label of the step they moved over. `edit` changes the plan's terms, sources or templates as one undo
+ * with the label of the step they moved over, `edit` with the label of the step it makes. `edit` changes the plan's terms, sources or templates as one undo
  * step; `names` is the name of the source or template it edits, in German and English, for the step's label. `settingsCheck` is
  * answered with `settingsCheck`, what the settings edit would do, and changes nothing. A refused edit, also one
  * of `settingsCheck`, is answered with `failed` and its `edit` reason. `icsRead` reads an iCal file for the
@@ -394,7 +486,18 @@ export interface OtherPlanSetup {
  * as an `edit` with a `sourceAdd` does. `otherPlanRead` reads another plan's file as leave from another plan, or a
  * calendar file of restlos with `unnamed` as the plan's name when the calendar has none, and is answered with
  * `otherPlanRead` or `otherPlanRefused`; `otherPlanAdd` adds the kept read as a new source, and
- * `otherPlanReplace` puts it into the source `source`, each as an `edit` does.
+ * `otherPlanReplace` puts it into the source `source`, each as an `edit` does. `ruleSetRead` reads a rule set for an
+ * update of the plan and keeps it, answered with `ruleSetRead`, its view and the check of the rows that start
+ * chosen or, when `applyEdit` refuses their update, its reason as `refused`; or with `ruleSetRefused`, and a
+ * refused read keeps none. `ruleSetCheck` is answered with `ruleSetCheck`, what
+ * an update with the chosen rows of the kept rule set would do, and changes nothing. `ruleSetUpdate` applies them as
+ * one undo step, labelled with the rule set's name, else its id. Both are answered with `failed` without a kept
+ * rule set, and a refused update with its `edit` reason. `previewYear` shows a rule set on screen in another calendar
+ * year: answered with `state`, without an undo step and without changing `changed`; a year whose source days exceed
+ * the limit keeps the old year and is answered with `failed` and the `edit` reason `sourceDays`, a year out of range
+ * with `range`, a plan with `failed`. For a rule set on screen, `apply`, the other-plan requests and the
+ * update from a rule set are answered with `failed`, and `edit` refuses `range`, `allowance`, personal sources and
+ * `sourceReplace`; for a plan, a `settings` edit with `state: null` is refused with `state`.
  */
 export type ChangeRequest =
   | { readonly id: number; readonly type: "apply" | "preview"; readonly changes: readonly LeaveChange[] }
@@ -411,9 +514,13 @@ export type ChangeRequest =
   | { readonly id: number; readonly type: "otherPlanRead"; readonly text: string; readonly unnamed: string }
   | { readonly id: number; readonly type: "otherPlanAdd"; readonly setup: OtherPlanSetup; readonly names: { readonly de: string; readonly en: string } }
   | { readonly id: number; readonly type: "otherPlanReplace"; readonly source: string; readonly names: { readonly de: string; readonly en: string } }
+  | { readonly id: number; readonly type: "ruleSetRead"; readonly text: string }
+  | { readonly id: number; readonly type: "ruleSetCheck"; readonly chosen: readonly RowKey[] }
+  | { readonly id: number; readonly type: "ruleSetUpdate"; readonly chosen: readonly RowKey[] }
   | { readonly id: number; readonly type: "undo" | "redo" }
   | { readonly id: number; readonly type: "save"; readonly mode: SaveMode }
-  | { readonly id: number; readonly type: "saved"; readonly token: number };
+  | { readonly id: number; readonly type: "saved"; readonly token: number }
+  | { readonly id: number; readonly type: "previewYear"; readonly year: number };
 
 /**
  * Why next year's file has no source of the plan on screen although it was asked for: the file has the most
@@ -435,9 +542,12 @@ export interface NextFile {
  * with its `sourceExport` refusal, `printOverview` with `printOverview`, the lines for the ticked row ids or, without
  * `ticked`, for all rows, `template` with `template`, the text and images of the template `templateId` or none for
  * an id the plan doesn't have, `setupData` with `setupData`, `create`, which builds an Empty plan and opens it, and
- * `plan`, which opens a plan from the rule set read before, each with `opened` or `failed`, and `next` with
- * `nextFile` or `failed`. `next` leaves the open plan as it is; with `include`, next year's file gets the plan as it
- * is on screen as a source.
+ * `plan`, which opens a plan from the rule set read before, and `editRuleSet`, which opens that rule set itself as the
+ * document on screen in the preview year `year`, each with `opened` or `failed`, `next` with
+ * `nextFile` or `failed`, and `ruleSetText` with `ruleSetText`, the plan on screen written as a new rule set with
+ * `choice` and its contract's name, which changes nothing. `next` leaves the open plan as it is; with `include`, next year's file gets the plan as it
+ * is on screen as a source. For a rule set on screen, `fingerprint`, `snapshot`, `icsEvents`, `printOverview`,
+ * `next` and `ruleSetText` are answered with `failed`: they mean a plan.
  */
 export type DirectRequest =
   | ChangeRequest
@@ -457,7 +567,9 @@ export type DirectRequest =
   | { readonly id: number; readonly type: "setupData" }
   | { readonly id: number; readonly type: "create"; readonly setup: NewSetup }
   | { readonly id: number; readonly type: "plan"; readonly setup: PersonalSetup }
-  | { readonly id: number; readonly type: "next"; readonly setup: NextSetup; readonly include: boolean };
+  | { readonly id: number; readonly type: "editRuleSet"; readonly year: number }
+  | { readonly id: number; readonly type: "next"; readonly setup: NextSetup; readonly include: boolean }
+  | { readonly id: number; readonly type: "ruleSetText"; readonly choice: RuleSetChoice };
 
 /**
  * What is opened: the text of a file ("saved"), the changes of a plan that was saved ("changed"), or a plan that was
@@ -481,7 +593,7 @@ export type Request =
   | { readonly id: number; readonly type: "skip" };
 
 export type Response =
-  /** `step` only in the answers to `undo` and `redo`: the label of the step they moved over. */
+  /** `step` only in the answers to `undo`, `redo` and `edit`: the label of the step they moved over or make. */
   | { readonly id: number; readonly type: "state"; readonly state: PlanState; readonly step?: StepLabel }
   | { readonly id: number; readonly type: "hint"; readonly hint: Hint }
   | { readonly id: number; readonly type: "written"; readonly written: Written }
@@ -513,13 +625,19 @@ export type Response =
       readonly changed?: number;
     }
   | { readonly id: number; readonly type: "otherPlanRefused"; readonly refusal: OtherPlanRefusal }
+  /** `check` for the rows that start chosen, or `refused`, why `applyEdit` refuses their update; never both. */
+  | ({ readonly id: number; readonly type: "ruleSetRead"; readonly view: RuleSetView } & ({ readonly check: RuleSetCheck } | { readonly refused: EditFailure }))
+  | { readonly id: number; readonly type: "ruleSetRefused"; readonly refusal: RuleSetRefusal }
+  | ({ readonly id: number; readonly type: "ruleSetCheck" } & RuleSetCheck)
+  | { readonly id: number; readonly type: "ruleSetText"; readonly text: string; readonly name: Text | undefined }
   | ({ readonly id: number; readonly type: "nextFile" } & NextFile)
   | { readonly id: number; readonly type: "progress"; readonly done: number; readonly total: number }
   | { readonly id: number; readonly type: "opened"; readonly opened: OpenedFile }
   | { readonly id: number; readonly type: "refused"; readonly refusal: OpenRefusal }
   /**
    * `reason` when the worker refused to build a file: `create`, `plan` and `next` (`BuildFailure`); `edit` when it
-   * refused an edit of `edit`, `settingsCheck`, `icsAdd`, `otherPlanAdd` or `otherPlanReplace` (`EditFailure`);
+   * refused an edit of `edit`, `settingsCheck`, `icsAdd`, `otherPlanAdd`, `otherPlanReplace`, `ruleSetCheck` or
+   * `ruleSetUpdate`, or a preview year of `previewYear` or `editRuleSet` (`EditFailure`);
    * `sourceExport` when it refused a `sourceIcsEvents` (`SourceExportRefusal`).
    */
   | {

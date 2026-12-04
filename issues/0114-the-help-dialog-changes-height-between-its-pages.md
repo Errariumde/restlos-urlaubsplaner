@@ -23,7 +23,7 @@ What should show: the bar stays where it is between pages, so the next click lan
 
 - The dialog's size: `docs/dev/en/reference/help.md`, "The dialog" ("Phones"), and `src/ui/controls/Dialog.svelte`.
 - The bar keeps the space of a hidden button (`src/ui/help/HelpBar.svelte`), so the buttons don't move sideways; only the height changes.
-- The steps above were seen while Contents listed two topics. With 21 topics, Contents is long and a short topic, such as `firefox-saving`, is short, so the jump is expected the other way: from Contents to a short topic the dialog shrinks, and the bar moves up. Re-check the steps with Contents and a short topic before working on this.
+- The steps above were seen while Contents listed two topics. With 23 topics, Contents is long and a short topic, such as `firefox-saving`, is short, so the jump is expected the other way: from Contents to a short topic the dialog shrinks, and the bar moves up. Re-check the steps with Contents and a short topic before working on this.
 
 ## Acceptance criteria
 

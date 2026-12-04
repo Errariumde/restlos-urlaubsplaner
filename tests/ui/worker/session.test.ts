@@ -2333,3 +2333,602 @@ describe("templates", () => {
     expect(session.apply([]).meta.templates).toEqual([]);
   });
 });
+
+describe("rule sets", () => {
+  /** The written form of the example's rule set, as far as these tests change it. */
+  interface RuleSetJson {
+    id: string;
+    revision: number;
+    theme: unknown;
+    contract: { name: { de: string; en: string }; week: unknown[]; rules: { id: string; label?: unknown; note?: unknown; [key: string]: unknown }[] };
+    sources: unknown[];
+  }
+  const json = (): RuleSetJson => JSON.parse(ruleSetText) as RuleSetJson;
+  const RULE_SET = json();
+  /** The example's rule set at revision 2, changed by `change`. */
+  const revision2 = (change: (file: RuleSetJson) => void = () => undefined): string => {
+    const file = json();
+    file.revision = 2;
+    change(file);
+    return JSON.stringify(file);
+  };
+  /** A mandatory source of two working days in the example's period: Monday and Tuesday, 14 and 15 June 2027. */
+  const SUMMER = {
+    id: "summer-closure",
+    name: { de: "Sommerpause", en: "Summer break" },
+    type: "mandatory",
+    color: { slot: "accent-2" },
+    visible: true,
+    entries: [
+      { date: "2027-06-14", take: "1" },
+      { date: "2027-06-15", take: "1" },
+    ],
+  };
+  const opened = () => {
+    const session = new Session();
+    const state = openPlan(session, example, true);
+    return { session, state };
+  };
+  const read = (session: Session, text: string) => {
+    const answer = respond(session, { id: 1, type: "ruleSetRead", text });
+    if (answer.type !== "ruleSetRead") throw new Error(answer.type);
+    if (!("check" in answer)) throw new Error(answer.refused);
+    return answer;
+  };
+  const stateOf = (answer: ReturnType<typeof respond>) => {
+    if (answer.type !== "state") throw new Error(answer.type);
+    return answer;
+  };
+  /** The plan on screen as its recovery copy writes it. */
+  const current = (session: Session): PlanFile => planOf(session.snapshot().text);
+
+  it("ruleSetRead of the plan's own rule set at a newer revision gives its rows", () => {
+    const { session, state } = opened();
+    const answer = read(
+      session,
+      revision2((file) => {
+        file.contract.rules[0]!.note = { de: "Neu", en: "New" };
+      }),
+    );
+    expect(answer.view).toEqual({
+      ruleSet: { id: RULE_SET.id, name: RULE_SET.contract.name, revision: 2 },
+      planRuleSet: { id: RULE_SET.id, name: RULE_SET.contract.name, revision: 1 },
+      relation: "newer",
+      recordable: true,
+      rows: [
+        {
+          key: "rule:christmas-eve",
+          group: "rules",
+          kind: "differs",
+          own: false,
+          checked: true,
+          name: RULE_SET.contract.rules[0]!.label,
+          id: "christmas-eve",
+          aspects: ["note"],
+        },
+      ],
+      // The six contract fields and the two other rules.
+      unchanged: 8,
+    });
+    expect(answer.check.before).toBe(state.result.totals.remaining);
+    expect(answer.check).toEqual({ before: answer.check.before, after: answer.check.before, freeDays: 0, offUnit: [], offUnitCount: 0 });
+  });
+
+  it("ruleSetRead gives a contract row both values, and a missing part the rule set's name", () => {
+    const { session } = opened();
+    const answer = read(
+      session,
+      revision2((file) => {
+        file.sources.push(SUMMER);
+        file.contract.rules.push({ id: "no-label", match: { type: "once", date: "2027-06-16" }, requiredAtMost: "0" });
+        file.theme = { accent: "#123456" };
+      }),
+    );
+    expect(answer.view.rows).toEqual([
+      { key: "contract:theme", group: "contract", kind: "field", own: false, checked: true, name: undefined, id: undefined, aspects: [], inRuleSet: { field: "theme" }, inPlan: { field: "theme" } },
+      { key: "rule:no-label", group: "rules", kind: "missing", own: false, checked: true, name: undefined, id: "no-label", aspects: [] },
+      { key: "source:summer-closure", group: "sources", kind: "missing", own: false, checked: true, name: SUMMER.name, id: "summer-closure", aspects: [] },
+    ]);
+    const week = read(
+      session,
+      revision2((file) => {
+        file.contract.week = [{ from: "2026-01-01", required: { mon: "1", tue: "1", wed: "1", thu: "1", fri: "1/2", sat: "0", sun: "0" } }];
+      }),
+    );
+    const full = { mon: 480, tue: 480, wed: 480, thu: 480, fri: 480, sat: 0, sun: 0 };
+    expect(week.view.rows).toEqual([
+      {
+        key: "contract:week",
+        group: "contract",
+        kind: "field",
+        own: false,
+        checked: false,
+        name: undefined,
+        id: undefined,
+        aspects: [],
+        inRuleSet: { field: "week", value: [{ from: dayFromIso("2026-01-01"), required: { ...full, fri: 240 } }] },
+        inPlan: { field: "week", value: [{ from: dayFromIso("2026-01-01"), required: full }] },
+      },
+    ]);
+  });
+
+  it("ruleSetRead refuses a plan file, a rule set with an Error and text that isn't JSON", () => {
+    const { session } = opened();
+    expect(respond(session, { id: 1, type: "ruleSetRead", text: example })).toEqual({ id: 1, type: "ruleSetRefused", refusal: { code: "notRuleSet" } });
+    const broken = revision2((file) => {
+      file.contract.rules[0]!["bogus"] = 1;
+    });
+    const report = readFile(broken);
+    if (!report.ok) throw new Error(report.refusal.code);
+    const errors = report.report.filter((entry) => SEVERITY[entry.code] === "error");
+    expect(errors.length).toBeGreaterThan(0);
+    expect(respond(session, { id: 2, type: "ruleSetRead", text: broken })).toEqual({ id: 2, type: "ruleSetRefused", refusal: { code: "errors", report: errors } });
+    expect(respond(session, { id: 3, type: "ruleSetRead", text: "{" })).toMatchObject({ id: 3, type: "ruleSetRefused", refusal: { code: "notJson" } });
+  });
+
+  it("a refused read keeps no rule set", () => {
+    const { session } = opened();
+    read(session, revision2());
+    respond(session, { id: 1, type: "ruleSetRead", text: example });
+    expect(respond(session, { id: 2, type: "ruleSetCheck", chosen: [] })).toMatchObject({ id: 2, type: "failed" });
+  });
+
+  it("ruleSetRead without an open plan is answered with failed", () => {
+    expect(respond(new Session(), { id: 1, type: "ruleSetRead", text: ruleSetText })).toMatchObject({ id: 1, type: "failed" });
+  });
+
+  it("ruleSetCheck counts the days left after the chosen rows", () => {
+    const { session } = opened();
+    const answer = read(
+      session,
+      revision2((file) => {
+        file.sources.push(SUMMER);
+      }),
+    );
+    const { before } = answer.check;
+    // The read's check counts the rows that start chosen.
+    expect(answer.check.after).toBe(before - 2 * 480);
+    expect(respond(session, { id: 2, type: "ruleSetCheck", chosen: ["source:summer-closure"] })).toEqual({
+      id: 2,
+      type: "ruleSetCheck",
+      before,
+      after: before - 2 * 480,
+      freeDays: 0,
+      offUnit: [],
+      offUnitCount: 0,
+    });
+    expect(respond(session, { id: 3, type: "ruleSetCheck", chosen: [] })).toMatchObject({ type: "ruleSetCheck", before, after: before });
+    // The check changes nothing.
+    expect(session.apply([])).toMatchObject({ canUndo: false, changed: false });
+  });
+
+  it("ruleSetCheck counts the leave days a chosen week or unit turns into problems", () => {
+    const { session } = opened();
+    const state = session.apply([{ day: june(18), take: 240 }]);
+    const problems = new Set(state.result.problems.map((p) => p.day));
+    const days = [...planOf(example).plan.days, { day: june(18), take: 240 }].sort((a, b) => a.day - b.day);
+    const fridays = days.filter((d) => weekdayOf(d.day) === "fri" && !problems.has(d.day)).length;
+    const halves = days.filter((d) => d.take % 480 !== 0).map((d) => d.day);
+    expect(halves).toContain(june(18));
+    read(
+      session,
+      revision2((file) => {
+        file.contract.week = [{ from: "2026-01-01", required: { mon: "1", tue: "1", wed: "1", thu: "1", fri: "0", sat: "0", sun: "0" } }];
+        (file.contract as unknown as Record<string, unknown>)["minUnit"] = "1";
+      }),
+    );
+    expect(respond(session, { id: 2, type: "ruleSetCheck", chosen: ["contract:week", "contract:minUnit"] })).toMatchObject({
+      freeDays: fridays,
+      offUnit: halves.slice(0, 4),
+      offUnitCount: halves.length,
+    });
+    // Without the rows, neither.
+    expect(respond(session, { id: 3, type: "ruleSetCheck", chosen: [] })).toMatchObject({ freeDays: 0, offUnit: [], offUnitCount: 0 });
+  });
+
+  it("ruleSetCheck counts no leave day already off the unit unless the unit changes", () => {
+    const { session } = opened();
+    // A quarter day under the example's half-day unit, which the reader keeps.
+    session.apply([{ day: june(14), take: 120 }]);
+    const answer = read(session, revision2());
+    expect(answer.check).toMatchObject({ offUnit: [], offUnitCount: 0 });
+    expect(respond(session, { id: 2, type: "ruleSetCheck", chosen: [] })).toMatchObject({ offUnit: [], offUnitCount: 0 });
+    const days = [...planOf(example).plan.days, { day: june(14), take: 120 }].sort((a, b) => a.day - b.day);
+    read(
+      session,
+      revision2((file) => {
+        (file.contract as unknown as Record<string, unknown>)["minUnit"] = "1";
+      }),
+    );
+    const offDay = days.filter((d) => d.take % 480 !== 0).map((d) => d.day);
+    expect(offDay).toContain(june(14));
+    expect(respond(session, { id: 4, type: "ruleSetCheck", chosen: ["contract:minUnit"] })).toMatchObject({ offUnit: offDay.slice(0, 4), offUnitCount: offDay.length });
+  });
+
+  it("ruleSetRead keeps a rule set whose rows that start chosen go over a limit", () => {
+    const { session } = opened();
+    // With the plan's two sources, 49 more make 51, one over the limit.
+    const extra = Array.from({ length: 49 }, (_, i) => ({ ...SUMMER, id: `closure-${String(i)}`, entries: [SUMMER.entries[0]] }));
+    const answer = respond(
+      session,
+      { id: 1, type: "ruleSetRead", text: revision2((file) => { file.sources.push(...extra); }) },
+    );
+    if (answer.type !== "ruleSetRead") throw new Error(answer.type);
+    expect(answer).not.toHaveProperty("check");
+    expect(answer).toMatchObject({ refused: "sources", view: { relation: "newer" } });
+    expect(answer.view.rows.filter((row) => row.group === "sources")).toHaveLength(49);
+    const fewer = extra.slice(1).map((source) => `source:${source.id}` as const);
+    const check = respond(session, { id: 2, type: "ruleSetCheck", chosen: fewer });
+    expect(check).toMatchObject({ type: "ruleSetCheck", freeDays: 0 });
+    expect(respond(session, { id: 3, type: "ruleSetCheck", chosen: [...fewer, "source:closure-0"] })).toMatchObject({ type: "failed", edit: "sources" });
+  });
+
+  it("ruleSetUpdate is one undo step", () => {
+    const { session, state } = opened();
+    read(
+      session,
+      revision2((file) => {
+        file.sources.push(SUMMER);
+      }),
+    );
+    const updated = stateOf(respond(session, { id: 2, type: "ruleSetUpdate", chosen: ["source:summer-closure"] }));
+    expect(updated.state.meta.sources.map((s) => s.id)).toEqual(["project", "previous-year", "summer-closure"]);
+    expect(updated.state).toMatchObject({ canUndo: true, changed: true });
+    expect(current(session).ruleSet).toEqual({ id: RULE_SET.id, name: RULE_SET.contract.name, revision: 2 });
+    const undone = stateOf(respond(session, { id: 3, type: "undo" }));
+    expect(undone.step).toEqual({ kind: "ruleSetUpdate", name: RULE_SET.contract.name });
+    expect(undone.state.meta.sources).toEqual(state.meta.sources);
+    expect(undone.state).toMatchObject({ canUndo: false, changed: false });
+    const redone = stateOf(respond(session, { id: 4, type: "redo" }));
+    expect(redone.state.meta.sources.map((s) => s.id)).toEqual(["project", "previous-year", "summer-closure"]);
+  });
+
+  it("ruleSetUpdate names a rule set without a name by its id", () => {
+    const { session } = opened();
+    const file = json();
+    file.revision = 2;
+    delete (file.contract as Partial<RuleSetJson["contract"]>).name;
+    read(session, JSON.stringify(file));
+    stateOf(respond(session, { id: 2, type: "ruleSetUpdate", chosen: [] }));
+    expect(session.undo().step).toEqual({ kind: "ruleSetUpdate", name: RULE_SET.id });
+  });
+
+  it("ruleSetUpdate refuses noChoice for the same revision", () => {
+    const { session } = opened();
+    const answer = read(session, ruleSetText);
+    expect(answer.view).toMatchObject({ relation: "same", recordable: false, rows: [] });
+    expect(answer.check.after).toBe(answer.check.before);
+    expect(respond(session, { id: 2, type: "ruleSetUpdate", chosen: [] })).toMatchObject({ id: 2, type: "failed", edit: "noChoice" });
+    expect(session.apply([]).canUndo).toBe(false);
+  });
+
+  it("an update that only records the rule set is an undo step", () => {
+    const { session } = opened();
+    read(
+      session,
+      revision2((file) => {
+        file.contract.week = [{ from: "2026-01-01", required: { mon: "1", tue: "1", wed: "1", thu: "1", fri: "1/2", sat: "0", sun: "0" } }];
+      }),
+    );
+    expect(stateOf(respond(session, { id: 2, type: "ruleSetUpdate", chosen: [] })).state).toMatchObject({ canUndo: true, changed: true });
+    expect(current(session).ruleSet?.revision).toBe(2);
+    expect(session.undo().state.changed).toBe(false);
+    expect(current(session).ruleSet?.revision).toBe(1);
+  });
+
+  it("an update that only takes the colour scheme is an undo step", () => {
+    const { session } = opened();
+    // The plan already records revision 2, so only the chosen theme changes it.
+    read(session, revision2());
+    session.ruleSetUpdate([]);
+    read(
+      session,
+      revision2((file) => {
+        file.theme = { accent: "#123456" };
+      }),
+    );
+    // Nothing chosen records nothing new.
+    expect(respond(session, { id: 1, type: "ruleSetUpdate", chosen: [] })).toMatchObject({ type: "failed", edit: "noChoice" });
+    expect(stateOf(respond(session, { id: 2, type: "ruleSetUpdate", chosen: ["contract:theme"] })).state.canUndo).toBe(true);
+    expect(current(session).theme).toEqual({ accent: "#123456" });
+    expect(session.undo().step).toEqual({ kind: "ruleSetUpdate", name: RULE_SET.contract.name });
+    expect(current(session).theme).toBeNull();
+    expect(current(session).ruleSet?.revision).toBe(2);
+  });
+
+  it("ruleSetText writes a rule set and changes nothing", () => {
+    const { session } = opened();
+    session.apply([{ day: june(14), take: 480 }]);
+    const answer = respond(session, { id: 1, type: "ruleSetText", choice: { keepPlace: false, sources: [], templates: [] } });
+    if (answer.type !== "ruleSetText") throw new Error(answer.type);
+    expect(answer.name).toEqual(RULE_SET.contract.name);
+    const written = readFile(answer.text);
+    if (!written.ok || written.file.kind !== "ruleSet") throw new Error("Not a rule set");
+    expect(written.file.id).not.toBe(RULE_SET.id);
+    expect(written.file.id).not.toBe(planOf(example).id);
+    expect(written.file).toMatchObject({ revision: 1, sources: [], contract: { region: { country: "DE" } } });
+    expect(written.file.contract.region.state).toBeUndefined();
+    const withProject = respond(session, { id: 2, type: "ruleSetText", choice: { keepPlace: true, sources: ["project", "previous-year"], templates: [] } });
+    if (withProject.type !== "ruleSetText") throw new Error(withProject.type);
+    const second = readFile(withProject.text);
+    if (!second.ok || second.file.kind !== "ruleSet") throw new Error("Not a rule set");
+    // A personal source never goes in.
+    expect(second.file.sources.map((s) => s.id)).toEqual(["project"]);
+    expect(second.file.contract.region).toMatchObject({ country: "DE", state: "BY" });
+    expect(session.apply([])).toMatchObject({ canUndo: true, canRedo: false, changed: true });
+    expect(session.undo().step).toEqual({ kind: "leave" });
+  });
+
+  it("the plan's own rule set, written and read back, differs in nothing and records the new rule set", () => {
+    const { session } = opened();
+    const before = current(session).ruleSet;
+    const meta = session.apply([]).meta;
+    const written = respond(session, {
+      id: 1,
+      type: "ruleSetText",
+      choice: { keepPlace: true, sources: meta.sources.map((s) => s.id), templates: meta.templates.map((t) => t.id) },
+    });
+    if (written.type !== "ruleSetText") throw new Error(written.type);
+    const file = readFile(written.text);
+    if (!file.ok || file.file.kind !== "ruleSet") throw new Error("Not a rule set");
+    const answer = read(session, written.text);
+    expect(answer.view).toMatchObject({ relation: "other", recordable: true });
+    // A row the defaults leave unchecked may appear; none starts checked.
+    expect(answer.view.rows.filter((row) => row.checked)).toEqual([]);
+    expect(answer.check.after).toBe(answer.check.before);
+    const updated = stateOf(respond(session, { id: 2, type: "ruleSetUpdate", chosen: [] }));
+    expect(updated.state).toMatchObject({ canUndo: true, changed: true });
+    expect(current(session).ruleSet).toEqual({ id: file.file.id, name: RULE_SET.contract.name, revision: 1 });
+    const undone = stateOf(respond(session, { id: 3, type: "undo" }));
+    expect(undone.step).toEqual({ kind: "ruleSetUpdate", name: RULE_SET.contract.name });
+    expect(undone.state.canUndo).toBe(false);
+    expect(current(session).ruleSet).toEqual(before);
+  });
+
+  it("ruleSetText works while a save runs", () => {
+    const { session } = opened();
+    const written = session.save("same");
+    expect(respond(session, { id: 1, type: "ruleSetText", choice: { keepPlace: true, sources: [], templates: [] } })).toMatchObject({ type: "ruleSetText" });
+    expect(session.saved(written.token).revision).toBe(2);
+  });
+
+  it("the kept rule set goes with a new open", () => {
+    const { session } = opened();
+    read(session, revision2());
+    openPlan(session, example, true);
+    expect(respond(session, { id: 1, type: "ruleSetCheck", chosen: [] })).toMatchObject({ id: 1, type: "failed" });
+    expect(respond(session, { id: 2, type: "ruleSetUpdate", chosen: [] })).toMatchObject({ id: 2, type: "failed" });
+    read(session, revision2());
+    session.create(SETUP);
+    expect(respond(session, { id: 3, type: "ruleSetCheck", chosen: [] })).toMatchObject({ id: 3, type: "failed" });
+  });
+});
+
+describe("a rule set on screen", () => {
+  const NONE = { de: "", en: "" };
+  const SCHOOL = { de: "Schulferien", en: "School holidays" };
+  const school: FileSource = {
+    id: "school",
+    name: SCHOOL,
+    type: "holiday",
+    color: { slot: "accent-1" },
+    visible: true,
+    entries: [{ date: dayFromYmd(2027, 6, 16), required: 0 }],
+  };
+  const year = (y: number) => ({ from: { year: y, month: 1 }, to: { year: y, month: 12 } });
+
+  /** A session holding the rule set `text` on screen, previewed in `preview`. */
+  const editing = (text = ruleSetText, preview = 2027) => {
+    const session = new Session();
+    expect(session.open(text, false).kind).toBe("ruleSet");
+    const opened = session.editRuleSet(preview);
+    if (opened.kind !== "plan") throw new Error("Not opened");
+    return { session, state: opened.state };
+  };
+
+  /** Reads a written text as a rule set; throws when it is refused or not a rule set. */
+  const ruleSetOf = (text: string) => {
+    const read = readFile(text);
+    if (!read.ok || read.file.kind !== "ruleSet") throw new Error("Not a rule set");
+    return read.file;
+  };
+
+  const dayOf = (state: { readonly result: { readonly days: readonly { readonly day: number }[] } }, day: number) => {
+    const found = state.result.days.find((d) => d.day === day);
+    if (found === undefined) throw new Error("No such day");
+    return found as (typeof state.result.days)[number] & { readonly facts: { readonly holidays: readonly unknown[] } };
+  };
+
+  it("opens the kept rule set as the document on screen, an empty plan over the preview year", () => {
+    const { state } = editing();
+    expect(state.meta).toMatchObject({ kind: "ruleSet", previewYear: 2027, period: year(2027), allowance: 0, example: false });
+    expect(state.meta.name).toEqual({ de: "Beispiel GmbH (ohne Tarifvertrag, Stand 2026)", en: "Beispiel GmbH (no collective agreement, as of 2026)" });
+    expect(state).toMatchObject({ canUndo: false, canRedo: false, changed: false, revision: 1 });
+    expect(state.result.days.every((day) => day.leave.every((piece) => piece.kind !== "own"))).toBe(true);
+    expect(clone(state)).toEqual(state);
+  });
+
+  it("a plan's meta says it is a plan, without a preview year", () => {
+    const state = openPlan(new Session(), example, true);
+    expect(state.meta.kind).toBe("plan");
+    expect(state.meta).not.toHaveProperty("previewYear");
+  });
+
+  it("is answered through the editRuleSet request with opened, and only after a rule set was read", () => {
+    const session = new Session();
+    session.open(ruleSetText, false);
+    expect(respond(session, { id: 1, type: "editRuleSet", year: 2028 })).toMatchObject({ id: 1, type: "opened", opened: { kind: "plan", state: { meta: { kind: "ruleSet", previewYear: 2028 } } } });
+    expect(respond(new Session(), { id: 2, type: "editRuleSet", year: 2028 })).toMatchObject({ id: 2, type: "failed" });
+    const plan = new Session();
+    openPlan(plan, example, true);
+    expect(respond(plan, { id: 3, type: "editRuleSet", year: 2028 })).toMatchObject({ id: 3, type: "failed" });
+  });
+
+  it("a rule set read with an Error counts as changed until its first save", () => {
+    const session = new Session();
+    const outcome = session.open(minimal({ templates: [{ id: "t", name: "T" }] }), false);
+    if (outcome.kind !== "ruleSet") throw new Error("Not a rule set");
+    expect(outcome.list.counts.error).toBeGreaterThan(0);
+    const opened = session.editRuleSet(2027);
+    if (opened.kind !== "plan") throw new Error("Not opened");
+    expect(opened.state.changed).toBe(true);
+    expect(session.saved(session.save("same").token).changed).toBe(false);
+  });
+
+  it("a preview year moves the period, adds no undo step and leaves changed", () => {
+    const { session } = editing();
+    const moved = session.previewYear(2028);
+    expect(moved.meta).toMatchObject({ kind: "ruleSet", previewYear: 2028, period: year(2028) });
+    expect(moved.result.period).toEqual({ from: dayFromYmd(2028, 1, 1), to: dayFromYmd(2028, 12, 31) });
+    expect(moved).toMatchObject({ canUndo: false, changed: false });
+    const edited = session.edit({ kind: "sourceAdd", source: school }, SCHOOL);
+    expect(edited).toMatchObject({ canUndo: true, changed: true });
+    expect(session.previewYear(2029)).toMatchObject({ canUndo: true, changed: true, meta: { period: year(2029) } });
+    const undone = session.undo();
+    expect(undone.step).toEqual({ kind: "sourceAdd", name: SCHOOL });
+    expect(undone.state).toMatchObject({ canUndo: false, changed: false, meta: { previewYear: 2029, period: year(2029) } });
+    expect(respond(session, { id: 1, type: "previewYear", year: 2030 })).toMatchObject({ id: 1, type: "state", state: { meta: { previewYear: 2030 } } });
+  });
+
+  it("a preview year is refused for a plan and for a year out of range", () => {
+    const plan = new Session();
+    openPlan(plan, example, true);
+    expect(respond(plan, { id: 1, type: "previewYear", year: 2028 })).toMatchObject({ id: 1, type: "failed" });
+    const { session } = editing();
+    expect(respond(session, { id: 2, type: "previewYear", year: 10_000 })).toMatchObject({ id: 2, type: "failed", edit: "range" });
+    expect(session.previewYear(2027).meta.previewYear).toBe(2027);
+  });
+
+  it("a rule set without a state computes the nationwide holidays only", () => {
+    const { state } = editing(readFileSync("examples/rules/oeffentlicher-dienst.regeln.json", "utf8"));
+    expect(state.meta.terms.state).toBeUndefined();
+    expect(state.meta.regionNameKey).toBeUndefined();
+    expect(dayOf(state, dayFromYmd(2027, 5, 1)).facts.holidays.length).toBeGreaterThan(0);
+    expect(dayOf(state, dayFromYmd(2027, 1, 6)).facts.holidays).toEqual([]);
+  });
+
+  it("Save writes the rule set it is, with its id and the next revision", () => {
+    const { session, state } = editing();
+    const opened = ruleSetOf(ruleSetText);
+    session.previewYear(2029);
+    session.edit({ kind: "sourceAdd", source: school }, SCHOOL);
+    const written = session.save("same");
+    const json = JSON.parse(written.text) as Record<string, unknown>;
+    expect(json.kind).toBe("ruleSet");
+    expect(json).not.toHaveProperty("plan");
+    expect(json).not.toHaveProperty("ruleSet");
+    expect(written.text).not.toContain("2029");
+    const file = ruleSetOf(written.text);
+    expect(file).toMatchObject({ id: opened.id, revision: 2 });
+    expect(file.sources.map((s) => s.id)).toEqual(["school"]);
+    expect(file.contract.region).toEqual(opened.contract.region);
+    expect(written).toMatchObject({ fileId: opened.id, revision: 2 });
+    const saved = session.saved(written.token);
+    expect(saved).toMatchObject({ revision: 2, changed: false, meta: { kind: "ruleSet", previewYear: 2029 } });
+    expect(state.revision).toBe(1);
+  });
+
+  it("Save as writes the rule set with a new id at revision 1", () => {
+    const { session } = editing();
+    const written = session.save("copy");
+    const file = ruleSetOf(written.text);
+    expect(file.id).not.toBe(ruleSetOf(ruleSetText).id);
+    expect(file.revision).toBe(1);
+    expect(session.saved(written.token)).toMatchObject({ revision: 1, changed: false });
+  });
+
+  it("a changed weekday makes the week one entry from the first entry's from", () => {
+    const { session } = editing(ruleSetText, 2028);
+    const week = { mon: 480, tue: 480, wed: 480, thu: 480, fri: 240, sat: 0, sun: 0 };
+    const state = session.edit({ kind: "settings", week }, NONE);
+    expect(state.meta.terms.week).toEqual([{ from: dayFromYmd(2026, 1, 1), required: week }]);
+    expect(ruleSetOf(session.save("same").text).contract.week).toEqual([{ from: dayFromYmd(2026, 1, 1), required: week }]);
+  });
+
+  it("state null leaves the country alone for a rule set, and is refused for a plan", () => {
+    const { session } = editing();
+    const state = session.edit({ kind: "settings", state: null }, NONE);
+    expect(state.meta.terms).toMatchObject({ country: "DE", state: undefined, options: {} });
+    expect(ruleSetOf(session.save("same").text).contract.region).toEqual({ country: "DE" });
+    const plan = new Session();
+    openPlan(plan, example, true);
+    const names = NONE;
+    expect(respond(plan, { id: 1, type: "edit", edit: { kind: "settings", state: null }, names })).toMatchObject({ id: 1, type: "failed", edit: "state" });
+    expect(respond(plan, { id: 2, type: "settingsCheck", edit: { kind: "settings", state: null } })).toMatchObject({ id: 2, type: "failed", edit: "state" });
+  });
+
+  it("labels a settings edit of a rule set as the rule set's, in the edit's answer and for undo and redo", () => {
+    const { session } = editing();
+    const edit = { kind: "settings", name: "Neu" } as const;
+    expect(respond(session, { id: 1, type: "edit", edit, names: NONE })).toMatchObject({ id: 1, type: "state", step: { kind: "ruleSetSettings" } });
+    expect(session.undo().step).toEqual({ kind: "ruleSetSettings" });
+    expect(session.redo().step).toEqual({ kind: "ruleSetSettings" });
+    const plan = new Session();
+    openPlan(plan, example, true);
+    expect(respond(plan, { id: 2, type: "edit", edit, names: NONE })).toMatchObject({ id: 2, type: "state", step: { kind: "settings" } });
+    const names = { de: "Projektphase", en: "Project phase" };
+    const rename = { kind: "sourceRename", id: "project", name: "Release" } as const;
+    expect(respond(plan, { id: 3, type: "edit", edit: rename, names })).toMatchObject({ step: { kind: "sourceRename", name: names } });
+  });
+
+  it("refuses the edits that mean a plan", () => {
+    const { session } = editing();
+    const names = NONE;
+    const refused = (edit: Parameters<Session["edit"]>[0]) => respond(session, { id: 1, type: "edit", edit, names });
+    expect(refused({ kind: "settings", range: year(2028) })).toMatchObject({ type: "failed", edit: "range" });
+    expect(refused({ kind: "settings", allowance: 480 })).toMatchObject({ type: "failed", edit: "allowance" });
+    expect(respond(session, { id: 2, type: "settingsCheck", edit: { kind: "settings", range: year(2028) } })).toMatchObject({ type: "failed", edit: "range" });
+    const needed: FileSource = { id: "kita", name: { de: "Kita", en: "Daycare" }, type: "needed", color: { slot: "accent-1" }, visible: true, entries: [{ date: dayFromYmd(2027, 5, 3), take: 480 }] };
+    expect(refused({ kind: "sourceAdd", source: needed })).toMatchObject({ type: "failed", edit: "source" });
+    expect(refused({ kind: "sourceReplace", id: "x", plan: { id: "p", name: "P", revision: 1 }, entries: [] })).toMatchObject({ type: "failed", edit: "source" });
+    expect(refused({ kind: "ruleSetUpdate", ruleSet: ruleSetOf(ruleSetText), chosen: [] })).toMatchObject({ type: "failed" });
+    expect(session.settingsCheck({ kind: "settings", minUnit: 480 })).toMatchObject({ outside: 0, freeDays: 0 });
+    expect(session.edit({ kind: "settings", name: "Neu" }, NONE)).toMatchObject({ canUndo: true, meta: { name: { de: "Neu", en: "Neu" } } });
+  });
+
+  it("refuses the requests that mean a plan", () => {
+    const { session } = editing();
+    const requests = [
+      { id: 1, type: "apply", changes: [{ day: dayFromYmd(2027, 6, 1), take: 480 }] },
+      { id: 2, type: "ruleSetRead", text: ruleSetText },
+      { id: 3, type: "ruleSetCheck", chosen: [] },
+      { id: 4, type: "ruleSetUpdate", chosen: [] },
+      { id: 5, type: "ruleSetText", choice: { keepPlace: true, sources: [], templates: [] } },
+      { id: 6, type: "otherPlanRead", text: example, unnamed: "x" },
+      { id: 7, type: "otherPlanAdd", setup: { name: "A", color: { slot: "accent-1" } }, names: NONE },
+      { id: 8, type: "otherPlanReplace", source: "x", names: NONE },
+      { id: 9, type: "printOverview" },
+      { id: 10, type: "icsEvents", options: {}, halves: DEFAULT_HALVES, zone: "UTC" },
+      { id: 11, type: "next", setup: NEXT, include: false },
+      { id: 12, type: "fingerprint" },
+      { id: 13, type: "snapshot" },
+    ] as unknown as Parameters<typeof respond>[1][];
+    for (const request of requests) expect(respond(session, request)).toMatchObject({ id: request.id, type: "failed" });
+    expect(session.undo().state).toMatchObject({ canUndo: false, changed: false });
+  });
+
+  it("reads an iCal file for the preview year", () => {
+    const { session } = editing();
+    session.previewYear(2029);
+    const text = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//t//t//EN", "BEGIN:VEVENT", "UID:a", "DTSTAMP:20260101T000000Z", "SUMMARY:Ferien", "DTSTART;VALUE=DATE:20290610", "DTEND;VALUE=DATE:20290611", "END:VEVENT", "BEGIN:VEVENT", "UID:b", "DTSTAMP:20260101T000000Z", "SUMMARY:Alt", "DTSTART;VALUE=DATE:20270610", "DTEND;VALUE=DATE:20270611", "END:VEVENT", "END:VCALENDAR", ""].join("\r\n");
+    const read = session.icsRead({ text, zone: "UTC", halves: DEFAULT_HALVES });
+    if (!read.ok) throw new Error("Refused");
+    expect(read.groups.map((group) => group.name)).toEqual(["Ferien"]);
+  });
+
+  it("a year whose source days exceed the limit keeps the old year, and the open checks its year the same way", () => {
+    // 140 times every day of 2028: over the source-day limit for 2028, within it for 2027.
+    const base = ruleSetOf(minimal());
+    const entries = Array.from({ length: 140 }, () => ({ match: { type: "range", from: { type: "once", date: "2028-01-01" }, to: { type: "once", date: "2028-12-31" } } }));
+    const big = { id: "big", name: { de: "Big", en: "Big" }, type: "info" as const, color: { slot: "accent-1" as const }, visible: true, entries } as unknown as FileSource;
+    const text = writeFile({ ...base, sources: [big] });
+    const { session } = editing(text, 2027);
+    expect(respond(session, { id: 1, type: "previewYear", year: 2028 })).toMatchObject({ id: 1, type: "failed", edit: "sourceDays" });
+    expect(session.previewYear(2026).meta.period).toEqual(year(2026));
+    const fresh = new Session();
+    fresh.open(text, false);
+    expect(respond(fresh, { id: 2, type: "editRuleSet", year: 2028 })).toMatchObject({ id: 2, type: "failed", edit: "sourceDays" });
+    // The refused open keeps the rule set for another year.
+    expect(fresh.editRuleSet(2027).kind).toBe("plan");
+  });
+});

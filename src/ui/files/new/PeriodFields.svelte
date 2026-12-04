@@ -9,7 +9,7 @@ SPDX-License-Identifier: EUPL-1.2
   import Select from "../../controls/Select.svelte";
   import { formatDate } from "../../i18n/format.ts";
   import { i18n } from "../../i18n/i18n.svelte.ts";
-  import { endYearChoices, yearChoices, type PeriodChoice } from "../new-setup.ts";
+  import { endYearChoices, yearChoices, yearsWith, type PeriodChoice } from "../new-setup.ts";
 
   // The period controls of New: the presets with their range, and a year select or the custom period's first and
   // last month. Empty's third step, the next period's page and the Plan settings dialog use them. The years offered
@@ -41,8 +41,7 @@ SPDX-License-Identifier: EUPL-1.2
 
   /** `years` with `chosen` added in order, as select options. */
   function optionsWith(years: readonly number[], chosen: number): { value: string; label: string }[] {
-    const all = years.includes(chosen) ? [...years] : [...years, chosen].sort((a, b) => a - b);
-    return all.map((value) => ({ value: String(value), label: String(value) }));
+    return yearsWith(years, chosen).map((value) => ({ value: String(value), label: String(value) }));
   }
 
   const years = $derived(optionsWith(yearChoices(today), year));

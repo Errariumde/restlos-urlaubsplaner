@@ -33,7 +33,7 @@ On a {ui:new.workingTime.half} weekday, the work lies at the start of the day. A
 
 A rule set can hold a work week that changes on dates, so a contract with a change to part-time stays one file. What a plan takes from a rule set is in [New plan](new-plan#rule-set).
 
-1. Get a rule set, a `.regeln.json` file, with the change from whoever keeps your employer's rules. Or write one yourself in a text editor, since restlos can't edit rule sets: under `contract.week`, each week is an entry with its start date `from` and the work of all seven weekdays under `required`, such as `"1"` or `"1/2"`. The first week also holds before its date.
+1. Get a rule set, a `.regeln.json` file, with the change from whoever keeps your employer's rules. Or write one yourself in a text editor. {ui:toolbar.ruleSetSettings} adds no dated week: a changed weekday there makes one week for all days ([Edit a rule set](rule-sets#edit)). Under `contract.week`, each week is an entry with its start date `from` and the work of all seven weekdays under `required`, such as `"1"` or `"1/2"`. The first week also holds before its date.
 2. Open {ui:new.title} as in step 1 of the first section, and choose {ui:new.ways.ruleSet}. Pick the file and press {ui:open.createPlan}.
 3. In the step {ui:new.workingTime.question}, check that the line above the week names the day of the change. Change no weekday: a changed weekday makes the week of the step hold for the whole period. Press {ui:new.next}.
 4. Enter the allowance for the whole period, and press {ui:new.create}. The plan has one allowance.

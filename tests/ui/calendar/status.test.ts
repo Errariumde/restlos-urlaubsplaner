@@ -83,6 +83,68 @@ describe("statusText", () => {
     expect(statusText({ kind: "saved", name, downloaded: true }, planned, i18n("en"))).toBe("Downloaded as Plan.rev2.urlaub.json.");
   });
 
+  it("names the file a rule set was saved or downloaded as", () => {
+    const name = "Beispiel GmbH.regeln.json";
+    expect(statusText({ kind: "ruleSetSaved", name, downloaded: false }, planned, i18n("de"))).toBe("Regelwerk „Beispiel GmbH.regeln.json“ gespeichert.");
+    expect(statusText({ kind: "ruleSetSaved", name, downloaded: false }, planned, i18n("en"))).toBe("Saved the rule set “Beispiel GmbH.regeln.json”.");
+    expect(statusText({ kind: "ruleSetSaved", name, downloaded: true }, planned, i18n("de"))).toBe("Regelwerk als „Beispiel GmbH.regeln.json“ heruntergeladen.");
+    expect(statusText({ kind: "ruleSetSaved", name, downloaded: true }, planned, i18n("en"))).toBe("Downloaded the rule set as “Beispiel GmbH.regeln.json”.");
+  });
+
+  it("says that a rule set has no leave, for H and the range keys", () => {
+    expect(statusText({ kind: "ruleSetNoLeave" }, planned, i18n("de"))).toBe(
+      "Ein Regelwerk hat keinen Urlaub. Wähle einen Tag, um zu sehen, wie viel an ihm zu arbeiten ist.",
+    );
+    expect(statusText({ kind: "ruleSetNoLeave" }, planned, i18n("en"))).toBe("A rule set has no leave. Choose a day to see how much work it has.");
+  });
+
+  it("says why a preview year was refused", () => {
+    expect(statusText({ kind: "previewYearRefused", year: 2029, reason: "sourceDays" }, planned, i18n("de"))).toBe(
+      "Im Jahr 2029 hätten die Kalenderquellen zu viele Tage. Wähle ein anderes Jahr.",
+    );
+    expect(statusText({ kind: "previewYearRefused", year: 2029, reason: "sourceDays" }, planned, i18n("en"))).toBe(
+      "In 2029 the calendar sources would have too many days. Choose another year.",
+    );
+    expect(statusText({ kind: "previewYearRefused", year: 2029, reason: "range" }, planned, i18n("de"))).toBe("Das Jahr 2029 kann restlos nicht zeigen. Wähle ein anderes Jahr.");
+    expect(statusText({ kind: "previewYearRefused", year: 2029, reason: "range" }, planned, i18n("en"))).toBe("restlos can’t show the year 2029. Choose another year.");
+  });
+
+  it("says the revision a rule set on screen was saved as, and the name of its download", () => {
+    expect(statusText({ kind: "revisionSaved", revision: 4, name: "firma.regeln.json", downloaded: false }, planned, i18n("de"))).toBe("Als Revision 4 gespeichert.");
+    expect(statusText({ kind: "revisionSaved", revision: 4, name: "firma.regeln.json", downloaded: false }, planned, i18n("en"))).toBe("Saved as revision 4.");
+    expect(statusText({ kind: "revisionSaved", revision: 4, name: "firma.rev4.regeln.json", downloaded: true }, planned, i18n("de"))).toBe("Revision 4 heruntergeladen als firma.rev4.regeln.json.");
+    expect(statusText({ kind: "revisionSaved", revision: 4, name: "firma.rev4.regeln.json", downloaded: true }, planned, i18n("en"))).toBe("Downloaded revision 4 as firma.rev4.regeln.json.");
+  });
+
+  it("counts the changes an update from a rule set took, and what is left", () => {
+    expect(statusText({ kind: "rulesUpdated", count: 1 }, planned, i18n("de"))).toBe("Regeln aktualisiert: eine Änderung übernommen. 7 Tage übrig.");
+    expect(statusText({ kind: "rulesUpdated", count: 1 }, planned, i18n("en"))).toBe("Rules updated: one change applied. 7 days left.");
+    expect(statusText({ kind: "rulesUpdated", count: 3 }, planned, i18n("de"))).toBe("Regeln aktualisiert: 3 Änderungen übernommen. 7 Tage übrig.");
+    expect(statusText({ kind: "rulesUpdated", count: 3 }, planned, i18n("en"))).toBe("Rules updated: 3 changes applied. 7 days left.");
+  });
+
+  it("says that an update only recorded the rule set's revision", () => {
+    const status = { kind: "ruleSetRecorded", name: "Beispiel GmbH", revision: 4 } as const;
+    expect(statusText(status, planned, i18n("de"))).toBe("Revision 4 von „Beispiel GmbH“ vermerkt, keine Regeln geändert.");
+    expect(statusText(status, planned, i18n("en"))).toBe("Recorded revision 4 of “Beispiel GmbH”, no rules changed.");
+    expect(statusText({ ...status, revision: 1234 }, planned, i18n("de"))).toBe("Revision 1234 von „Beispiel GmbH“ vermerkt, keine Regeln geändert.");
+  });
+
+  it("says that a rule set picked while a file opened or a save ran wasn't read", () => {
+    expect(statusText({ kind: "ruleSetBusy" }, planned, i18n("de"))).toBe(
+      "Das Regelwerk wurde nicht gelesen, weil gerade eine Datei gespeichert oder geöffnet wird. Wähle es danach noch einmal.",
+    );
+    expect(statusText({ kind: "ruleSetBusy" }, planned, i18n("en"))).toBe("The rule set wasn't read because a file is being saved or opened. Choose it again afterwards.");
+  });
+
+  it("names an update from a rule set that an undo or a redo moved over", () => {
+    const step = { kind: "ruleSetUpdate", name: { de: "Beispiel GmbH", en: "Example Ltd" } } as const;
+    expect(statusText({ kind: "undo", step }, opened, i18n("de"))).toBe("Rückgängig: Regeln aktualisiert. 8 Tage übrig.");
+    expect(statusText({ kind: "undo", step }, opened, i18n("en"))).toBe("Undone: rules updated. 8 days left.");
+    expect(statusText({ kind: "redo", step }, planned, i18n("de"))).toBe("Wiederholt: Regeln aktualisiert. 7 Tage übrig.");
+    expect(statusText({ kind: "redo", step }, planned, i18n("en"))).toBe("Redone: rules updated. 7 days left.");
+  });
+
   it("counts several changed days", () => {
     expect(statusText({ kind: "days", count: 5 }, planned, i18n("de"))).toBe("5 Tage geändert. 7 Tage übrig.");
     expect(statusText({ kind: "days", count: 5 }, planned, i18n("en"))).toBe("5 days changed. 7 days left.");
@@ -101,6 +163,18 @@ describe("statusText", () => {
     expect(statusText({ kind: "undo", step }, opened, i18n("en"))).toBe("Undone: plan settings. 8 days left.");
     expect(statusText({ kind: "redo", step }, planned, i18n("de"))).toBe("Wiederholt: Planeinstellungen. 7 Tage übrig.");
     expect(statusText({ kind: "redo", step }, planned, i18n("en"))).toBe("Redone: plan settings. 7 days left.");
+  });
+
+  it("names a rule set's settings after an edit, an undo and a redo of them, without days left", () => {
+    const ruleSet = { ...opened, meta: { ...opened.meta, kind: "ruleSet", previewYear: 2027, allowance: 0 } } as const;
+    const step = { kind: "ruleSetSettings" } as const;
+    expect(statusText({ kind: "edited", step }, ruleSet, i18n("de"))).toBe("Regelwerkseinstellungen geändert.");
+    expect(statusText({ kind: "edited", step }, ruleSet, i18n("en"))).toBe("Rule set settings changed.");
+    expect(statusText({ kind: "undo", step }, ruleSet, i18n("de"))).toBe("Rückgängig: Regelwerkseinstellungen.");
+    expect(statusText({ kind: "undo", step }, ruleSet, i18n("en"))).toBe("Undone: rule set settings.");
+    expect(statusText({ kind: "redo", step }, ruleSet, i18n("de"))).toBe("Wiederholt: Regelwerkseinstellungen.");
+    expect(statusText({ kind: "redo", step }, ruleSet, i18n("en"))).toBe("Redone: rule set settings.");
+    expect(statusText({ kind: "undo", step: { kind: "sourceMove" } }, ruleSet, i18n("de"))).toBe("Rückgängig: Reihenfolge der Kalenderquellen.");
   });
 
   it("keeps the plain undo and redo texts for a leave step", () => {

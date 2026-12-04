@@ -44,7 +44,7 @@ Where the day rules of a plan come from:
 - **The next period:** the plan for the next period takes the day rules of the plan on screen ([Next period](new-plan#next-period)).
 - **By hand:** a day rule can be written into the list `rules` of a plan file or a rule set.
 
-No other dialog makes or edits a day rule: [Plan settings](plan-settings) doesn't edit them, and restlos doesn't edit rule sets. After a file is opened, the check lists likely mistakes in its day rules and in the entries of its calendar sources with a date rule or a range as Warnings, such as a rule that applies to no day ([Opening a file](files#open)).
+No other dialog makes or edits a day rule: [Plan settings](plan-settings) doesn't edit them, and neither does a rule set on screen ([Edit a rule set](rule-sets#edit)). After a file is opened, the check lists likely mistakes in its day rules and in the entries of its calendar sources with a date rule or a range as Warnings, such as a rule that applies to no day ([Opening a file](files#open)).
 
 In the calendar, a working day that a day rule frees wholly has the background {ui:legend.free}. A day with required work above 0 and below a full day has the background {ui:legend.halfRequired}. Mandatory leave has stripes. The day detail names each day rule of the day by its label, else by its ID, with its value ([Reasons](day-detail#reasons)).
 

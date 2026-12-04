@@ -3,8 +3,9 @@
 
 import { countries } from "../../data/holidays";
 import type { PlanPeriod } from "../counting/types";
-import { WEEKDAYS, dayFromYmd, type Weekday } from "../days";
+import { WEEKDAYS, dayFromYmd, type DayNumber, type Weekday } from "../days";
 import { UNITS_PER_DAY, checkUnits, type Units } from "../weight";
+import { EditError, type EditFailure } from "./edit-error";
 import { LIMITS } from "./limits";
 import { freeSourceId, sourceDaysFit } from "./model";
 import { isLocalRule, isMinUnit, isState } from "./read-contract";
@@ -12,25 +13,30 @@ import { checkPeriod } from "./read-plan";
 import { readColor, readSource } from "./read-sources";
 import { readTemplates } from "./read-templates";
 import { Report } from "./report";
+import { applyRuleSetUpdate } from "./rule-set-update";
+import type { RowKey } from "./rule-set-diff";
 import { readText } from "./text";
 import { compactBytes, writeSource, writeTemplate } from "./write";
-import type { Color, FileContract, FilePlan, FileRegion, FileSource, OtherPlanRef, PlanFile, Template, TemplateImage, Text } from "./types";
+import type { Color, FileContract, FilePlan, FileRegion, FileSource, OtherPlanRef, PlanFile, RuleSetFile, Template, TemplateImage, Text } from "./types";
 
 /**
  * One edit of a plan's terms, calendar sources or templates. A `settings` edit changes the fields it has and keeps
  * the others: an empty `name` removes the contract's name, any other sets it in German and English alike, and a
- * `week` becomes the plan's one week entry, from the first day of the period (the edited one when `range` is
- * given too). A `templateReplace` keeps the template's id, origin, images and place; a `templateImages` replaces
- * its whole image list.
+ * `week` becomes the plan's one week entry, from `weekFrom` or else the first day of the period (the edited one
+ * when `range` is given too). A `state` of `null` removes the state and the local rules, leaving the country alone:
+ * it is for a rule set, and the worker keeps it from a plan (the engine can't tell the two apart). A `templateReplace` keeps the template's id, origin, images and place; a `templateImages` replaces
+ * its whole image list. A `ruleSetUpdate` applies the rows of the plan's difference with `ruleSet` whose keys are
+ * in `chosen` (`applyRuleSetUpdate` in `rule-set-update.ts`).
  */
 export type PlanEdit =
   | {
       readonly kind: "settings";
       readonly name?: string;
-      readonly state?: string;
+      readonly state?: string | null;
       readonly options?: Readonly<Record<string, boolean>>;
       readonly week?: Readonly<Record<Weekday, Units>>;
       readonly minUnit?: Units;
+      readonly weekFrom?: DayNumber;
       readonly range?: PlanPeriod;
       readonly allowance?: Units;
     }
@@ -44,49 +50,12 @@ export type PlanEdit =
   | { readonly kind: "templateAdd"; readonly template: Template }
   | { readonly kind: "templateReplace"; readonly id: string; readonly typ: string; readonly api: number; readonly typst: string; readonly name: Text }
   | { readonly kind: "templateRemove"; readonly id: string }
-  | { readonly kind: "templateImages"; readonly id: string; readonly images: readonly TemplateImage[] };
+  | { readonly kind: "templateImages"; readonly id: string; readonly images: readonly TemplateImage[] }
+  | { readonly kind: "ruleSetUpdate"; readonly ruleSet: RuleSetFile; readonly chosen: readonly RowKey[] };
 
 type OtherPlanSource = Extract<FileSource, { type: "otherPlan" }>;
 
-/**
- * Why an edit is refused, for the dialog to name. The settings: `range`, `allowance`, `minUnit`, `week`, `state`,
- * `options` and `name` (also a source's name). The limits: `sources`, `entries` (of one source), `except` (of one
- * entry) and `sourceDays` (in the period's computation window). `source` for an added, replaced or recoloured
- * source the reader would drop or report on. `unknownSource` for an id that isn't in the plan. The templates:
- * `templates` for a template over the limit of templates, `template` for an added or edited template the reader
- * would drop or report on, one of its images included, `unknownTemplate` for an id that isn't in the plan, and
- * `fileBytes` for a template edit after which the file, even written without indentation, would be larger than the
- * reader takes and larger than before.
- */
-export type EditFailure =
-  | "range"
-  | "allowance"
-  | "minUnit"
-  | "week"
-  | "state"
-  | "options"
-  | "name"
-  | "sources"
-  | "entries"
-  | "except"
-  | "sourceDays"
-  | "source"
-  | "unknownSource"
-  | "templates"
-  | "template"
-  | "unknownTemplate"
-  | "fileBytes";
-
-/** The RangeError of a refused edit, with the reason the dialog names. */
-export class EditError extends RangeError {
-  readonly reason: EditFailure;
-
-  constructor(reason: EditFailure, message: string) {
-    super(message);
-    this.name = "EditError";
-    this.reason = reason;
-  }
-}
+export { EditError, type EditFailure } from "./edit-error";
 
 function refuse(reason: EditFailure, message: string): never {
   throw new EditError(reason, message);
@@ -114,9 +83,10 @@ function isShortText(text: string): boolean {
  * must apply in the resulting state: the edited ones, of which only those set to true are kept, or else the
  * region's own.
  */
-function editedRegion(region: FileRegion, state: string | undefined, options: Readonly<Record<string, boolean>> | undefined): FileRegion {
+function editedRegion(region: FileRegion, state: string | null | undefined, options: Readonly<Record<string, boolean>> | undefined): FileRegion {
   const country = Object.hasOwn(countries, region.country) ? countries[region.country] : undefined;
   if (country === undefined) refuse("state", `Unknown country ${region.country}`);
+  if (state === null) return region.state === undefined && region.options === undefined ? region : { country: region.country };
   if (state !== undefined && !isState(country, state)) refuse("state", `Unknown state ${state}`);
   const nextState = state ?? region.state;
   const checked = options ?? region.options ?? {};
@@ -176,7 +146,7 @@ function editSettings(file: PlanFile, edit: Extract<PlanEdit, { kind: "settings"
   if (region !== contract.region) nextContract = { ...nextContract, region };
   if (week !== undefined) {
     const required = Object.fromEntries(WEEKDAYS.map((weekday) => [weekday, week[weekday]])) as Record<Weekday, Units>;
-    nextContract = { ...nextContract, week: [{ from: dayFromYmd(range.from.year, range.from.month, 1), required }] };
+    nextContract = { ...nextContract, week: [{ from: edit.weekFrom ?? dayFromYmd(range.from.year, range.from.month, 1), required }] };
   }
   if (edit.minUnit !== undefined) nextContract = { ...nextContract, minUnit: edit.minUnit };
   let nextPlan: FilePlan = plan;
@@ -306,8 +276,9 @@ function moved(file: PlanFile, id: string, to: number): PlanFile {
  * without `options` is refused when the plan's local rules don't apply in the new state, so the settings dialog
  * sends both. The new file shares every part the edit leaves alone with `file`, down to the untouched sources;
  * an added or replaced source is the one the reader reads back from it. A move of a source to its own place returns
- * `file` itself. Throws an EditError for a refused edit, with `file` unchanged, and a plain RangeError for a move
- * to a place outside the list.
+ * `file` itself. A `ruleSetUpdate` takes the rule set's parts as they are, since the reader has read them, and
+ * shares the plan's `plan`. Throws an EditError for a refused edit, with `file` unchanged, and a plain RangeError
+ * for a move to a place outside the list.
  */
 export function applyEdit(file: PlanFile, edit: PlanEdit): PlanFile {
   switch (edit.kind) {
@@ -368,5 +339,7 @@ export function applyEdit(file: PlanFile, edit: PlanEdit): PlanFile {
       const index = templateIndex(file, edit.id);
       return withTemplate(file, index, { ...(file.templates[index] as Template), images: edit.images });
     }
+    case "ruleSetUpdate":
+      return applyRuleSetUpdate(file, edit.ruleSet, new Set(edit.chosen));
   }
 }

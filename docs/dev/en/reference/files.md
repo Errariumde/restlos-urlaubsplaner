@@ -17,7 +17,7 @@ The files restlos reads and writes, and what each one is for. The kinds, their f
 
 ## What is stored where
 
-The browser's storage is a cache; the plan file is the only real record. What the app reads back from it is checked ([Security](security.md#threats-and-countermeasures), "Stored records"). Plans and rule sets are stored only in their files; [Kinds and versions](file-format.md#kinds-and-versions) lists what each file holds. The browser stores no rule set and no imported file; an imported settings file sets the device settings. Of a plan it keeps its [revision record](#revision-record), and its [recovery copy](#recovery-copy) while it has unsaved changes or after it was saved by download. The app uses no `localStorage`, no `sessionStorage` and no cookies.
+The browser's storage is a cache; the plan file is the only real record. What the app reads back from it is checked ([Security](security.md#threats-and-countermeasures), "Stored records"). Plans and rule sets are stored only in their files; [Kinds and versions](file-format.md#kinds-and-versions) lists what each file holds. The browser stores no rule set and no imported file; an imported settings file sets the device settings. Of a plan it keeps its [revision record](#revision-record), and its [recovery copy](#recovery-copy) while it has unsaved changes or after it was saved by download. A rule set on screen ([Editing a rule set](file-operations.md#editing-a-rule-set)) has neither. The app uses no `localStorage`, no `sessionStorage` and no cookies.
 
 The browser's IndexedDB holds the revision records, the recovery copies and the device settings the user has changed:
 
@@ -43,7 +43,7 @@ The browser's IndexedDB holds the revision records, the recovery copies and the 
 
 ### Recovery copy
 
-The browser keeps one record per plan on screen, under a random key, while there is something to keep ([Recovery copies](file-operations.md#recovery-copies) says when). It is `CopyRecord` in `src/ui/recovery/record.ts`.
+The browser keeps one record per plan on screen, under a random key, while there is something to keep ([Recovery copies](file-operations.md#recovery-copies) says when). A rule set on screen has none, and none is offered for it. It is `CopyRecord` in `src/ui/recovery/record.ts`.
 
 | Field | Value |
 | --- | --- |
@@ -68,7 +68,7 @@ The browser keeps one record per plan `id` with the highest revision of that pla
 | `fingerprint` | the [fingerprint](glossary.md) of the content; absent for a plan opened without its broken parts or with a suggested part of a day |
 
 - **When it is written:** after the user accepts an opened plan file, and after each Save and Save as, also when the plan is closed at once. After a save it holds the id, the revision and the fingerprint of the written file. It is written only when there is no record or its revision is lower. A record with the same or a higher revision stays, whatever its fingerprint.
-- **Never for:** the built-in example, a plan never saved, a rule set, a plan read as a calendar source, and a file that isn't accepted.
+- **Never for:** the built-in example, a plan never saved, a rule set, also one on screen, which is neither looked up nor recorded when it opens or is saved, a plan read as a calendar source, and a file that isn't accepted.
 - **What is read:** the envelope and its schema as for a setting, and every field. A fingerprint is a number, a colon and 16 lower-case hexadecimal digits. A record with an invalid field counts as absent. A record with a newer schema counts as absent too, and it stays.
 - **What it is for:** the [revision notes](file-operations.md#revision-notes). The settings dialog [says](settings.md#revision-record) what is kept.
 - **Comparison:** a fingerprint that is absent or has another number before the colon is unknown. An unknown fingerprint never counts as different.

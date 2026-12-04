@@ -44,6 +44,13 @@ SPDX-License-Identifier: EUPL-1.2
     onchange(select.value);
     select.value = value ?? "";
   }
+
+  // The options' `selected` attributes alone don't choose an option the user or the line above has chosen
+  // before: the browser then keeps the option it last chose by script (an option's dirtiness). So the field
+  // follows the owner's value itself.
+  $effect(() => {
+    if (element !== undefined) element.value = value ?? "";
+  });
 </script>
 
 <!-- A native <select> (docs/dev/en/reference/controls.md, "Form fields"): the label above, the hint and the error below. -->

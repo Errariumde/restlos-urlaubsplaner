@@ -6,7 +6,8 @@
 // and a long press opens the detail. Every gesture ends in exactly one `apply` (one undo step) or none. In the
 // selection mode (`app.selectMode`) a drag or two taps only select a range (`app.selection`, with its hint); the
 // selection bar applies it. A long press still opens the detail there. A drag held near the edge of the visible
-// calendar scrolls it, and the range follows the day under the pointer as the calendar moves.
+// calendar scrolls it, and the range follows the day under the pointer as the calendar moves. A rule set on screen
+// has no leave: a click or a tap opens the day's detail, and a drag or a Shift-click says why in the hint line.
 import type { PlanResult } from "../../engine/counting/plan.ts";
 import type { DayNumber } from "../../engine/days.ts";
 import type { app as appState } from "../state/app.svelte.ts";
@@ -126,6 +127,9 @@ export function calendarGestures(node: HTMLElement, initial: GestureOptions): { 
   let stopWaiting: (() => void) | undefined;
   /** The next frame of the edge autoscroll, while one is going. */
   let frame: number | undefined;
+
+  /** A rule set is on screen: it has no leave, so no gesture books or previews any. */
+  const leaveless = (): boolean => options.app.state?.meta.kind === "ruleSet";
 
   /**
    * The part of the window where the calendar shows: below the sticky region and above the selection bar (the
@@ -339,7 +343,7 @@ export function calendarGestures(node: HTMLElement, initial: GestureOptions): { 
       kind: "mouse",
       id: event.pointerId,
       start: day,
-      action: actionForDrag(options.getResult(), day),
+      action: leaveless() ? "full" : actionForDrag(options.getResult(), day),
       shift: event.shiftKey,
       anchor,
       x: event.clientX,
@@ -387,7 +391,7 @@ export function calendarGestures(node: HTMLElement, initial: GestureOptions): { 
     current.current = day;
     current.moved = true;
     if (current.kind === "mouse") {
-      showPreview(current);
+      if (!leaveless()) showPreview(current);
       return;
     }
     // On another day the press is a drag, never a long press any more.
@@ -419,6 +423,11 @@ export function calendarGestures(node: HTMLElement, initial: GestureOptions): { 
       }
       return;
     }
+    if (leaveless()) {
+      finish();
+      ruleSetRelease(ended, event.pointerType || "mouse");
+      return;
+    }
     const result = options.getResult();
     let changes: LeaveChange[] = [];
     if (ended.kind === "touch") {
@@ -436,6 +445,24 @@ export function calendarGestures(node: HTMLElement, initial: GestureOptions): { 
     }
     finish();
     void options.app.apply(changes);
+  }
+
+  /**
+   * The end of a press on a rule set: a click or a tap opens the day's detail, after the release has been handled
+   * (light dismiss included, as `detailAfterRelease` waits for); a drag and a Shift-click, which book a range in a
+   * plan, say why nothing happens. A long press has opened the detail already.
+   */
+  function ruleSetRelease(ended: MousePress | TouchPress, pointerType: string): void {
+    const day = ended.start;
+    if (ended.kind === "touch") {
+      if (!ended.done) setTimeout(() => options.onDetail?.(day, "touch"));
+      return;
+    }
+    if (ended.moved || ended.shift) {
+      options.app.report({ kind: "ruleSetNoLeave" });
+      return;
+    }
+    setTimeout(() => options.onDetail?.(day, pointerType));
   }
 
   /** The browser took the pointer (pointercancel), or the capture went without a pointerup: nothing is applied. */

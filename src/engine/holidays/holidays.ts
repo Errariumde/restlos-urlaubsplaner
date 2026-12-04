@@ -14,25 +14,33 @@ function checkSelection(data: CountryData, selection: RegionSelection): void {
   if (selection.country !== data.country) {
     throw new RangeError(`Selection country "${selection.country}" does not match data country "${data.country}"`);
   }
-  if (!data.regions.some((region) => region.id === selection.state)) {
-    throw new RangeError(`Unknown state "${selection.state}" for country "${data.country}"`);
+  const { state } = selection;
+  if (state === undefined) {
+    const [key] = Object.keys(selection.options ?? {});
+    if (key !== undefined) throw new RangeError(`Option "${key}" needs a state`);
+    return;
+  }
+  if (!data.regions.some((region) => region.id === state)) {
+    throw new RangeError(`Unknown state "${state}" for country "${data.country}"`);
   }
   for (const key of Object.keys(selection.options ?? {})) {
     const localRule = data.localRules.find((rule) => rule.id === key);
-    if (!localRule?.regions.includes(selection.state)) {
-      throw new RangeError(`Option "${key}" is not a local rule of state "${selection.state}"`);
+    if (!localRule?.regions.includes(state)) {
+      throw new RangeError(`Option "${key}" is not a local rule of state "${state}"`);
     }
   }
 }
 
 function appliesTo(rule: HolidayRule, selection: RegionSelection): boolean {
+  if (selection.state === undefined) return rule.regions === "all" && rule.localRule === undefined;
   if (rule.regions !== "all" && !rule.regions.includes(selection.state)) return false;
   return rule.localRule === undefined || selection.options?.[rule.localRule] === true;
 }
 
 /**
  * Holidays of a region selection between two days (both inclusive), sorted by
- * day, rule ID, regular before substitute. Throws RangeError for an invalid selection
+ * day, rule ID, regular before substitute. A selection without a state gives the
+ * nationwide holidays only. Throws RangeError for an invalid selection
  * or when `from` or `to` lies outside the years 1583 to 9999.
  */
 export function holidaysBetween(

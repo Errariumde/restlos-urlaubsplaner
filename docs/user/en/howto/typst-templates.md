@@ -64,7 +64,7 @@ Use the project for a template, not {ui:typ.one}. The single file holds the libr
 2. Choose the changed template file, such as `template-starter.typ`. Don't choose `plan.typ`: restlos refuses it and says to load the file beside it whose name starts with `template-`.
 3. Press {ui:dialog.back}, then choose the template in {ui:typ.template} in {ui:typ.heading} and press {ui:typ.download}.
 
-restlos stores the template in the plan and saves it with the plan file. The file may have up to 512 KB. Its data version may not be newer than the app's. A template of an older data version loads, but it is unavailable in {ui:typ.template} and can't be exported. A plan holds up to 20 templates, and a 21st is refused. A template with the name of one in the plan replaces that one when you press {ui:typ.replace}, and its images stay.
+For a [rule set on screen](rule-sets#edit), {ui:typ.templates} in the menu {ui:toolbar.ruleSet} opens the templates page in a dialog of its own, and the template goes into the rule set. restlos stores the template in the plan and saves it with the plan file. The file may have up to 512 KB. Its data version may not be newer than the app's. A template of an older data version loads, but it is unavailable in {ui:typ.template} and can't be exported. A plan holds up to 20 templates, and a 21st is refused. A template with the name of one in the plan replaces that one when you press {ui:typ.replace}, and its images stay.
 
 For an image, such as a logo, press {ui:typ.addImages} on the template's row. It takes PNG, JPEG and SVG images, each up to 1 MB and together up to 2 MB. The row shows each image's key, which the template reads:
 

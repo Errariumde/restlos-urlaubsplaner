@@ -92,7 +92,7 @@ SPDX-License-Identifier: EUPL-1.2
     </legend>
     {#if unsaved}
       <div class="note" role="note">
-        <p>{i18n.t("new.unsaved.text", { restored: app.recovery?.promised === true ? "yes" : "no" })}</p>
+        <p>{i18n.t("new.unsaved.text", { restored: app.recovery?.promised === true ? "yes" : "no", kind: app.state?.meta.kind === "ruleSet" ? "ruleSet" : "plan" })}</p>
         {#if saveFailed !== undefined}
           <p class="alert" role="alert">
             <Icon name="warning" /><span>{saveFailed === "dead" ? i18n.t("main.engineDead", { copy: app.recovery?.afterDeath ?? "none" }) : i18n.t("main.engineFailed")}</span>

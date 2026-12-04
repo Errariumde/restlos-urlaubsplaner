@@ -111,11 +111,9 @@ Status: moved to `docs/dev/en/reference/architecture.md`.
 
 ## Files: plan file, rule set and settings
 
-Status: partly implemented; built is the device settings export without own color schemes, the rest of this section is not, planned for version 1.
+Status: partly implemented; the own color schemes in the device settings export are not built, planned for version 1.
 
-The device settings export also holds the own color schemes.
-
-The plan file is operated like a document in a normal desktop editor: New, Open, Save, Save as, Close. For the next year you create a new plan file based on the old one. Changes to a rule set are pulled in explicitly with "Update rules from rule set". Color schemes live in the device settings.
+The device settings export also holds the own color schemes. Color schemes live in the device settings.
 
 ### Content of the files
 
@@ -123,14 +121,11 @@ Status: moved to `docs/dev/en/reference/file-format.md`.
 
 ### File operations (editor behavior)
 
-Status: partly implemented; the rule set commands (also opening a rule set for editing and Save as for a rule set), the double-click of the installed web app and the list of notes and manual changes are not built, planned for version 1.
+Status: partly implemented; the double-click of the installed web app and the list of notes and manual changes are not built, planned for version 1.
 
 | Command | Behavior |
 | --- | --- |
-| **Open** | (installed web app in Chrome/Edge) double-click. That Enter on the Open dialog's button "Choose file…" opens the file picker in the Firefox ESR is check (b) of issue 0067 (manual checks of opening and saving files). A rule set opens for editing: calendar with required work and calendar sources, without plan and allowance. |
-| **Save as** | for a rule set: new file name and a new `id` (revision 1), suggestion `ContractName.regeln.json` |
-| **Save as rule set** | in a plan file: writes contract, calendar sources (without "Leave from another plan" and "Time off needed"), templates and color scheme as a new `.regeln.json` with a new `id`; the plan is never included |
-| **Update rules from rule set** | in a plan file: choose a `.regeln.json`; a preview lists every difference with a checkbox (like the iCal import). Parts copied from this rule set are updated, added or removed; parts added in the plan file itself are kept. The work week is not preselected, because it is often personal (part-time). The plan is never changed. |
+| **Open** | (installed web app in Chrome/Edge) double-click. That Enter on the Open dialog's button "Choose file…" opens the file picker in the Firefox ESR is check (b) of issue 0067 (manual checks of opening and saving files). |
 
 - **Notes and manual changes:** a list shows all notes and all manual changes of the required work of the plan, each to jump to or delete, so they can be cleaned up.
 - There is no list of recently opened files: browsers don't allow access to file paths.
@@ -148,10 +143,7 @@ If a plan file or rule set contains a color scheme, the app asks on first openin
 
 ### Format
 
-Status: planned for version 1.
-
-- "Update rules from rule set" uses `origin` to tell copied parts from parts added in the plan file.
-- Files too old for this version are refused with the way out ("open it once with restlos 1.x and save it").
+Status: moved to `docs/dev/en/reference/file-format.md`.
 
 ### Sharing and validation
 

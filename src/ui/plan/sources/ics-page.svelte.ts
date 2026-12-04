@@ -46,6 +46,18 @@ export interface IcsPageDeps {
   readonly add: (choices: readonly IcsChoice[], setup: IcsAddSetup, names: { readonly de: string; readonly en: string }) => Promise<boolean | EditFailure>;
   readonly t: Translate;
   readonly locale: () => Locale;
+  /**
+   * The document on screen is a rule set: no "Freizeit nötig", texts that don't address the employee, and no
+   * pointer to "Urlaub aus anderem Plan…". A plan without it.
+   */
+  readonly ruleSet?: () => boolean;
+}
+
+/** A meaning's radio: its value, its label and its hint. */
+export interface IcsTypeOption {
+  readonly value: IcsSourceType;
+  readonly label: string;
+  readonly hint: string;
 }
 
 /** A group's checkbox and its extent when the user chose one; kept by the group's name. */
@@ -204,6 +216,31 @@ export class IcsPageState implements MonthsWindow {
     this.focus = undefined;
   }
 
+  /** The document on screen is a rule set. */
+  get #ruleSet(): boolean {
+    return this.#deps.ruleSet?.() ?? false;
+  }
+
+  /** The `doc` argument of the texts that differ for a rule set. */
+  get #doc(): "ruleSet" | "plan" {
+    return this.#ruleSet ? "ruleSet" : "plan";
+  }
+
+  /** The meanings the page offers, in their order, with their hints: a rule set has no "Freizeit nötig". */
+  get typeOptions(): readonly IcsTypeOption[] {
+    const doc = this.#doc;
+    return ICS_TYPES.filter((type) => !(doc === "ruleSet" && type === "needed")).map((type) => ({
+      value: type,
+      label: this.#deps.t("sources.type", { type }),
+      hint: this.#deps.t("sources.ics.typeHint", { type, doc }),
+    }));
+  }
+
+  /** The hint under the months. */
+  get monthsHint(): string {
+    return this.#deps.t("sources.ics.monthsHint", { doc: this.#doc });
+  }
+
   /** The heading, "Termine aus „{file}“". */
   get heading(): string {
     return this.#deps.t("sources.ics.heading", { file: this.file });
@@ -211,7 +248,7 @@ export class IcsPageState implements MonthsWindow {
 
   /** For a calendar file of restlos, the note that one's own leave from another plan belongs elsewhere. */
   get ownExport(): string | undefined {
-    return this.own ? this.#deps.t("sources.ics.ownExport", { file: this.file }) : undefined;
+    return this.own ? this.#deps.t("sources.ics.ownExport", { file: this.file, doc: this.#doc }) : undefined;
   }
 
   /** The file of "Weitere Quelle aus „{file}“…": after an add from it, while it has groups not added. */
@@ -267,7 +304,8 @@ export class IcsPageState implements MonthsWindow {
     this.#kept = undefined;
     this.#added.clear();
     if (!outcome.ok) {
-      refuse(outcome.refusal === "notIcs" && /\.urlaub\.json$/i.test(file.name) ? "plan" : outcome.refusal);
+      // A rule set takes no plan's leave, so its refusal points to no way of adding one.
+      refuse(outcome.refusal === "notIcs" && !this.#ruleSet && /\.urlaub\.json$/i.test(file.name) ? "plan" : outcome.refusal);
       return;
     }
     if (outcome.groups.length === 0 && !outcome.skipped.some((skip) => skip.reason === "outsideWindow")) {
@@ -368,7 +406,7 @@ export class IcsPageState implements MonthsWindow {
 
   /** The line above the groups for Pflichturlaub in a plan without half days. */
   get wholeDays(): string | undefined {
-    return this.type === "mandatory" && !this.#halfDays ? this.#deps.t("sources.ics.wholeDays") : undefined;
+    return this.type === "mandatory" && !this.#halfDays ? this.#deps.t("sources.ics.wholeDays", { doc: this.#doc }) : undefined;
   }
 
   checked(name: string): boolean {
@@ -794,7 +832,7 @@ export class IcsPageState implements MonthsWindow {
         }
         if (outcome !== true) {
           const max = outcome === "sources" ? LIMITS.sources : LIMITS.entriesPerSource;
-          this.#list.refuse(t("sources.ics.addRefused", { reason: outcome, max: formatNumber(max, locale()) }));
+          this.#list.refuse(t("sources.ics.addRefused", { reason: outcome, max: formatNumber(max, locale()), doc: this.#doc }));
           return;
         }
         const added = this.#deps.sources().find((source) => !before.includes(source.id));

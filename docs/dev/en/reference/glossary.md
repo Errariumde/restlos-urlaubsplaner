@@ -23,7 +23,11 @@ Where space is tight, a short UI label may stand for its term. For example, the 
 | Plandatei | Plan file | file with one plan and its rules; see [Files](files.md) |
 | Kalenderdatei | Calendar file | an `.ics` file for other calendars with the leave a plan charges; see [Calendar file](calendar-file.md) |
 | Urlaubsübersicht | Leave overview | a printable table of a plan's charged leave, one row per stretch of own or mandatory leave, with the allowance left after each row; see [The leave overview](print.md#the-leave-overview) |
-| Regelwerk | Rule set | file with the rules of a company or collective agreement, without a plan; see [Files](files.md) and [Rule sets](file-format.md#rule-sets) |
+| Regelwerk | Rule set | file with the rules of a company or collective agreement, without a plan; see [Files](files.md), [Rule sets](file-format.md#rule-sets) and [Rule sets](rule-sets.md) |
+| Als Regelwerk speichern | Save as rule set | to write a plan's rules as a new rule set with a new `id`, and the command "Als Regelwerk speichern…" ("Save as rule set…") with its dialog; the plan stays as it is; see [Rule sets, Save as rule set](rule-sets.md#save-as-rule-set) |
+| Regeln aktualisieren | Update rules | to take the differences of a rule set that the person checks into the plan, the dialog of that name and its command "Regeln aus Regelwerk aktualisieren…" ("Update rules from rule set…"); see [Rule sets, The update](rule-sets.md#the-update) |
+| Regelwerk bearbeiten | Edit rule set | to put a rule set on screen to change it and save it as its next revision, and the open dialog's button of that name; see [Rule sets, The rule set on screen](rule-sets.md#the-rule-set-on-screen) |
+| Vorschaujahr | Preview year | the calendar year a rule set on screen is shown in; for viewing only, never saved and never an undo step; see [Rule sets, On the page](rule-sets.md#on-the-page) |
 | Geräte-Einstellungen; short "Einstellungen" as the dialog's name | Device settings; short "Settings" | personal settings of one device, which the browser remembers: language, mode, view, calendar weeks, alignment by weekday, the switches for the single-key shortcuts and the recovery copies, and half-day times; own color schemes are planned; the [settings dialog](settings.md) changes them; see [What is stored where](files.md#what-is-stored-where) and [Kinds and versions](file-format.md#kinds-and-versions) |
 | wiederherstellen | Restore | to open the plan of a recovery copy again ([Restoring a copy](file-operations.md#restoring-a-copy)) |
 | verwerfen | Discard | to delete a recovery copy ([Discarding](start-screen.md#discarding)) |
@@ -40,7 +44,7 @@ Where space is tight, a short UI label may stand for its term. For example, the 
 | Freizeit nötig | Time off needed | days or parts of days on which the user must be free, for example a Kita closure; see [Time off needed](file-format.md#time-off-needed) |
 | Am Stück frei | Stretch | consecutive days off; see [Cost of a day](counting-model.md#cost-of-a-day) |
 | Brückentag | Bridge day | working day between a holiday and the weekend |
-| Sonderschalter | Local rule | regional exception, for example Augsburger Friedensfest; see [Local rules](holiday-data-format.md#local-rules) |
+| Sonderschalter | Local rule | regional exception, for example Augsburger Friedensfest; its UI label is "örtliche Feiertage" ("local holidays"); see [Local rules](holiday-data-format.md#local-rules) |
 | Zeitraum | Period | the months of a plan, at most 36; see [Plan](file-format.md#plan) |
 | Neuer Plan | New plan | a plan created in the app that was never saved, and the command that creates one; see [New plan](new-plan.md) and [Unsaved state](file-operations.md#unsaved-state) |
 | Planeinstellungen | Plan settings | the terms of the plan on screen that its dialog edits: name, place of work, work week, smallest leave unit, period and allowance; also the name of that undo step; see [Plan settings](plan-settings.md) |

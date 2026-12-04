@@ -10,8 +10,8 @@ import { EditError, applyEdit, type EditFailure, type PlanEdit } from "../../../
 import { LIMITS, utf8Length } from "../../../src/engine/file/limits";
 import { expandSources, planInput } from "../../../src/engine/file/model";
 import { readFile } from "../../../src/engine/file/read";
-import type { Color, FileSource, PlanFile, Template } from "../../../src/engine/file/types";
-import { writeFile } from "../../../src/engine/file/write";
+import type { Color, FileSource, PlanFile, RuleSetFile, Template } from "../../../src/engine/file/types";
+import { toRuleSet, writeFile } from "../../../src/engine/file/write";
 
 const d = dayFromIso;
 /** Node's `btoa`, which the project's lib types lack. */
@@ -159,6 +159,28 @@ describe("applyEdit: settings", () => {
 
     const moved = applied(file, { kind: "settings", range: months("2026-12", "2027-12") });
     expect(moved.contract.week).toBe(file.contract.week);
+  });
+
+  it("settings with state null leaves the country alone", () => {
+    const file = examplePlan();
+    // A plan needs a state; the edit is for a rule set, so the result is checked as one.
+    const cleared = applyEdit(file, { kind: "settings", state: null });
+    const asRuleSet = readFile(writeFile(toRuleSet(cleared, "rs")));
+    expect(asRuleSet.ok && asRuleSet.report).toEqual([]);
+    expect(cleared.contract.region).toEqual({ country: "DE" });
+    expect("state" in cleared.contract.region).toBe(false);
+    expect("options" in cleared.contract.region).toBe(false);
+    expect(cleared.sources).toBe(file.sources);
+    const again = applyEdit(cleared, { kind: "settings", state: null });
+    expect(again.contract).toBe(cleared.contract);
+  });
+
+  it("weekFrom sets the week entry's from", () => {
+    const file = examplePlan();
+    const dated = applied(file, { kind: "settings", week: WEEK, weekFrom: d("2020-01-01") });
+    expect(dated.contract.week).toEqual([{ from: d("2020-01-01"), required: WEEK }]);
+    const both = applied(file, { kind: "settings", week: WEEK, weekFrom: d("2020-01-01"), range: months("2026-12", "2027-12") });
+    expect(both.contract.week).toEqual([{ from: d("2020-01-01"), required: WEEK }]);
   });
 
   it("refuses values the reader refuses, with the file unchanged", () => {
@@ -528,5 +550,34 @@ describe("applyEdit: templates", () => {
     ["templateImages", { kind: "templateImages", id: "nope", images: [] }],
   ] as const)("refuses %s of an unknown id (unknownTemplate)", (_, edit) => {
     expect(refusal(withTemplates(template("t1")), edit)).toBe("unknownTemplate");
+  });
+});
+
+describe("applyEdit: ruleSetUpdate", () => {
+  /** A rule set made from the example plan, with its first rule's note changed and a revision far above the plan's. */
+  function newerRuleSet(file: PlanFile): RuleSetFile {
+    const ref = file.ruleSet;
+    if (ref === undefined) throw new Error("the example plan has no ruleSet");
+    const made = toRuleSet(file, ref.id);
+    const [first, ...rest] = made.contract.rules;
+    if (first === undefined) throw new Error("the example plan has no rule");
+    return { ...made, revision: ref.revision + 1, contract: { ...made.contract, rules: [{ ...first, note: "neu" }, ...rest] } };
+  }
+
+  it("ruleSetUpdate goes through applyEdit", () => {
+    const file = examplePlan();
+    const ruleSet = newerRuleSet(file);
+    const key = `rule:${ruleSet.contract.rules[0]?.id ?? ""}` as const;
+    const updated = applied(file, { kind: "ruleSetUpdate", ruleSet, chosen: [key] });
+    expect(updated.contract.rules[0]?.note).toBe("neu");
+    expect(updated.ruleSet?.revision).toBe(ruleSet.revision);
+    expect(updated.plan).toBe(file.plan);
+  });
+
+  it("refuses noChoice", () => {
+    const file = examplePlan();
+    const ruleSet = newerRuleSet(file);
+    const same = { ...file, ruleSet: { ...(file.ruleSet as NonNullable<PlanFile["ruleSet"]>), revision: ruleSet.revision } };
+    expect(refusal(same, { kind: "ruleSetUpdate", ruleSet, chosen: [] })).toBe("noChoice");
   });
 });

@@ -18,7 +18,7 @@ SPDX-License-Identifier: EUPL-1.2
   import { fileCommands } from "./commands.svelte.ts";
   import { entrySentence, refusalSentence, subjectText } from "./entries.ts";
   import { baseName } from "./names.ts";
-  import { restorable } from "./opening.ts";
+  import { restorable, ruleSetOffer } from "./opening.ts";
 
   // The open dialog (docs/dev/en/reference/file-operations.md): reading, checking, then the list or the refusal, and
   // within a New run the page that says a plan file is no rule set. A recovery copy opens in the same steps.
@@ -33,10 +33,13 @@ SPDX-License-Identifier: EUPL-1.2
   const words = $derived({ t: (key: string, args?: Record<string, string | number>) => i18n.t(key, args), locale: i18n.locale });
   /** A plan with an Error: the choice is Cancel or "Open without these parts". */
   const withErrors = $derived(stage?.step === "list" && stage.kind === "plan" && stage.list.counts.error > 0);
-  /** A rule set's list: the choice is Cancel or a plan from it. */
-  const ruleSet = $derived(stage?.step === "list" && stage.kind === "ruleSet");
-  /** A rule set with an Error: Cancel takes the focus, as for a plan with an Error. */
-  const ruleSetErrors = $derived(stage?.step === "list" && stage.kind === "ruleSet" && stage.list.counts.error > 0);
+  /**
+   * A rule set's list: the choice is Cancel, editing it and, primary, a plan from it; within a New run Cancel or a plan.
+   * With an Error, both leave its parts out, and Cancel takes the focus, as for a plan with an Error.
+   */
+  const offered = $derived(ruleSetOffer(stage, app.newRun !== undefined));
+  const ruleSet = $derived(offered !== undefined);
+  const ruleSetErrors = $derived(offered?.errors === true);
 
   const title = $derived.by(() => {
     if (stage?.copy === undefined) return i18n.t("open.title", { hasName: stage?.name ? "yes" : "no", name: stage?.name ?? "" });
@@ -167,7 +170,7 @@ SPDX-License-Identifier: EUPL-1.2
       <p>{stage.copy === undefined ? i18n.t("open.withoutNote") : i18n.t("restore.open.withoutNote")}</p>
     {/if}
     {#if ruleSet}
-      <p>{i18n.t("open.ruleSet", { errors: ruleSetErrors ? "yes" : "no" })}</p>
+      <p>{i18n.t("open.ruleSet", { errors: ruleSetErrors ? "yes" : "no", edit: offered?.edit === true ? "yes" : "no" })}</p>
     {/if}
   {:else if offer !== undefined}
     {#if offer.state === "gone"}
@@ -213,10 +216,16 @@ SPDX-License-Identifier: EUPL-1.2
       <Button variant="primary" onclick={accept}>{stage?.copy === undefined ? i18n.t("open.openWithout") : i18n.t("restore.open.without")}</Button>
     {:else if ruleSetErrors}
       <Button bind:element={first} onclick={() => app.cancelOpen()}>{i18n.t("open.cancel")}</Button>
-      <Button variant="primary" onclick={() => app.acceptOpen()}>{i18n.t("open.createWithout")}</Button>
+      {#if offered?.edit === true}
+        <Button ariaDisabled={app.editingRuleSet} onclick={() => app.editRuleSet()}>{i18n.t("open.editWithout")}</Button>
+      {/if}
+      <Button variant="primary" ariaDisabled={app.editingRuleSet} onclick={() => app.acceptOpen()}>{i18n.t("open.createWithout")}</Button>
     {:else if ruleSet}
       <Button onclick={() => app.cancelOpen()}>{i18n.t("open.cancel")}</Button>
-      <Button bind:element={first} variant="primary" onclick={() => app.acceptOpen()}>{i18n.t("open.createPlan")}</Button>
+      {#if offered?.edit === true}
+        <Button ariaDisabled={app.editingRuleSet} onclick={() => app.editRuleSet()}>{i18n.t("open.editRuleSet")}</Button>
+      {/if}
+      <Button bind:element={first} variant="primary" ariaDisabled={app.editingRuleSet} onclick={() => app.acceptOpen()}>{i18n.t("open.createPlan")}</Button>
     {:else if offer !== undefined}
       <Button describedby={offerIds} onclick={(event: MouseEvent) => choose(event, () => app.cancelOpen())}>{i18n.t("open.cancel")}</Button>
       <Button bind:element={fileButton} variant={restoreFirst ? "default" : "primary"} describedby={offerIds} onclick={(event: MouseEvent) => choose(event, () => app.acceptOpen())}><span class="long">{i18n.t("restore.page.file")}</span></Button>

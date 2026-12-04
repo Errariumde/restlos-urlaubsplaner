@@ -11,6 +11,10 @@ Jeder Aufruf beginnt von vorn: Keine Zeile ist offen, und keine Ablehnung ersche
 
 War im Dialog [Neuer Plan](new-plan#period) das Kästchen {ui:new.sources.after} angekreuzt, öffnet sich der Dialog nach dem Anlegen mit dem neuen Plan. Ein Absatz sagt dann, dass der Plan noch nicht gespeichert ist. Nach einem Plan aus einem Regelwerk mit Quellen sagt er auch, wie viele Quellen aus dem Regelwerk kommen.
 
+Das Aktualisieren aus einem Regelwerk kann die Art und die Einträge einer Quelle ändern. Ihren Namen, ihre Farbe und ihre Sichtbarkeit behält sie ([Regeln aus einem Regelwerk aktualisieren](rule-sets#update)).
+
+Mit einem Regelwerk auf dem Bildschirm öffnet {ui:toolbar.planSources} im Menü {ui:toolbar.ruleSet} den Dialog für die Quellen des Regelwerks ([Ein Regelwerk bearbeiten](rule-sets#edit)). Er hat kein {ui:sources.other.add} und keine Bedeutung „Freizeit nötig“, denn ein Regelwerk enthält keinen eigenen Urlaub einer Person. Die Monate zum Lesen richten sich nach dem Vorschaujahr. Die Hinweise zu den Bedeutungen sprechen vom Betrieb und vom Kontingent, nicht von der Person, die plant.
+
 ## Die Liste {#list}
 
 Zuerst kommen die Schaltflächen für eine neue Quelle:

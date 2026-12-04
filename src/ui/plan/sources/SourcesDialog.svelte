@@ -35,7 +35,8 @@ SPDX-License-Identifier: EUPL-1.2
   // The Kalenderquellen dialog (docs/dev/en/reference/calendar-sources.md): the plan's calendar sources, one row
   // each, edited row by row, each action one edit of the plan on screen, and the add buttons with the pages they
   // open, and a row's export page. Its live line states each action's result; when the dialog closes, the hint line
-  // shows the last one.
+  // shows the last one. For the rule set on screen there is no "Urlaub aus anderem Plan…": a rule set holds no
+  // one's own leave; the iCal import's meanings and texts say so too (`IcsPageState`).
 
   interface Props {
     open: boolean;
@@ -93,6 +94,7 @@ SPDX-License-Identifier: EUPL-1.2
       add: (choices, setup, names) => app.icsAdd(choices, setup, names),
       t: (key, args) => i18n.t(key, args),
       locale: () => i18n.locale,
+      ruleSet: () => app.state?.meta.kind === "ruleSet",
     },
     page,
   );
@@ -157,6 +159,8 @@ SPDX-License-Identifier: EUPL-1.2
   const adderElements: Record<string, HTMLButtonElement | undefined> = $state({});
 
   const sources = $derived(page.sources);
+  /** The rule set on screen: no way to add another plan's leave. */
+  const ruleSet = $derived(app.state?.meta.kind === "ruleSet");
 
   /** The help's section for the page that shows; the list opens the topic at its title. */
   const HELP_ANCHORS: Record<Exclude<SourcesPageName, "list">, HelpAnchor<"calendar-sources">> = { ics: "ics", other: "other", export: "export" };
@@ -168,7 +172,7 @@ SPDX-License-Identifier: EUPL-1.2
   const adders: readonly Adder[] = $derived([
     { key: "ics", label: i18n.t("sources.ics.add"), onclick: () => icsInput?.click(), describedby: sources.length === 0 ? emptyId : undefined },
     ...(ics.againFile === undefined ? [] : [{ key: "again", label: i18n.t("sources.ics.again", { file: ics.againFile }), onclick: () => ics.again() }]),
-    { key: "other", label: i18n.t("sources.other.add"), onclick: () => otherInput?.click(), describedby: otherHintId },
+    ...(ruleSet ? [] : [{ key: "other", label: i18n.t("sources.other.add"), onclick: () => otherInput?.click(), describedby: otherHintId }]),
   ]);
 
   /** What describes the other plan's primary action: the line of "Ersetzen" and the notices. */
@@ -307,13 +311,15 @@ SPDX-License-Identifier: EUPL-1.2
     <!-- Only while open: the closed dialog keeps its content, and the page's own file input is the only one then. -->
     {#if open}
       <input bind:this={icsInput} type="file" accept=".ics,text/calendar" hidden onchange={picked((file) => ics.pick(file))} />
-      <input
-        bind:this={otherInput}
-        type="file"
-        accept=".urlaub.json,.json,application/json,.ics,text/calendar"
-        hidden
-        onchange={picked((file) => other.pick(file))}
-      />
+      {#if !ruleSet}
+        <input
+          bind:this={otherInput}
+          type="file"
+          accept=".urlaub.json,.json,application/json,.ics,text/calendar"
+          hidden
+          onchange={picked((file) => other.pick(file))}
+        />
+      {/if}
     {/if}
     <!-- While a picked file is read, the whole add area is unavailable, so what the page then shows is that read. Only
          for a moment, so its buttons use aria-disabled and keep the focus; at 50 sources they are disabled. -->
@@ -329,19 +335,21 @@ SPDX-License-Identifier: EUPL-1.2
           {adder.label}
         </Button>
       {/each}
-      <p id={otherHintId} class="field-hint">{i18n.t("sources.other.hint")}</p>
+      {#if !ruleSet}
+        <p id={otherHintId} class="field-hint">{i18n.t("sources.other.hint")}</p>
+      {/if}
       {#if page.full}
-        <p id={fullId} class="field-hint">{i18n.t("sources.full", { max: formatNumber(LIMITS.sources, i18n.locale) })}</p>
+        <p id={fullId} class="field-hint">{i18n.t("sources.full", { max: formatNumber(LIMITS.sources, i18n.locale), doc: ruleSet ? "ruleSet" : "plan" })}</p>
       {/if}
     </div>
     {#if sources.length === 0}
-      <p id={emptyId}>{i18n.t("sources.empty")}</p>
+      <p id={emptyId}>{i18n.t("sources.empty", { doc: ruleSet ? "ruleSet" : "plan" })}</p>
     {:else}
       <fieldset class="list">
         <legend class="field-label">{i18n.t("sources.list")}</legend>
         <ul>
           {#each sources as source, index (source.id)}
-            <SourceRow {source} {index} count={sources.length} {page} onexport={(id: string) => exp.open(id)} />
+            <SourceRow {source} {index} count={sources.length} {page} {ruleSet} onexport={(id: string) => exp.open(id)} />
           {/each}
         </ul>
       </fieldset>

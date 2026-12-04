@@ -44,7 +44,7 @@ Woher die Tagesregeln eines Plans kommen:
 - **Der nächste Zeitraum:** Der Plan für den nächsten Zeitraum übernimmt die Tagesregeln des Plans auf dem Bildschirm ([Nächster Zeitraum](new-plan#next-period)).
 - **Von Hand:** Eine Tagesregel lässt sich in die Liste `rules` einer Plandatei oder eines Regelwerks schreiben.
 
-Kein anderer Dialog legt eine Tagesregel an oder ändert sie: Die [Planeinstellungen](plan-settings) ändern keine Tagesregeln, und Regelwerke bearbeitet restlos nicht. Nach dem Öffnen einer Datei listet die Prüfung wahrscheinliche Fehler in ihren Tagesregeln und in den Einträgen ihrer Kalenderquellen mit einer Datumsregel oder einem Zeitraum als Warnungen, etwa eine Regel, die auf keinen Tag zutrifft ([Eine Datei öffnen](files#open)).
+Kein anderer Dialog legt eine Tagesregel an oder ändert sie: Die [Planeinstellungen](plan-settings) ändern keine Tagesregeln, und ein Regelwerk auf dem Bildschirm tut das auch nicht ([Ein Regelwerk bearbeiten](rule-sets#edit)). Nach dem Öffnen einer Datei listet die Prüfung wahrscheinliche Fehler in ihren Tagesregeln und in den Einträgen ihrer Kalenderquellen mit einer Datumsregel oder einem Zeitraum als Warnungen, etwa eine Regel, die auf keinen Tag zutrifft ([Eine Datei öffnen](files#open)).
 
 Im Kalender hat ein Arbeitstag, den eine Tagesregel ganz frei macht, den Hintergrund {ui:legend.free}. Ein Tag mit einem Soll über 0 und unter einem ganzen Tag hat den Hintergrund {ui:legend.halfRequired}. Pflichturlaub hat Streifen. Das Tagesdetail nennt jede Tagesregel des Tages mit ihrem Namen, sonst mit ihrer ID, und mit ihrem Wert ([Gründe](day-detail#reasons)).
 

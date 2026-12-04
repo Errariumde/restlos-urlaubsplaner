@@ -25,6 +25,7 @@ import { Session } from "../../../src/ui/worker/session.ts";
 import { readZip } from "../../export/typst/zip-reader.ts";
 import { openPlan } from "../../fixtures/open-plan.ts";
 import example from "../../../examples/plans/beispiel-gmbh-2027.urlaub.json?raw";
+import ruleSetText from "../../../examples/rules/beispiel-gmbh.regeln.json?raw";
 
 const catalog: Catalog = de;
 const t = (key: string, args?: Record<string, unknown>): string => String(new IntlMessageFormat(catalog[key] ?? key, "de").format(args as never));
@@ -55,10 +56,21 @@ const settle = async (): Promise<void> => {
   for (let turn = 0; turn < 20; turn++) await new Promise<void>((resolve) => (globalThis as unknown as { setTimeout(run: () => void): void }).setTimeout(resolve));
 };
 
-/** The page on a session of the example plan; `edits` are its edits, `exported` and `starters` its downloads. */
-function setup(text = example) {
+/** A session holding the example rule set on screen, previewed in 2027, and its state. */
+function editing(session: Session) {
+  if (session.open(ruleSetText, false).kind !== "ruleSet") throw new Error("Not a rule set");
+  const opened = session.editRuleSet(2027);
+  if (opened.kind !== "plan") throw new Error("Not opened");
+  return opened.state;
+}
+
+/**
+ * The page on a session of the example plan, or with `ruleSet` of the example rule set on screen as the Vorlagen
+ * dialog shows it; `edits` are its edits, `exported` and `starters` its downloads.
+ */
+function setup(text = example, ruleSet = false) {
   const session = new Session();
-  let state = openPlan(session, text, true);
+  let state = ruleSet ? editing(session) : openPlan(session, text, true);
   const edits: TemplateEdit[] = [];
   const exported: { sheet: PrintSheet; name: string }[] = [];
   const starters: string[] = [];
@@ -118,10 +130,11 @@ function setup(text = example) {
     lang: () => "de",
     t,
     locale: () => "de",
+    ...(ruleSet ? { ruleSet: () => true } : {}),
   });
   page.reset();
   page.show();
-  return { page, edits, exported, starters, world, real, session, templates: () => state.meta.templates };
+  return { page, edits, exported, starters, world, real, session, templates: () => state.meta.templates, state: () => state };
 }
 
 /** Loads the built-in overview's text as the file `name`. */
@@ -197,7 +210,7 @@ describe("loading a template", () => {
     );
     await loadOverview(page, "b.typ", OVERVIEW.replace("name=Leave overview", "name=B"));
     expect(page.warning).toMatch(/^Die Vorlagen sind in deinem Plan gespeichert\. Typst führt sie aus: Sie können Dateien im selben Ordner lesen/);
-    expect(t("typ.loadHelp")).toBe("Lade hier eine Vorlagendatei (.typ), etwa die geänderte template-starter.typ aus der Startvorlage. Danach wählst du sie unter „Vorlage“ in „Mit Typst als PDF“.");
+    expect(t("typ.loadHelp", { doc: "plan" })).toBe("Lade hier eine Vorlagendatei (.typ), etwa die geänderte template-starter.typ aus der Startvorlage. Danach wählst du sie unter „Vorlage“ in „Mit Typst als PDF“.");
   });
 
   it("asks to replace a template of the same name, with the focus on Abbrechen; Ersetzen replaces it and keeps its id", async () => {
@@ -444,6 +457,56 @@ describe("removing", () => {
     expect(page.focus).toEqual({ row: a, control: "name" });
     await page.remove(a);
     expect(page.focus).toBe("load");
+  });
+});
+
+describe("a rule set's templates", () => {
+  it("are loaded as an edit of the rule set on screen, which can be undone and counts as a change", async () => {
+    const { page, templates, edits, state } = setup(example, true);
+    expect(state().meta.kind).toBe("ruleSet");
+    await loadOverview(page);
+    expect(edits).toMatchObject([{ kind: "templateAdd" }]);
+    expect(templates().map((one) => one.name)).toEqual(["Leave overview"]);
+    expect(state()).toMatchObject({ meta: { kind: "ruleSet" }, canUndo: true, changed: true });
+    expect(page.live).toBe("„Leave overview“ geladen. In einem Plan aus dem Regelwerk wählst du sie unter „Vorlage“ in „Mit Typst als PDF“.");
+  });
+
+  it("have no project export: the page says so, and an export does nothing", async () => {
+    const { page, templates, exported } = setup(example, true);
+    expect(page.exports).toBe(false);
+    expect(setup().page.exports).toBe(true);
+    await loadOverview(page);
+    await page.exportRow(templates()[0]!.id, 1);
+    expect(exported).toEqual([]);
+    expect(page.live).toBe("„Leave overview“ geladen. In einem Plan aus dem Regelwerk wählst du sie unter „Vorlage“ in „Mit Typst als PDF“.");
+  });
+
+  it("speak of the rule set, not of a plan", async () => {
+    const { page, templates, world } = setup(example, true);
+    expect(page.doc).toBe("ruleSet");
+    expect(setup().page.doc).toBe("plan");
+    expect(page.loadHelp).toBe("Lade hier eine Vorlagendatei (.typ), etwa die geänderte template-starter.typ aus der Startvorlage. In einem Plan aus dem Regelwerk wählst du sie danach unter „Vorlage“ in „Mit Typst als PDF“.");
+    expect(setup().page.loadHelp).toBe(t("typ.loadHelp", { doc: "plan" }));
+    await loadOverview(page);
+    expect(page.warning).toBe(
+      "Die Vorlage ist im Regelwerk gespeichert. Typst führt sie aus: Sie kann Dateien im selben Ordner lesen und ins PDF schreiben. Nimm nur Vorlagen, denen du vertraust, und einen neuen, leeren Ordner.",
+    );
+    expect(t("typ.removeConfirm", { name: "A", doc: page.doc })).toBe("Vorlage „A“ entfernen? Du kannst es danach im Regelwerk rückgängig machen.");
+    expect(t("typ.replaceConfirm", { name: "A", doc: page.doc })).toBe("Das Regelwerk hat schon eine Vorlage „A“. Durch die geladene Datei ersetzen? Ihre Bilder bleiben.");
+    const id = templates()[0]!.id;
+    world.refuse = "unknownTemplate";
+    page.askRemove(id);
+    await page.remove(id);
+    expect(page.refusal).toBe("Die Vorlage „Leave overview“ gibt es im Regelwerk nicht mehr.");
+    world.refuse = "templates";
+    await loadOverview(page, "b.typ", OVERVIEW.replace("name=Leave overview", "name=B"));
+    expect(page.refusal).toBe("Ein Regelwerk hat höchstens 20 Vorlagen. Entferne eine, um eine neue zu laden.");
+    world.refuse = "fileBytes";
+    await loadOverview(page, "c.typ", OVERVIEW.replace("name=Leave overview", "name=C"));
+    expect(page.refusal).toBe("Damit wäre das Regelwerk zu groß, um es wieder zu öffnen.");
+    world.refuse = "template";
+    await loadOverview(page, "d.typ", OVERVIEW.replace("name=Leave overview", "name=D"));
+    expect(page.refusal).toBe("d.typ besteht die Prüfung der Regelwerksdatei nicht.");
   });
 });
 

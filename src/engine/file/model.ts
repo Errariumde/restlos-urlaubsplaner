@@ -98,16 +98,17 @@ export function planInput(file: PlanFile): PlanInput {
   if (!Object.hasOwn(countries, region.country)) throw new RangeError("Unknown country");
   const country = countries[region.country];
   if (!country) throw new RangeError("Unknown country");
-  if (region.state === undefined) throw new RangeError("The region needs a state");
   const window = computationWindow(file.plan.range);
   const sources = expandSources(file.sources, window.from, window.to);
   if (sources === null) throw new RangeError("The sources exceed the day limit");
   return {
     country,
     contract: {
-      region: region.options === undefined
-        ? { country: region.country, state: region.state }
-        : { country: region.country, state: region.state, options: region.options },
+      region: {
+        country: region.country,
+        ...(region.state !== undefined && { state: region.state }),
+        ...(region.options !== undefined && { options: region.options }),
+      },
       week: file.contract.week,
       rules: file.contract.rules.map(counted),
     },

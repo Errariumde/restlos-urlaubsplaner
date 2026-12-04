@@ -74,7 +74,8 @@ export interface CountryData {
 
 export interface RegionSelection {
   readonly country: string;
-  readonly state: string;
+  /** Without a state, only the rules with `regions: "all"` apply, and no option may be set. */
+  readonly state?: string;
   readonly options?: Readonly<Record<string, boolean>>;
 }
 

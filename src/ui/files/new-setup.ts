@@ -57,6 +57,11 @@ function yearsBetween(first: number, last: number, top: number): number[] {
   return years;
 }
 
+/** `years` with `chosen` added in order, so a year chosen outside them still shows in a year select. */
+export function yearsWith(years: readonly number[], chosen: number): number[] {
+  return years.includes(chosen) ? [...years] : [...years, chosen].sort((a, b) => a - b);
+}
+
 /**
  * The years the period step offers for a preset and for a custom period's first month: this year −1 to this year
  * +3, as far as a period may start (the year and the January after must both be readable).

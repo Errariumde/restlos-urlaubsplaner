@@ -11,6 +11,10 @@ Every opening starts afresh: no row is open, and no refusal shows. A line under 
 
 When the box {ui:new.sources.after} was checked in the dialog [New plan](new-plan#period), the dialog opens on the new plan after it is created. A paragraph then says that the plan is not saved yet. After a plan from a rule set with sources, it also says how many sources come from the rule set.
 
+An update from a rule set can change a source's type and entries. It keeps the source's name, color and visibility ([Update rules from a rule set](rule-sets#update)).
+
+With a rule set on screen, {ui:toolbar.planSources} in the menu {ui:toolbar.ruleSet} opens the dialog for the rule set's sources ([Edit a rule set](rule-sets#edit)). It has no {ui:sources.other.add} and no meaning "Time off needed", since a rule set holds no one's own leave. The months to read follow the preview year. The meanings' hints speak of the employer and the allowance, not of the person who plans.
+
 ## The list {#list}
 
 The buttons for a new source come first:

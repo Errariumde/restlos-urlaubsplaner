@@ -3,8 +3,8 @@
 
 // The ways a file comes in, on both screens (docs/dev/en/reference/file-operations.md, "Open"): an Open button,
 // Ctrl+O with the Open dialog, and a drop. With unsaved changes each asks first ("Unsaved changes"). And the ways
-// it goes out on the main screen: Save, Save as and Ctrl+S ("Save" and "Save as"). And Close and New, which also ask
-// first.
+// it goes out on the main screen: Save, Save as and Ctrl+S ("Save" and "Save as"), and the dialog "Als Regelwerk
+// speichern" (docs/dev/en/reference/rule-sets.md, "The dialog"). And Close and New, which also ask first.
 import { flushSync } from "svelte";
 import { i18n } from "../i18n/i18n.svelte.ts";
 import type { CopyRow } from "../recovery/list.ts";
@@ -22,6 +22,8 @@ export const CHOOSE_DIALOG_ID = "open-choose";
  */
 export interface Prompt {
   readonly next: "open" | "close" | "new";
+  /** What has the changes, which the text names: the plan or the rule set on screen. */
+  readonly kind: "plan" | "ruleSet";
   /** "Don't save" puts the plan's copy back as it was restored, which the text says. */
   readonly restored: boolean;
   readonly then: () => void;
@@ -35,13 +37,20 @@ class FileCommands {
   choosing = $state(false);
   /** The prompt over unsaved changes shows. */
   prompt = $state.raw<Prompt | undefined>(undefined);
-  /** Where the focus goes when the Open dialog or the prompt closes. */
+  /** The dialog "Als Regelwerk speichern" shows. */
+  saveRuleSetOpen = $state(false);
+  /** Where the focus goes when the Open dialog, the prompt or the dialog "Als Regelwerk speichern" closes. */
   opener: HTMLElement | undefined;
   /**
    * What a cancel of the open picker goes on with: back to New's ways-in page during a New run, else nothing. Every
    * pick sets it, so a cancel the browser never reported doesn't carry over to the next pick.
    */
   #onCancel: (() => void) | undefined;
+  /**
+   * Where the file input's next file goes in place of an open, such as the rule set of "Regeln aus Regelwerk
+   * aktualisieren…" (`readThroughInput`); every pick sets it, so the next Open opens its file again.
+   */
+  #onFile: ((file: FileLike) => void) | undefined;
 
   /** An Open button's click. Call it inside the click: the browser opens a picker only for a user action. */
   openButton(opener: HTMLElement): void {
@@ -91,6 +100,17 @@ class FileCommands {
   saveAs(opener: HTMLElement): void {
     this.opener = opener;
     if (!this.#busy()) void app.save("saveAs");
+  }
+
+  /** "Als Regelwerk speichern…": the dialog opens on the plan on screen, the example too; nothing happens without one. */
+  openSaveRuleSet(opener: HTMLElement): void {
+    if (app.state === undefined) return;
+    this.opener = opener;
+    this.saveRuleSetOpen = true;
+  }
+
+  closeSaveRuleSet(): void {
+    this.saveRuleSetOpen = false;
   }
 
   /** Ctrl+S: Save, inside the key press, which counts as a user action as a click does. */
@@ -146,20 +166,37 @@ class FileCommands {
     this.#pick(back === undefined ? undefined : () => app.startNew({ back }));
   }
 
-  /** The file input's change: the picked file opens; a change without one counts as a cancel. */
+  /**
+   * Clicks the page's file input, inside the click that asked for it, for a file that `onFile` reads rather than
+   * opens. The page keeps one file input, outside every dialog; a cancel changes nothing.
+   */
+  readThroughInput(onFile: (file: FileLike) => void): void {
+    this.#onCancel = undefined;
+    this.#onFile = onFile;
+    this.input?.click();
+  }
+
+  /** The file input's change: the picked file opens, or goes where `readThroughInput` said; a change without one counts as a cancel. */
   inputPicked(file: FileLike | undefined): void {
     if (file === undefined) {
       this.inputCancelled();
       return;
     }
     this.#onCancel = undefined;
-    void app.openFile({ file });
+    const onFile = this.#onFile;
+    this.#onFile = undefined;
+    if (onFile !== undefined) onFile(file);
+    else void app.openFile({ file });
   }
 
   /** The file input's cancel: the picker closed without a file. */
   inputCancelled(): void {
     const cancel = this.#onCancel;
     this.#onCancel = undefined;
+    if (this.#onFile !== undefined) {
+      this.#onFile = undefined;
+      return;
+    }
     app.recovery?.keep();
     cancel?.();
   }
@@ -237,7 +274,8 @@ class FileCommands {
     if (this.#busy()) return;
     // "Don't save" counts for one command only.
     app.recovery?.keep();
-    if (app.state?.changed === true) this.prompt = { next, restored: app.recovery?.putsBack ?? false, then, afterSave };
+    const state = app.state;
+    if (state?.changed === true) this.prompt = { next, kind: state.meta.kind === "ruleSet" ? "ruleSet" : "plan", restored: app.recovery?.putsBack ?? false, then, afterSave };
     else then();
   }
 
@@ -260,6 +298,7 @@ class FileCommands {
   #pick(onCancel?: () => void): void {
     const input = this.input;
     this.#onCancel = onCancel;
+    this.#onFile = undefined;
     if (!hasFilePicker(window)) {
       input?.click();
       return;

@@ -7,7 +7,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 The dialog {ui:plan.settings.title} changes the terms of the plan on screen: its name, its place of work, its working time, its smallest leave unit, its period and its allowance. {ui:toolbar.planSettings} in the menu {ui:toolbar.plan}, or in {ui:toolbar.more} on the compact toolbar, opens it. The fields for the place, the working time and the period are those of the dialog [New plan](new-plan), with the differences below. While the dialog is open, the main screen's [keyboard shortcuts](keyboard-shortcuts) wait.
 
-Every opening starts from the plan. No value is marked as coming from a rule set, since a plan's terms are its own. When its data takes longer than 300 ms, the dialog shows {ui:new.loading}. When it can't start, an alert says so, and {ui:dialog.cancel} is the only button besides the help button.
+Every opening starts from the plan. No value is marked as coming from a rule set, since a plan's terms are its own. {ui:toolbar.updateRules} takes a rule set's values into the plan ([Update rules from a rule set](rule-sets#update)). When its data takes longer than 300 ms, the dialog shows {ui:new.loading}. When it can't start, an alert says so, and {ui:dialog.cancel} is the only button besides the help button.
 
 ## Name {#name}
 
@@ -68,3 +68,11 @@ A box above the buttons says what {ui:plan.settings.apply} would do to the plan'
 While {ui:plan.settings.apply} waits for the plan, both buttons are disabled. While a save runs, {ui:plan.settings.apply} is disabled, and it is enabled again once the save ends.
 
 {ui:dialog.cancel} and Escape close the dialog and change nothing. When the dialog closes, the focus goes back to {ui:toolbar.plan} or {ui:toolbar.more}, the button that opened it.
+
+## A rule set {#rule-set}
+
+With a rule set on screen, {ui:toolbar.ruleSetSettings} in the menu {ui:toolbar.ruleSet}, or in {ui:toolbar.more} on the compact toolbar, opens this dialog as {ui:plan.settings.ruleSetTitle} ([Edit a rule set](rule-sets#edit)). It has the name, the place of work and the working time, without the period, the allowance and the warnings.
+
+- **State:** the first choice is {ui:new.place.noStateChoice}. Its hint says that only the nationwide holidays apply and that a new plan from the rule set asks for the state. Without a state, no local holidays show.
+- **Work week:** it starts from the week that applies on 1 January of the preview year. A rule set with dated work weeks shows a line that counts them. A changed weekday makes the changed week apply to all days.
+- **Apply:** one undo step. The hint line says that the rule set settings changed, without days left.

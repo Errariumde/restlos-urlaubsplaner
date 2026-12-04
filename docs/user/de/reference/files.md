@@ -41,10 +41,10 @@ Die Liste zeigt höchstens 500 Einträge. Eine letzte Zeile zählt dann die nich
 | --- | --- | --- | --- |
 | ein Plan mit mindestens einem Fehler | die Teile mit einem Fehler werden nicht geladen, und beim Speichern fehlen sie in der Datei | {ui:open.cancel}, {ui:open.openWithout} | {ui:open.cancel} |
 | ein Plan ohne Fehler | keiner | {ui:open.ok} | {ui:open.ok} |
-| ein Regelwerk mit mindestens einem Fehler | der Hinweis zu Regelwerken, beginnend damit, dass die Teile mit einem Fehler nicht übernommen werden | {ui:open.cancel}, {ui:open.createWithout} | {ui:open.cancel} |
-| ein Regelwerk ohne Fehler | der Hinweis zu Regelwerken | {ui:open.cancel}, {ui:open.createPlan} | {ui:open.cancel} |
+| ein Regelwerk mit mindestens einem Fehler | der Hinweis zu Regelwerken, beginnend damit, dass die Teile mit einem Fehler nicht übernommen werden | {ui:open.cancel}, {ui:open.editWithout}, {ui:open.createWithout} | {ui:open.cancel} |
+| ein Regelwerk ohne Fehler | der Hinweis zu Regelwerken | {ui:open.cancel}, {ui:open.editRuleSet}, {ui:open.createPlan} | {ui:open.cancel} |
 
-Bei einer Datei mit einem Fehler liegt der Fokus auf {ui:open.cancel}. Sonst liegt er auf {ui:open.ok} oder {ui:open.createPlan}. {ui:open.openWithout} und {ui:open.ok} öffnen den Plan oder führen zuerst zur [Seite für eine Wiederherstellungskopie](#recovery-copy).
+In einem Durchlauf des Dialogs Neuer Plan hat ein Regelwerk kein {ui:open.editRuleSet} und kein {ui:open.editWithout}. Bei einer Datei mit einem Fehler liegt der Fokus auf {ui:open.cancel}. Sonst liegt er auf {ui:open.ok} oder {ui:open.createPlan}. {ui:open.openWithout} und {ui:open.ok} öffnen den Plan oder führen zuerst zur [Seite für eine Wiederherstellungskopie](#recovery-copy).
 
 Nach {ui:open.openWithout} gilt der Plan bis zum ersten Speichern als geändert. Er hat keinen Zugriff auf die geöffnete Datei, also fragt ein Browser mit Speicherdialog, wohin gespeichert wird. Dieser Speicherdialog kann die geöffnete Datei überschreiben.
 
@@ -52,10 +52,13 @@ Eine Wiederherstellungskopie mit einem Fehler hat die Schaltflächen {ui:open.ca
 
 ### Regelwerke
 
-Ein Regelwerk durchläuft dieselben zwei Schritte und zeigt dieselbe Liste, ohne {ui:open.openWithout}. Nach der Liste kommt ein Hinweis. Er sagt, dass die Datei ein Regelwerk ist und daraus ein Plan angelegt werden kann. Er sagt auch, dass restlos Regelwerke nicht bearbeiten kann. Ein Regelwerk ohne Einträge zeigt nur den Hinweis.
+Ein Regelwerk durchläuft dieselben zwei Schritte und zeigt dieselbe Liste, ohne {ui:open.openWithout}. Nach der Liste kommt ein Hinweis. Er sagt, dass die Datei ein Regelwerk ist und {ui:open.createPlan} daraus einen Urlaubsplan macht. Er sagt auch, dass {ui:open.editRuleSet} die Regeln selbst ändert, für alle, die das Regelwerk bekommen. Ein Regelwerk ohne Einträge zeigt nur den Hinweis.
 
-- **{ui:open.createPlan} und {ui:open.createWithout}:** schließen den Dialog und öffnen den Dialog [Neuer Plan](new-plan#rule-set) mit dem Regelwerk. Der Plan auf dem Bildschirm bleibt, bis der neue Plan angelegt ist.
+- **{ui:open.createPlan} und {ui:open.createWithout}:** schließen den Dialog und öffnen den Dialog [Neuer Plan](new-plan#rule-set) mit dem Regelwerk. Der Plan auf dem Bildschirm bleibt, bis der neue Plan angelegt ist. {ui:open.createPlan} hat den Fokus.
+- **{ui:open.editRuleSet} und {ui:open.editWithout}:** zeigen das Regelwerk an Stelle des Plans auf dem Bildschirm, um es zu ändern und seine nächste Revision zu speichern ([Ein Regelwerk bearbeiten](rule-sets#edit)). In einem Durchlauf des Dialogs Neuer Plan dient das Regelwerk nur einem Plan, und diese Knöpfe fehlen.
 - **{ui:open.cancel} und Escape:** schließen den Dialog, und der Bildschirm davor bleibt.
+
+Ein Regelwerk entsteht aus einem Plan mit {ui:toolbar.saveRuleSet} ([Als Regelwerk speichern](rule-sets#save-as-rule-set)). Ein Regelwerk auf dem Bildschirm wird als seine nächste Revision gespeichert ([Ein Regelwerk bearbeiten](rule-sets#edit)). Ein Plan übernimmt die Änderungen eines späteren Regelwerks mit {ui:toolbar.updateRules} ([Regeln aus einem Regelwerk aktualisieren](rule-sets#update)).
 
 ### Aus dem Dialog Neuer Plan
 

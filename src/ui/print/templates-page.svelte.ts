@@ -67,6 +67,11 @@ export interface TemplatesDeps {
   readonly lang: () => string;
   readonly t: Translate;
   readonly locale: () => Locale;
+  /**
+   * The templates are a rule set's, in the dialog "Vorlagen" (docs/dev/en/reference/print.md, "The Vorlagen dialog"):
+   * the texts speak of the rule set, and the rows have no project export. Unset: a plan's.
+   */
+  readonly ruleSet?: () => boolean;
 }
 
 /** The type of an image file by its extension, in any case; undefined for another. */
@@ -135,10 +140,25 @@ export class TemplatesPageState {
     return textFor(template.name, this.#deps.lang());
   }
 
+  /** Whose templates the texts speak of: a rule set's or a plan's. */
+  get doc(): "ruleSet" | "plan" {
+    return this.#deps.ruleSet?.() === true ? "ruleSet" : "plan";
+  }
+
+  /** A row has "Als Projekt exportieren": a plan's templates, not a rule set's, which has no leave to export. */
+  get exports(): boolean {
+    return this.doc === "plan";
+  }
+
+  /** The help line under "Vorlage laden…". */
+  get loadHelp(): string {
+    return this.#deps.t("typ.loadHelp", { doc: this.doc });
+  }
+
   /** The warning over the rows while the plan has templates: Typst runs them, and what they can read. */
   get warning(): string | undefined {
     const count = this.templates.length;
-    return count === 0 ? undefined : this.#deps.t("typ.trust", { count });
+    return count === 0 ? undefined : this.#deps.t("typ.trust", { count, doc: this.doc });
   }
 
   /** Why the template can't be exported, or undefined when it can. */
@@ -332,7 +352,7 @@ export class TemplatesPageState {
    */
   exportRow(id: string, detail: number): Promise<void> {
     const meta = this.templates.find((template) => template.id === id);
-    if (meta?.sheet === undefined || this.unusable(meta) !== undefined || this.exporting) return this.#queue;
+    if (!this.exports || meta?.sheet === undefined || this.unusable(meta) !== undefined || this.exporting) return this.#queue;
     const sheet = this.#deps.press(meta.sheet, detail);
     if (sheet === undefined) return this.#queue;
     if (sheet === "noRows") {
@@ -506,6 +526,7 @@ export class TemplatesPageState {
         count: files.length,
         name: refusal.name ?? "",
         max: formatNumber(this.#max(refusal.reason), locale()),
+        doc: this.doc,
       }),
     );
   }
@@ -549,6 +570,7 @@ export class TemplatesPageState {
         name: "name" in result ? result.name : "",
         file: "file" in result ? result.file : "",
         files: formatList(result.files ?? [], locale()),
+        doc: this.doc,
       }),
     );
   }

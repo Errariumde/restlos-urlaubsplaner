@@ -15,13 +15,16 @@ SPDX-License-Identifier: EUPL-1.2
   // The print dialog's Vorlagen page (docs/dev/en/reference/print.md, "The Vorlagen page"): the heading, the live line,
   // the refusal, the add area with "Vorlage laden…" and "Startvorlage herunterladen" and its help line, then the
   // warning and a row per own template, or the text for none. The dialog's action is its "Zurück". Ctrl+Z and Ctrl+Y
-  // undo and redo the plan's steps here.
+  // undo and redo the plan's steps here. The dialog "Vorlagen" of a rule set shows the page alone, under its own
+  // title, without the heading ("The Vorlagen dialog").
 
   interface Props {
     page: TemplatesPageState;
+    /** The page's heading "Vorlagen"; the dialog "Vorlagen" has the same words as its title. */
+    heading?: boolean;
   }
 
-  let { page }: Props = $props();
+  let { page, heading: withHeading = true }: Props = $props();
 
   const uid = $props.id();
   const noneId = `${uid}-none`;
@@ -67,7 +70,9 @@ SPDX-License-Identifier: EUPL-1.2
 <svelte:window onkeydown={keydown} />
 
 <div class="page">
-  <h3 bind:this={heading} tabindex="-1">{i18n.t("typ.templatesHeading")}</h3>
+  {#if withHeading}
+    <h3 bind:this={heading} tabindex="-1">{i18n.t("typ.templatesHeading")}</h3>
+  {/if}
   <p role="status">{page.live === "" ? "" : announced(page.live, page.liveCount)}</p>
   {#if page.refusal !== undefined}
     {#key page.refusalCount}
@@ -89,7 +94,7 @@ SPDX-License-Identifier: EUPL-1.2
     </Button>
     <Button ariaDisabled={page.picking} onclick={(event: MouseEvent) => page.starter(event.detail)}><span class="long">{i18n.t("typ.starter")}</span></Button>
   </div>
-  <p id={helpId} class="field-hint">{i18n.t("typ.loadHelp")}</p>
+  <p id={helpId} class="field-hint">{page.loadHelp}</p>
   {#if templates.length === 0}
     <p id={noneId}>{i18n.t("typ.none")}</p>
   {:else}

@@ -85,7 +85,7 @@ The print controller is `print` in `src/ui/print/print.svelte.ts`.
 What `beforeprint` mounts (`viewSheet` in `src/ui/print/sheet.ts`):
 
 - **Sheet:** the month tiles in the month tiles view, the year band in the month columns view ([Calendar views](calendar-views.md)).
-- **Heading:** `print.wall.headingDefault`, "Urlaub {years}" or "Leave {years}". `{years}` is the period's calendar year, such as "2027"; two years, such as "2027/28"; or the first and the last of more years, such as "2027–2029" (`yearsOf`).
+- **Heading:** for a plan `print.wall.headingDefault`, "Urlaub {years}" or "Leave {years}". `{years}` is the period's calendar year, such as "2027"; two years, such as "2027/28"; or the first and the last of more years, such as "2027–2029" (`yearsOf`). For a rule set on screen `print.wall.headingRuleSet`, "Regelwerk „{name}“ – {year}" or "Rule set “{name}” – {year}", with the contract name in the UI language, else the file's name, and the preview year ([Rule sets, The rule set on screen](rule-sets.md#the-rule-set-on-screen)); without either name "Regelwerk – {year}" or "Rule set – {year}".
 - **Calendar weeks and alignment:** the app's settings ([Calendar weeks](calendar-views.md#calendar-weeks), [Align by weekday](calendar-views.md#align-by-weekday)).
 - **Calendar sources:** printed, as the calendar shows them.
 - **Allowance line:** off.
@@ -212,6 +212,28 @@ A page of the dialog in place of its choices, for the plan's own Typst templates
 - **Order:** the actions run one after another, each on the plan as the one before left it. A refused action changes nothing.
 - **The close:** once the actions in flight are done, the hint line shows the last edit result the live line stated in this opening (`app.templateResult`), beside its live region; an undo or a redo on the page ends it, since the hint line names that step.
 - **Narrow:** at 375 px with a 32 px root every button is reachable by Tab, and nothing scrolls sideways.
+
+### The Vorlagen dialog
+
+With a rule set on screen, "Vorlagen…" ("Templates…", `typ.templates`) in the menu "Regelwerk" and in the More menu, after "Kalenderquellen…", opens the dialog "Vorlagen" ("Templates", `typ.templatesHeading`; `exportCommands.openTemplates`, `src/ui/print/TemplatesDialog.svelte`). Without a rule set on screen it does nothing. The dialog shows the Vorlagen page alone, with its state in a `TemplatesPageState` of its own, and mounts no print sheet. Its title takes the focus.
+
+- **As on the page:** the live line, the refusal, the add area, the help line, the warning, the rows, loading, adding images, removing, the starter's download, undo and redo, the order of the actions, the close's hint line, and a worker that died, whose engine alert shows in the dialog's footer.
+- **Not as on the page:** no level-3 heading, since the title has the same words; no "Als Projekt exportieren" in a row, since a rule set has no leave to export (`TemplatesPageState.exports` is false); the only action is "Schließen" ("Close", `dialog.close`), which closes the dialog, as Escape does outside a confirmation. The focus then goes back to the menu's button, "Regelwerk" or "Mehr" ("More").
+- **Texts:** the page's texts that name the plan take the rule set's form through their `doc` argument (`TemplatesPageState.doc`), and a plan's texts stay as they are:
+
+| Key | In the dialog "Vorlagen" |
+| --- | --- |
+| `typ.result`, `loaded` | "„{name}“ geladen. In einem Plan aus dem Regelwerk wählst du sie unter „Vorlage“ in „Mit Typst als PDF“." (in English: the template is loaded and is chosen in a plan made from the rule set) |
+| `typ.loadHelp` | its sentence on where the template is chosen begins "In einem Plan aus dem Regelwerk …" ("In a plan made from the rule set …") |
+| `typ.trust` | "Die Vorlage ist im Regelwerk gespeichert. …" ("The template is stored in the rule set. …"), in the plural for more |
+| `typ.removeConfirm` | "… Du kannst es danach im Regelwerk rückgängig machen." (in English: the removal can be undone in the rule set) |
+| `typ.replaceConfirm` | "Das Regelwerk hat schon eine Vorlage „{name}“. …" ("The rule set already has a template “{name}”. …") |
+| `typ.refused`, `count` | "Ein Regelwerk hat höchstens {max} Vorlagen. …" ("A rule set has at most {max} templates. …") |
+| `typ.refused`, `template` | "… besteht die Prüfung der Regelwerksdatei nicht." ("… doesn't pass the rule set file's check.") |
+| `typ.refused`, `fileBytes` | "Damit wäre das Regelwerk zu groß, um es wieder zu öffnen." ("The rule set would then be too large to open again.") |
+| `typ.refused`, `gone` | "Die Vorlage „{name}“ gibt es im Regelwerk nicht mehr." ("The template “{name}” is no longer in the rule set.") |
+
+- **Help:** its "?" opens the help topic `typst-templates` at its title, as the Vorlagen page's does. The topic's section `load` says that "Vorlagen…" in the menu "Regelwerk" loads a rule set's templates.
 
 ## The leave overview sheet
 
