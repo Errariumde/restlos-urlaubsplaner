@@ -72,7 +72,7 @@ The legend is the panel's last section, "Legende" ("Legend") (`src/ui/allowance/
 | --- | --- | --- | --- |
 | Leave | own leave in the cell's fill | "Urlaub" | "Leave" |
 | Mandatory leave | mandatory leave in the cell's fill | "Pflichturlaub" | "Mandatory leave" |
-| Leave from another plan | the other-plan border | "Urlaub aus anderem Plan" | "Leave in another plan" |
+| Leave from another plan | the other-plan border | "Urlaub aus anderem Plan" | "Leave from another plan" |
 | Weekend | the weekend background | "Wochenende" | "Weekend" |
 | Holiday | the holiday background, also on a partly free holiday | "Feiertag" | "Holiday" |
 | Half working day | a partly free background: required work above 0 and below a full day | "Halber Arbeitstag" | "Half working day" |

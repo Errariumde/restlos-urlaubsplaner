@@ -10,9 +10,10 @@
 import { computePlan } from "../../src/engine/counting/plan";
 import { checkRules } from "../../src/engine/file/check";
 import { planInput } from "../../src/engine/file/model";
+import { nextPlanFile, planFromRuleSet, type NextSetup, type PersonalSetup } from "../../src/engine/file/new";
 import { readFile } from "../../src/engine/file/read";
-import type { AnyFile } from "../../src/engine/file/types";
-import { writeFile } from "../../src/engine/file/write";
+import type { AnyFile, PlanFile, RuleSetFile } from "../../src/engine/file/types";
+import { toRuleSet, writeFile } from "../../src/engine/file/write";
 import {
   calendarRangesOffWeekday,
   droppedDaysPlan,
@@ -43,6 +44,30 @@ function read(text: string): AnyFile {
 
 /** The model JSON of reading `text`: what the check and the writer take. Throws if the text is refused. */
 const modelJson = (text: string): string => JSON.stringify(read(text));
+
+/** The personal answers that turn the rule set of `limitsPlan` into a plan: a week of its own and the state kept. */
+const PERSONAL: PersonalSetup = {
+  week: { mon: 480, tue: 480, wed: 480, thu: 480, fri: 240, sat: 0, sun: 0 },
+  range: { from: { year: 2027, month: 1 }, to: { year: 2027, month: 12 } },
+  allowance: 30 * 480,
+};
+
+/**
+ * The answers for the next plan of `limitsPlan`, with the plan's own period 2027 to 2029 kept: its source ranges
+ * start on 2027-01-01, so the computation window holds all of their days at every n, and the check of the limit
+ * of source days expands 25 × n days. A period from 2028 on would clip them away at 8 × and not at 16 ×.
+ */
+const NEXT: NextSetup = {
+  range: { from: { year: 2027, month: 1 }, to: { year: 2029, month: 12 } },
+  allowance: 30 * 480,
+};
+
+/** The model JSON of the rule set "Save as rule set" makes of `limitsPlan(n)`: its rules and 50 sources. */
+function limitsRuleSet(n: number): string {
+  const file = read(limitsPlan(n));
+  if (file.kind !== "plan") throw new Error("perf scenario input is not a plan file");
+  return JSON.stringify(toRuleSet(file, "rules"));
+}
 
 const earlyEaster = (n: number): string => entriesPlan(takeEntries(earlyEasterRangesOffWeekday, n));
 const calendarRanges = (n: number): string => entriesPlan(takeEntries(calendarRangesOffWeekday, n));
@@ -142,6 +167,22 @@ export const SCENARIOS: readonly Scenario[] = [
     input: (n) => modelJson(limitsPlan(n)),
     run: (text) => {
       writeFile(JSON.parse(text) as AnyFile);
+    },
+  },
+  {
+    name: "new:planFromRuleSetLimits",
+    base: 125,
+    input: limitsRuleSet,
+    run: (text) => {
+      planFromRuleSet(JSON.parse(text) as RuleSetFile, PERSONAL, "plan");
+    },
+  },
+  {
+    name: "new:nextLimitsPlan",
+    base: 125,
+    input: (n) => modelJson(limitsPlan(n)),
+    run: (text) => {
+      nextPlanFile(JSON.parse(text) as PlanFile, NEXT, "next");
     },
   },
 ];

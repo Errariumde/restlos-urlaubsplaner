@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 // The component gallery (dist-gallery/gallery.html, npm run build:gallery): axe on every section in every
-// locale and mode, screenshots, and the behaviour of the popover, the sheet and the dialog. Chromium and Firefox only.
+// locale and mode, screenshots, and the behaviour of the popover, the sheet, the dialog and the form fields.
+// Chromium and Firefox only.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { allCombinations, MODES, SECTIONS, type Combination } from "../src/gallery/params.ts";
 import { axeViolations, expectNoPageProblems, openGallery } from "./helpers.ts";
@@ -141,7 +142,7 @@ test("the day cells mirror their diagonal splits in right-to-left text", async (
 // Forced colours (Windows contrast themes): the system colours replace the tokens. Pressed buttons and the
 // digits on planned days draw their own Highlight and HighlightText, the rest is left to the browser.
 test.describe("in forced colours", () => {
-  for (const section of ["controls", "toolbar", "day-cell", "main-tiles"] as const) {
+  for (const section of ["controls", "form", "toolbar", "day-cell", "main-tiles"] as const) {
     test(`${section}, screenshot`, async ({ page }) => {
       await page.emulateMedia({ forcedColors: "active" });
       await show(page, { section, locale: "de", mode: "light" });
@@ -303,5 +304,65 @@ test("a checkbox shows its checked value, not the click, until the owner changes
   await expect(boxes.nth(2)).not.toBeChecked();
   await boxes.nth(2).click();
   await expect(boxes.nth(2)).toBeChecked();
+  await expectNoPageProblems(page);
+});
+
+test("a form field with an error is invalid and described by its hint and its error", async ({ page }) => {
+  await show(page, { section: "form", locale: "en", mode: "light" });
+  /** The texts of the elements that the field's aria-describedby names, in its order. */
+  const descriptions = (field: Locator): Promise<string[]> =>
+    field.evaluate((element) =>
+      (element.getAttribute("aria-describedby") ?? "")
+        .split(" ")
+        .filter((id) => id !== "")
+        .map((id) => document.getElementById(id)?.textContent ?? `missing: ${id}`),
+    );
+  const error = page.locator('[data-state="error"]');
+  const select = error.getByRole("combobox", { name: "State", exact: true });
+  await expect(select).toHaveAttribute("aria-invalid", "true");
+  expect(await descriptions(select)).toEqual(["Sets the public holidays.", "Choose a state."]);
+  const text = error.getByRole("textbox", { name: "Allowance in days", exact: true });
+  await expect(text).toHaveAttribute("aria-invalid", "true");
+  expect(await descriptions(text)).toEqual(["Include remaining leave from the previous year here.", "Enter a number from 0 to 400."]);
+
+  // With a hint only, the field is valid and described by the hint; plain, it is neither.
+  const hint = page.locator('[data-state="hint"]').getByRole("textbox", { name: "Allowance in days", exact: true });
+  await expect(hint).not.toHaveAttribute("aria-invalid");
+  expect(await descriptions(hint)).toEqual(["Include remaining leave from the previous year here."]);
+  const plain = page.locator('[data-state="default"]').getByRole("textbox", { name: "Allowance in days", exact: true });
+  await expect(plain).not.toHaveAttribute("aria-invalid");
+  await expect(plain).not.toHaveAttribute("aria-describedby");
+  // Without a value the select shows its disabled placeholder.
+  const empty = page.locator('[data-state="default"]').getByRole("combobox", { name: "State", exact: true });
+  await expect(empty).toHaveValue("");
+  await expect(empty.locator("option:checked")).toHaveText("Choose a state");
+  await expect(empty.locator("option:checked")).toBeDisabled();
+  await expectNoPageProblems(page);
+});
+
+test("a form's radio group is one Tab stop, and the arrow keys choose within it", async ({ page }) => {
+  await show(page, { section: "form", locale: "en", mode: "light" });
+  const group = page.locator('[data-state="default"]').getByRole("group", { name: "Smallest leave unit", exact: true });
+  const whole = group.getByRole("radio", { name: "Whole days", exact: true });
+  const half = group.getByRole("radio", { name: "Half days", exact: true });
+  await expect(half).toBeChecked();
+
+  // The field before the group in the Tab order is the last text field.
+  await page.locator('[data-state="focus"]').getByRole("textbox").focus();
+  await page.keyboard.press("Tab");
+  await expect(half).toBeFocused();
+  // The next Tab leaves the group: it reaches the chosen radio of the next group.
+  await page.keyboard.press("Tab");
+  const next = page.locator('[data-state="hint"]').getByRole("group", { name: "Smallest leave unit", exact: true });
+  await expect(next.getByRole("radio", { checked: true })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(half).toBeFocused();
+
+  await page.keyboard.press("ArrowUp");
+  await expect(whole).toBeFocused();
+  await expect(whole).toBeChecked();
+  await page.keyboard.press("ArrowDown");
+  await expect(half).toBeFocused();
+  await expect(half).toBeChecked();
   await expectNoPageProblems(page);
 });

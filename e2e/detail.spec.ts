@@ -107,7 +107,7 @@ test.describe("in English at 1280 px", () => {
     await page.keyboard.press("Enter");
     const popover = detail(page);
     await expect(popover).toBeVisible();
-    await expect(popover.getByRole("list", { name: "Calendars" })).toHaveText("Leave 2026");
+    await expect(popover.getByRole("list", { name: "Calendar sources" })).toHaveText("Leave 2026");
     // Another plan's leave fills the day: the bar shows it as a fixed block, read by its name, with nothing to switch.
     const bar = popover.getByRole("group", { name: "Leave on this day" });
     await expect(bar.getByText("From another plan", { exact: true })).toBeVisible();

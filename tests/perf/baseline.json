@@ -10,6 +10,14 @@
       1355585784,
       2398395547
     ],
+    "new:nextLimitsPlan": [
+      167560725,
+      210288773
+    ],
+    "new:planFromRuleSetLimits": [
+      160500793,
+      189576079
+    ],
     "read:calendarRangesOffWeekday": [
       725784784,
       1245634467
@@ -22,9 +30,21 @@
       521473625,
       901137385
     ],
+    "read:manyDroppedEntries": [
+      111936568,
+      195456864
+    ],
+    "read:notJsonAtEnd": [
+      378547013,
+      733816742
+    ],
     "readAndCompute:limitsPlan": [
       644785187,
       927990139
+    ],
+    "readAndCompute:mandatoryOnFreeTime": [
+      689672581,
+      984019853
     ],
     "write:limitsPlan": [
       56336863,

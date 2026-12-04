@@ -54,4 +54,6 @@ export type OpenStage =
   | { readonly step: "reading"; readonly name: string }
   | { readonly step: "checking"; readonly name: string; readonly done: number; readonly total: number }
   | { readonly step: "list"; readonly name: string; readonly kind: "plan" | "ruleSet"; readonly list: OpenList }
-  | { readonly step: "refused"; readonly name: string; readonly refusal: PageRefusal };
+  | { readonly step: "refused"; readonly name: string; readonly refusal: PageRefusal }
+  /** A plan file picked during a New run, which takes only a rule set; it never opens. */
+  | { readonly step: "notRuleSet"; readonly name: string };

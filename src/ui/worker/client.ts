@@ -6,7 +6,9 @@
 // older than the newest request of another type resolves with `undefined`, so it never overwrites a newer
 // state. An open is answered with progress and then one outcome; one engine serves one open,
 // so the page starts a fresh engine for every file (docs/dev/en/reference/architecture.md, "Worker").
-import type { Hint, LeaveChange, OpenOutcome, PlanState, Request, Response, SaveMode, Written } from "./protocol.ts";
+import type { BuildFailure, NewSetup, NextSetup, PersonalSetup } from "../../engine/file/new.ts";
+import type { Text } from "../../engine/file/types.ts";
+import type { Hint, LeaveChange, NextFile, OpenOutcome, PlanState, Request, Response, SaveMode, SetupData, Written } from "./protocol.ts";
 
 /**
  * A handler type that TypeScript compares bivariantly, like a method, so that the DOM's `Worker` (whose
@@ -29,10 +31,32 @@ export type MakeWorker = (url: string) => EngineWorker;
 export interface Engine {
   /**
    * Reads and checks the file. A refusal resolves (`kind: "refused"`); a failure, a stop and a dead worker reject.
-   * `onProgress` hears the check's progress until the open is answered. One open per engine: a second one rejects
-   * without being sent, because the worker would replace the first file with it.
+   * `onProgress` hears the check's progress until the open is answered. With `unsaved`, the plan counts as
+   * changed until its first save. One open per engine, `open` or `create`: a second one rejects without being
+   * sent, because the worker would replace the first file with it.
    */
-  open(text: string, example: boolean, onProgress?: (done: number, total: number) => void): Promise<OpenOutcome>;
+  open(text: string, example: boolean, onProgress?: (done: number, total: number) => void, unsaved?: boolean): Promise<OpenOutcome>;
+  /** What the New dialog shows of the holiday data; queued like `apply`. */
+  setupData(): Promise<SetupData>;
+  /**
+   * Builds an Empty plan from the setup and opens it; it counts as changed until its first save. An invalid
+   * setup rejects, and the engine then takes another `create` or `open`. Queued like `apply`, and once it
+   * succeeded it is the engine's one open, as `open` is.
+   */
+  create(setup: NewSetup): Promise<OpenOutcome>;
+  /**
+   * Builds a plan from the rule set this engine's open read and opens it; it counts as changed until its first
+   * save. It follows the open: only after the open resolved with a rule set, and once it succeeded no more;
+   * otherwise, and while one is pending, it rejects without being sent. An invalid setup rejects and leaves the
+   * rule set for another try. Queued like `apply`.
+   */
+  planFromRuleSet(setup: PersonalSetup): Promise<OpenOutcome>;
+  /**
+   * Next year's file as text, from the open plan, which stays as it is. With `include`, the file gets the plan as
+   * it is on screen as a source; `left` says why it is left out. A setup the file can't take rejects. Queued like
+   * `apply`.
+   */
+  next(setup: NextSetup, include: boolean): Promise<NextFile>;
   apply(changes: readonly LeaveChange[]): Promise<PlanState>;
   undo(): Promise<PlanState>;
   redo(): Promise<PlanState>;
@@ -65,13 +89,59 @@ const browser = globalThis as unknown as Browser;
 const plain = (changes: readonly LeaveChange[]): LeaveChange[] =>
   changes.map(({ day, take, part }) => (part === undefined ? { day, take } : { day, take, part }));
 
+/** A plain copy of a text, for the same reason. */
+const plainText = (text: Text): Text => (typeof text === "string" ? text : { ...text });
+
+/** A plain copy of the setup, for the same reason. */
+const plainSetup = (setup: NewSetup): NewSetup => {
+  const { country, state, options, week, minUnit, range, allowance, eves } = setup;
+  return {
+    country,
+    ...(state === undefined ? {} : { state }),
+    options: { ...options },
+    week: { mon: week.mon, tue: week.tue, wed: week.wed, thu: week.thu, fri: week.fri, sat: week.sat, sun: week.sun },
+    minUnit,
+    range: { from: { year: range.from.year, month: range.from.month }, to: { year: range.to.year, month: range.to.month } },
+    allowance,
+    ...(eves === undefined ? {} : { eves: { christmasEve: plainText(eves.christmasEve), newYearsEve: plainText(eves.newYearsEve) } }),
+  };
+};
+
+/** A plain copy of the personal setup, for the same reason. */
+const plainPersonal = (setup: PersonalSetup): PersonalSetup => {
+  const { week, range, allowance, state, options } = setup;
+  return {
+    ...(week === undefined ? {} : { week: { mon: week.mon, tue: week.tue, wed: week.wed, thu: week.thu, fri: week.fri, sat: week.sat, sun: week.sun } }),
+    range: { from: { year: range.from.year, month: range.from.month }, to: { year: range.to.year, month: range.to.month } },
+    allowance,
+    ...(state === undefined ? {} : { state }),
+    ...(options === undefined ? {} : { options: { ...options } }),
+  };
+};
+
+/** A plain copy of the setup of next year's file, for the same reason. */
+const plainNext = (setup: NextSetup): NextSetup => {
+  const { range, allowance, previousName } = setup;
+  return {
+    range: { from: { year: range.from.year, month: range.from.month }, to: { year: range.to.year, month: range.to.month } },
+    allowance,
+    ...(previousName === undefined ? {} : { previousName: plainText(previousName) }),
+  };
+};
+
+type Answered = PlanState | Hint | OpenOutcome | Written | SetupData | NextFile;
+
 interface Pending {
   readonly id: number;
-  readonly resolve: (value: PlanState | Hint | OpenOutcome | Written | undefined) => void;
+  readonly resolve: (value: Answered | undefined) => void;
   readonly reject: (error: Error) => void;
   /** Only for an open: hears its progress. */
   readonly onProgress?: ((done: number, total: number) => void) | undefined;
   readonly open?: boolean;
+  /** Only for a `plan`: its failure leaves the worker's rule set kept. */
+  readonly plan?: boolean;
+  /** Only for a `create`: its failure leaves nothing open in the worker, so the engine takes another open. */
+  readonly create?: boolean;
   answer?: Response;
 }
 
@@ -82,6 +152,17 @@ interface WaitingPreview {
 }
 
 const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
+
+/** A request the worker answered with `failed`; `reason` when it refused to build a file, for the page to name. */
+export class EngineError extends Error {
+  readonly reason: BuildFailure | undefined;
+
+  constructor(message: string, reason: BuildFailure | undefined) {
+    super(message);
+    this.name = "EngineError";
+    this.reason = reason;
+  }
+}
 
 /**
  * Starts the engine worker from its source code: a classic worker from a `blob:` URL (docs/dev/en/reference/architecture.md,
@@ -98,8 +179,10 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
   let previewInFlight: number | undefined;
   let waiting: WaitingPreview | undefined;
   let stopped: Error | undefined;
-  /** An open was sent; the engine takes no other. */
+  /** An open or a create was sent and hasn't failed as a create; the engine takes no other. */
   let opened = false;
+  /** The open resolved with a rule set, and no `plan` was sent since: the worker keeps that rule set for one. */
+  let ruleSetKept = false;
 
   const settle = (entry: Pending, answer: Response): void => {
     switch (answer.type) {
@@ -112,14 +195,25 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
       case "written":
         entry.resolve(answer.written);
         break;
+      case "setupData":
+        entry.resolve(answer.data);
+        break;
+      case "nextFile":
+        entry.resolve(answer.left === undefined ? { text: answer.text } : { text: answer.text, left: answer.left });
+        break;
       case "opened":
+        if (entry.open === true && answer.opened.kind === "ruleSet") ruleSetKept = true;
         entry.resolve(answer.opened);
         break;
       case "refused":
         entry.resolve({ kind: "refused", refusal: answer.refusal });
         break;
       case "failed":
-        entry.reject(new Error(answer.message));
+        // A failed plan changes nothing in the worker, which still keeps the rule set for another try.
+        if (entry.plan === true) ruleSetKept = true;
+        // A failed create cleared the worker before it built, so another open or create may follow.
+        if (entry.create === true) opened = false;
+        entry.reject(new EngineError(answer.message, answer.reason));
         break;
     }
   };
@@ -137,7 +231,15 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
    * queue, so later requests still resolve.
    */
   const send = (request: Request, resolve: Pending["resolve"], reject: Pending["reject"], onProgress?: Pending["onProgress"]): void => {
-    const entry: Pending = { id: request.id, resolve, reject, onProgress, open: request.type === "open" };
+    const entry: Pending = {
+      id: request.id,
+      resolve,
+      reject,
+      onProgress,
+      open: request.type === "open",
+      plan: request.type === "plan",
+      create: request.type === "create",
+    };
     pending.push(entry);
     try {
       worker.postMessage(request);
@@ -193,7 +295,7 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
   worker.onerror = () => die(new Error("The engine worker failed"));
   worker.onmessageerror = () => die(new Error("A message from the engine worker couldn't be read"));
 
-  const request = <T extends PlanState | OpenOutcome | Written>(make: (id: number) => Request, onProgress?: Pending["onProgress"]): Promise<T> =>
+  const request = <T extends Exclude<Answered, Hint>>(make: (id: number) => Request, onProgress?: Pending["onProgress"]): Promise<T> =>
     new Promise<T>((resolve, reject) => {
       if (stopped) {
         reject(stopped);
@@ -208,10 +310,27 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
     });
 
   return {
-    open: (text, example, onProgress) => {
+    open: (text, example, onProgress, unsaved = false) => {
       if (opened && !stopped) return Promise.reject(new Error("This engine has already opened a file"));
       opened = true;
-      return request<OpenOutcome>((id) => ({ id, type: "open", text, example }), onProgress);
+      return request<OpenOutcome>((id) => ({ id, type: "open", text, example, unsaved }), onProgress);
+    },
+    setupData: () => request<SetupData>((id) => ({ id, type: "setupData" })),
+    create: (setup) => {
+      if (opened && !stopped) return Promise.reject(new Error("This engine has already opened a file"));
+      opened = true;
+      const copy = plainSetup(setup);
+      return request<OpenOutcome>((id) => ({ id, type: "create", setup: copy }));
+    },
+    planFromRuleSet: (setup) => {
+      if (!ruleSetKept && !stopped) return Promise.reject(new Error("This engine has no rule set to plan from"));
+      ruleSetKept = false;
+      const copy = plainPersonal(setup);
+      return request<OpenOutcome>((id) => ({ id, type: "plan", setup: copy }));
+    },
+    next: (setup, include) => {
+      const copy = plainNext(setup);
+      return request<NextFile>((id) => ({ id, type: "next", setup: copy, include }));
     },
     apply: (changes) => {
       const copy = plain(changes);

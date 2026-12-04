@@ -92,6 +92,7 @@ The fills `--r-fill-weekend`, `--r-fill-holiday`, `--r-fill-half-required`, `--r
 In both modes, against `--r-surface`:
 
 - `--r-text` and `--r-text-muted` reach at least 4.5:1, also against `--r-surface-sunken` and the working-day colour.
+- `--r-overdraft`, also used as text in the field errors and the alerts of the [New dialog](new-plan.md), reaches at least 4.5:1.
 - `--r-border-strong`, the border of controls apart from their bottom edge, reaches at least 3:1, also against `--r-surface-sunken`.
 - The leave blue reaches at least 3:1. The day number on it, in `--r-on-leave`, reaches about 5:1.
 - `--r-border` and the colours of weekend, holiday and required work ½ stay below 3:1, and so do `--r-primary` and `--r-control-edge` in dark mode.

@@ -13,7 +13,10 @@ SPDX-License-Identifier: EUPL-1.2
     variant?: "default" | "primary";
     /** An icon before the text, which stays the button's name; the icon is decorative. */
     icon?: IconName | undefined;
-    type?: "button";
+    /** "submit" for a form's primary button; with `form` it may sit outside the form, as in a dialog's actions. */
+    type?: "button" | "submit";
+    /** The id of the form a submit button belongs to. */
+    form?: string | undefined;
     /** A toggle button: sets aria-pressed. Leave it out for a plain button. */
     pressed?: boolean;
     disabled?: boolean;
@@ -26,10 +29,10 @@ SPDX-License-Identifier: EUPL-1.2
     children: Snippet;
   }
 
-  let { variant = "default", icon, type = "button", pressed, disabled = false, expanded, controls, onclick, element = $bindable(), children }: Props = $props();
+  let { variant = "default", icon, type = "button", form, pressed, disabled = false, expanded, controls, onclick, element = $bindable(), children }: Props = $props();
 </script>
 
-<button bind:this={element} {type} class={["control", variant === "primary" && "primary"]} aria-pressed={pressed} aria-expanded={expanded} aria-controls={controls} {disabled} {onclick}>
+<button bind:this={element} {type} {form} class={["control", variant === "primary" && "primary"]} aria-pressed={pressed} aria-expanded={expanded} aria-controls={controls} {disabled} {onclick}>
   {#if icon}
     <Icon name={icon} />
   {/if}

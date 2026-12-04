@@ -114,6 +114,38 @@ export function carriesFiles(transfer: { readonly types: readonly string[] } | n
   return transfer !== null && transfer.types.includes("Files");
 }
 
+/** The input types that take typed text, and so dropped text. */
+const TEXT_INPUT_TYPES: ReadonlySet<string> = new Set(["text", "search", "url", "tel", "email", "password", "number"]);
+
+/** `Node.TEXT_NODE`, written out because the unit tests run without a DOM. */
+const TEXT_NODE = 3;
+
+/** The parts of a drop target that say whether it takes text; read structurally, so it needs no DOM. */
+interface DropTarget {
+  readonly nodeType?: number;
+  readonly parentElement?: DropTarget | null;
+  readonly localName?: string;
+  readonly type?: string;
+  readonly disabled?: boolean;
+  readonly readOnly?: boolean;
+  readonly isContentEditable?: boolean;
+}
+
+/**
+ * Whether a drop is left to the browser, which puts its text into the field: a drag without files over an editable
+ * field, that is a text area, an input that takes text or a `contenteditable` element. A text node counts as its
+ * parent element. Every other drop stays with the app.
+ */
+export function dropForField(target: object | null, transfer: { readonly types: readonly string[] } | null): boolean {
+  if (transfer === null || carriesFiles(transfer)) return false;
+  let element = target as DropTarget | null;
+  if (element?.nodeType === TEXT_NODE) element = element.parentElement ?? null;
+  if (element === null) return false;
+  if (element.isContentEditable === true) return true;
+  const takesText = element.localName === "textarea" || (element.localName === "input" && TEXT_INPUT_TYPES.has(element.type ?? ""));
+  return takesText && element.disabled !== true && element.readOnly !== true;
+}
+
 /** Whether a modal dialog other than the Open dialog (`chooseId`) is open: a drop then is ignored. */
 export function blockingDialogOpen(doc: { querySelectorAll(selector: string): ArrayLike<{ id: string }> }, chooseId: string): boolean {
   return Array.from(doc.querySelectorAll("dialog[open]")).some((dialog) => dialog.id !== chooseId);

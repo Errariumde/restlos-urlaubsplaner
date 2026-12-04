@@ -19,7 +19,7 @@ The detail shows, from top to bottom:
    - The blocks have the colours and patterns of the [day cell's](day-cell.md#layers) background for the day's kind. The bar is hidden from screen readers.
 3. **Leave:** a line with the label "Urlaub" ("Leave"), the amount and the checkbox "Ganzer Tag" ("Full day"). The [leave bar](#leave-bar) lies below it. The amount is the share of the day that leave of any kind covers: own leave, mandatory leave and other plans' leave.
 4. **Cost and work left:** the line "Kostet" ("Costs") with the [cost of the day](counting-model.md#cost-of-a-day). Then the line "Restarbeitszeit" ("Work left") with the work that no leave covers.
-5. **Calendars:** the list "Kalender" ("Calendars"), one item for each calendar source with an entry on the day.
+5. **Calendar sources:** the list "Kalenderquellen" ("Calendar sources"), one item for each calendar source with an entry on the day.
    - An item names the source, then the names of its entries on the day: "Schulferien: Herbstferien" ("School holidays: Autumn break").
    - Below the name, a thin bar marks where the entries lie in the day, in the source's accent colour and line style.
 6. **Reasons:** the list "Gründe" ("Reasons") of what decided the required work, then the mandatory leave and other plans' leave.

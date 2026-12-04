@@ -85,14 +85,16 @@ export function entrySentence(entry: ListedEntry, i18n: I18n): string {
 }
 
 /**
- * What a list entry is about: the subject's name in the UI language, its id and its date, those it has, in that
- * order. Undefined without a subject or without any of them.
+ * What a list entry is about: the subject's name in the UI language with its id in parentheses, and its date, those
+ * it has, in that order. Undefined without a subject or without any of them.
  */
 export function subjectText(subject: ReportSubject | undefined, i18n: I18n): string | undefined {
   if (subject === undefined) return undefined;
   const names: string[] = [];
-  if (subject.name !== undefined) names.push(textFor(subject.name, textLanguage(i18n.locale)));
-  if (subject.id !== undefined) names.push(subject.id);
+  const name = subject.name === undefined ? undefined : textFor(subject.name, textLanguage(i18n.locale));
+  if (name !== undefined && subject.id !== undefined) names.push(i18n.t("open.subjectNamed", { name, id: subject.id }));
+  else if (name !== undefined) names.push(name);
+  else if (subject.id !== undefined) names.push(subject.id);
   if (subject.date !== undefined) {
     // A subject's date is a valid ISO date as written (YYYY-MM-DD), so its parts are numbers.
     const [year, month, day] = subject.date.split("-").map(Number);

@@ -59,9 +59,12 @@ class I18n {
     return catalogFor(this.locale)["meta.lang"] ?? "en";
   }
 
-  /** The message for `key` in the current locale. A missing key returns the key itself, so the gap shows on screen. */
-  t(key: string, args?: Record<string, string | number>): string {
-    const formatter = formatterFor(this.locale, key);
+  /**
+   * The message for `key` in the current locale, or in `locale` when it is given, as for a text that goes into a file
+   * in every language. A missing key returns the key itself, so the gap shows on screen.
+   */
+  t(key: string, args?: Record<string, string | number>, locale: Locale = this.locale): string {
+    const formatter = formatterFor(locale, key);
     return formatter ? String(formatter.format(args)) : key;
   }
 }

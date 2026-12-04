@@ -86,7 +86,7 @@ describe("cellLabel", () => {
     expect(cellLabel(result({ day: friday, leave: [{ kind: "mandatory", take: 480, part: "end" }] }), meta, i18n("en"))).toContain(", mandatory leave, ");
     expect(cellLabel(result({ day: friday, leave: [{ kind: "mandatory", take: 480, part: "end" }] }), meta, i18n("de"))).toContain(", Pflichturlaub, ");
     const other = result({ day: friday, leave: [{ kind: "otherPlan", from: 0, to: 480 }] });
-    expect(cellLabel(other, meta, i18n("en"))).toContain(", leave in another plan");
+    expect(cellLabel(other, meta, i18n("en"))).toContain(", leave from another plan");
     expect(cellLabel(other, meta, i18n("de"))).toContain(", Urlaub aus anderem Plan");
   });
 
@@ -108,7 +108,7 @@ describe("cellLabel", () => {
     expect(cellLabel(alone, meta, i18n("en"))).toContain(", mandatory leave half, afternoon, costs ½");
     // Another plan's leave is named too.
     const shared = result({ day: friday, leave: [{ kind: "own", take: 240, part: "start" }, { kind: "otherPlan", from: 240, to: 480 }] });
-    expect(cellLabel(shared, meta, i18n("en"))).toContain(", leave half, morning and leave in another plan, costs ½");
+    expect(cellLabel(shared, meta, i18n("en"))).toContain(", leave half, morning and leave from another plan, costs ½");
   });
 
   it("decides the kind from the required work first", () => {

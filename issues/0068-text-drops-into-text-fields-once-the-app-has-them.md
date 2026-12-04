@@ -1,10 +1,10 @@
 ---
-status: open
+status: done
 priority: 3
 area: UI
-branch:
+branch: wp-new-plan
 created: 2026-11-21
-closed:
+closed: 2026-11-22
 ---
 <!--
 SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
@@ -25,9 +25,9 @@ Every `dragenter`, `dragover` and `drop` is prevented on `window` (`src/ui/files
 
 ## Acceptance criteria
 
-- [ ] A drop that carries no files on an editable target (a text field, a text area or a `contenteditable` element) is left to the browser and not refused, with an e2e test.
-- [ ] Files and links dropped anywhere else still never navigate, and the reference page says so.
-- [ ] `npm run check` passes.
+- [x] A drop that carries no files on an editable target (a text field, a text area or a `contenteditable` element) is left to the browser and not refused, with an e2e test.
+- [x] Files and links dropped anywhere else still never navigate, and the reference page says so.
+- [x] `npm run check` passes.
 
 ## Notes
 

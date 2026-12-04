@@ -10,9 +10,11 @@ SPDX-License-Identifier: EUPL-1.2
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { app } from "../state/app.svelte.ts";
   import type { OpenList } from "../worker/protocol.ts";
+  import { fileCommands } from "./commands.svelte.ts";
   import { entrySentence, refusalSentence, subjectText } from "./entries.ts";
 
-  // The open dialog (docs/dev/en/reference/file-operations.md): reading, checking, then the list or the refusal.
+  // The open dialog (docs/dev/en/reference/file-operations.md): reading, checking, then the list or the refusal, and
+  // within a New run the page that says a plan file is no rule set.
 
   /** The groups of the list, in the order the worker sorts its entries. */
   const SEVERITIES: readonly Severity[] = ["error", "warning", "info"];
@@ -21,6 +23,10 @@ SPDX-License-Identifier: EUPL-1.2
   const words = $derived({ t: (key: string, args?: Record<string, string | number>) => i18n.t(key, args), locale: i18n.locale });
   /** A plan with an Error: the choice is Cancel or "Open without these parts". */
   const withErrors = $derived(stage?.step === "list" && stage.kind === "plan" && stage.list.counts.error > 0);
+  /** A rule set's list: the choice is Cancel or a plan from it. */
+  const ruleSet = $derived(stage?.step === "list" && stage.kind === "ruleSet");
+  /** A rule set with an Error: Cancel takes the focus, as for a plan with an Error. */
+  const ruleSetErrors = $derived(stage?.step === "list" && stage.kind === "ruleSet" && stage.list.counts.error > 0);
 
   /** The first button of the list or the refusal. */
   let first = $state<HTMLButtonElement>();
@@ -31,10 +37,13 @@ SPDX-License-Identifier: EUPL-1.2
     first?.focus();
   });
 
-  /** Escape: Cancel while the file opens and where Cancel is a choice, else OK. */
+  /**
+   * Escape: Cancel while the file opens and where Cancel is a choice, Zurück on a plan file within a New run, else
+   * OK. Cancel and Zurück go back to the ways-in page within a New run.
+   */
   function escape(): void {
     if (stage === undefined) return;
-    if (stage.step === "reading" || stage.step === "checking" || withErrors) app.cancelOpen();
+    if (stage.step === "reading" || stage.step === "checking" || withErrors || ruleSet) app.cancelOpen();
     else app.acceptOpen();
   }
 </script>
@@ -84,9 +93,12 @@ SPDX-License-Identifier: EUPL-1.2
     {#if withErrors}
       <p>{i18n.t("open.withoutNote")}</p>
     {/if}
-    {#if stage.kind === "ruleSet"}
-      <p>{i18n.t("open.ruleSet")}</p>
+    {#if ruleSet}
+      <p>{i18n.t("open.ruleSet", { errors: ruleSetErrors ? "yes" : "no" })}</p>
     {/if}
+  {:else if stage?.step === "notRuleSet"}
+    <!-- The text names the open button of the screen behind the dialog. -->
+    <p>{i18n.t("open.notRuleSet", { screen: app.screen })}</p>
   {:else if stage?.step === "refused"}
     <p>{refusalSentence(stage.refusal, words.t)}</p>
     {#if "list" in stage.refusal && stage.refusal.list !== undefined}
@@ -103,6 +115,16 @@ SPDX-License-Identifier: EUPL-1.2
     {:else if withErrors}
       <Button bind:element={first} onclick={() => app.cancelOpen()}>{i18n.t("open.cancel")}</Button>
       <Button variant="primary" onclick={() => app.acceptOpen()}>{i18n.t("open.openWithout")}</Button>
+    {:else if ruleSetErrors}
+      <Button bind:element={first} onclick={() => app.cancelOpen()}>{i18n.t("open.cancel")}</Button>
+      <Button variant="primary" onclick={() => app.acceptOpen()}>{i18n.t("open.createWithout")}</Button>
+    {:else if ruleSet}
+      <Button onclick={() => app.cancelOpen()}>{i18n.t("open.cancel")}</Button>
+      <Button bind:element={first} variant="primary" onclick={() => app.acceptOpen()}>{i18n.t("open.createPlan")}</Button>
+    {:else if stage?.step === "notRuleSet"}
+      <!-- Zurück returns to the ways-in page; "Andere Datei wählen…" opens the picker inside its click. -->
+      <Button onclick={() => app.acceptOpen()}>{i18n.t("open.back")}</Button>
+      <Button bind:element={first} variant="primary" onclick={() => fileCommands.pickAgain()}>{i18n.t("open.pickAgain")}</Button>
     {:else if stage !== undefined}
       <Button bind:element={first} variant="primary" onclick={() => app.acceptOpen()}>{i18n.t("open.ok")}</Button>
     {/if}

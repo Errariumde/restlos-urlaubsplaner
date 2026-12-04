@@ -116,6 +116,11 @@ export function formatNumber(value: number, locale: Locale): string {
   return numberFormat(locale, 0).format(value);
 }
 
+/** A number with up to two decimal places, rounded, in the UI language: "27.5", "27,25". */
+export function formatDecimal(value: number, locale: Locale): string {
+  return numberFormat(locale, 2).format(value);
+}
+
 /** Items joined as a list in the UI language: "A, B and C", "A, B und C". */
 export function formatList(items: readonly string[], locale: Locale): string {
   const tag = intlTag(locale);

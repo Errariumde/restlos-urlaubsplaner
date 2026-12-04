@@ -9,7 +9,7 @@ SPDX-License-Identifier: EUPL-1.2
   import { CHOOSE_DIALOG_ID, fileCommands } from "./commands.svelte.ts";
   import DropOverlay from "./DropOverlay.svelte";
   import OpenDialog from "./OpenDialog.svelte";
-  import { PICKER_ACCEPT, blockingDialogOpen, carriesFiles, droppedFile } from "./picker.ts";
+  import { PICKER_ACCEPT, blockingDialogOpen, carriesFiles, dropForField, droppedFile } from "./picker.ts";
   import UnsavedPrompt from "./UnsavedPrompt.svelte";
 
   // What opens files, on both screens (docs/dev/en/reference/file-operations.md): the file input of the picker,
@@ -20,12 +20,16 @@ SPDX-License-Identifier: EUPL-1.2
   /** The overlay shows. */
   let over = $state(false);
 
-  /** Opens the first picked file, then clears the input, so the same file can be picked again. */
+  /**
+   * Opens the first picked file, then clears the input, so the same file can be picked again. A change without a
+   * file counts as a cancel, as the input's `cancel` event does: during New's "Aus Regelwerk…" both go back to the
+   * ways-in page.
+   */
   function picked(event: Event & { currentTarget: HTMLInputElement }): void {
     const input = event.currentTarget;
     const file = input.files?.[0];
     input.value = "";
-    if (file !== undefined) void app.openFile({ file });
+    fileCommands.inputPicked(file);
   }
 
   /**
@@ -47,15 +51,17 @@ SPDX-License-Identifier: EUPL-1.2
     return depth > 0 && carriesFiles(event.dataTransfer) && !blockingDialogOpen(document, CHOOSE_DIALOG_ID);
   }
 
-  // dragenter and dragover are always prevented, so the page is a drop target everywhere: a drop the page doesn't
-  // take would make the browser open the file in place of the app.
+  // dragenter and dragover are prevented, so the page is a drop target everywhere: a drop the page doesn't take
+  // would make the browser open the file in place of the app. Only text dragged over a field is left to the
+  // browser, which puts it into the field; dragenter still counts it, so the leaves balance.
   function ondragenter(event: DragEvent): void {
-    event.preventDefault();
+    if (!dropForField(event.target, event.dataTransfer)) event.preventDefault();
     depth += 1;
     over = overlayFor(event);
   }
 
   function ondragover(event: DragEvent): void {
+    if (dropForField(event.target, event.dataTransfer)) return;
     event.preventDefault();
     over = overlayFor(event);
   }
@@ -70,10 +76,14 @@ SPDX-License-Identifier: EUPL-1.2
     over = false;
   }
 
-  /** A drop never navigates away; during a modal dialog other than the Open dialog it is ignored. */
+  /**
+   * A drop never navigates away; during a modal dialog other than the Open dialog it is ignored. Text dropped on a
+   * field goes into the field.
+   */
   function ondrop(event: DragEvent): void {
-    event.preventDefault();
     enddrag();
+    if (dropForField(event.target, event.dataTransfer)) return;
+    event.preventDefault();
     if (event.dataTransfer === null || blockingDialogOpen(document, CHOOSE_DIALOG_ID)) return;
     fileCommands.dropped(droppedFile(event.dataTransfer));
   }
@@ -82,7 +92,7 @@ SPDX-License-Identifier: EUPL-1.2
 <svelte:window {onkeydown} {ondragenter} {ondragover} {ondragleave} {ondrop} ondragend={enddrag} />
 
 <!-- The app reads a file's kind from its `kind` key, never from its name, so it accepts any JSON file. -->
-<input bind:this={fileCommands.input} type="file" accept={PICKER_ACCEPT} hidden onchange={picked} />
+<input bind:this={fileCommands.input} type="file" accept={PICKER_ACCEPT} hidden onchange={picked} oncancel={() => fileCommands.inputCancelled()} />
 <ChooseDialog />
 <UnsavedPrompt />
 <OpenDialog />

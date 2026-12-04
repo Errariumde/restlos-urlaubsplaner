@@ -19,8 +19,14 @@ test.describe("in German", () => {
 
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("restlos");
     await expect(page.getByText("Urlaub rund um Feiertage und Brückentage planen")).toBeVisible();
-    // "Open file" first; "View example" is the area's one primary button.
-    await expect(page.getByRole("button")).toHaveText(["Datei öffnen", "Beispiel ansehen"]);
+    // The three ways in, with "Neuer Plan" first and the area's one primary button, and the line under them.
+    const actions = page.getByRole("main").getByRole("button", { name: /^(Neuer Plan|Datei öffnen|Beispiel ansehen)$/ });
+    await expect(actions).toHaveText(["Neuer Plan", "Datei öffnen", "Beispiel ansehen"]);
+    await expect(page.getByRole("main").locator("button.primary")).toHaveText(["Neuer Plan"]);
+    const line = page.getByRole("main").getByText("„Datei öffnen“ öffnet einen gespeicherten Plan oder ein Regelwerk deines Arbeitgebers.");
+    await expect(line).toBeVisible();
+    const [last, below] = await Promise.all([actions.last().boundingBox(), line.boundingBox()]);
+    expect(below!.y).toBeGreaterThanOrEqual(last!.y + last!.height);
 
     await page.getByRole("button", { name: "Beispiel ansehen" }).click();
     const toolbar = page.getByRole("banner");
@@ -32,6 +38,40 @@ test.describe("in German", () => {
     expect(workers).toHaveLength(1);
     expect(workers[0]).toMatch(/^blob:/);
     expect(consoleErrors, "console errors").toEqual([]);
+    await expectNoPageProblems(page);
+  });
+
+  test("the start screen's language switch has a visible label and changes the language", async ({ page }) => {
+    await openApp(page);
+    const main = page.getByRole("main");
+    const language = main.getByRole("group", { name: "Sprache / Language", exact: true });
+    await expect(language).toBeVisible();
+    await expect(main.getByText("Sprache / Language", { exact: true })).toBeVisible();
+    await expect(language.getByRole("button", { name: "DE", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await language.getByRole("button", { name: "EN", exact: true }).click();
+    await expect(page.getByRole("button", { name: "New plan", exact: true })).toBeVisible();
+    await expect(main.getByText("“Open file” opens a saved plan or your employer’s rule set.")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(language.getByRole("button", { name: "EN", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await language.getByRole("button", { name: "DE", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Neuer Plan", exact: true })).toBeVisible();
+    await expectNoPageProblems(page);
+  });
+
+  test("New plan opens the New dialog, and Cancel gives the focus back to it", async ({ page }) => {
+    await openApp(page);
+    const opener = page.getByRole("button", { name: "Neuer Plan", exact: true });
+    await opener.click();
+    const dialog = page.getByRole("dialog", { name: "Neuer Plan" });
+    await expect(dialog.getByRole("heading", { name: "Wie willst du anfangen?" })).toBeFocused();
+    await dialog.getByRole("button", { name: "Leerer Plan" }).click();
+    await expect(dialog.getByRole("heading", { name: "Schritt 1 von 3: Wo arbeitest du?" })).toBeFocused();
+    // The step's fields first: Cancel is clicked once the dialog has its final size.
+    await expect(dialog.getByRole("combobox", { name: "Bundesland" })).toBeVisible();
+    await dialog.getByRole("button", { name: "Abbrechen" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(opener).toBeFocused();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("restlos");
     await expectNoPageProblems(page);
   });
 });

@@ -6,6 +6,7 @@ import type { Locale } from "../ui/i18n/locale.ts";
 /** The gallery's sections. */
 export const SECTIONS = [
   "controls",
+  "form",
   "popover",
   "sheet",
   "dialog",

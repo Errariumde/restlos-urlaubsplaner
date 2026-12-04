@@ -265,6 +265,62 @@ test.describe("compact at 375 px", () => {
   });
 });
 
+test.describe("New in the menus, in German", () => {
+  test.use({ locale: "de-DE" });
+
+  test.describe("on the wide toolbar", () => {
+    test.use({ viewport: { width: 1100, height: 800 } });
+
+    test("the File menu has Neuer Plan… first; it closes the menu and gives the focus to Datei", async ({ page }) => {
+      await openApp(page);
+      await openExampleFromStart(page);
+      const file = page.getByRole("button", { name: "Datei", exact: true });
+      await file.click();
+      const menu = page.getByRole("dialog", { name: "Dateibefehle" });
+      await expect(menu.getByRole("button")).toHaveText(["Neuer Plan…", "Speichern unter", "Datei schließen"]);
+      await menu.getByRole("button", { name: "Neuer Plan…", exact: true }).click();
+      await expect(menu).toBeHidden();
+      const dialog = page.getByRole("dialog", { name: "Neuer Plan" });
+      await expect(dialog.getByRole("heading", { name: "Wie willst du anfangen?" })).toBeFocused();
+      await dialog.getByRole("button", { name: "Leerer Plan" }).click();
+      await expect(dialog.getByRole("heading", { name: "Schritt 1 von 3: Wo arbeitest du?" })).toBeFocused();
+      // The step's fields first: Cancel is clicked once the dialog has its final size.
+      await expect(dialog.getByRole("combobox", { name: "Bundesland" })).toBeVisible();
+      await dialog.getByRole("button", { name: "Abbrechen" }).click();
+      await expect(dialog).toBeHidden();
+      await expect(file).toBeFocused();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Beispiel GmbH (ohne Tarifvertrag, Stand 2026)");
+      await expectNoPageProblems(page);
+    });
+  });
+
+  test.describe("on the compact toolbar at 375 px", () => {
+    test.use({ viewport: { width: 375, height: 700 } });
+
+    test("the More menu has Neuer Plan… before Öffnen, and More takes the focus", async ({ page }) => {
+      await openApp(page);
+      await openExampleFromStart(page);
+      const more = page.getByRole("button", { name: "Mehr", exact: true });
+      await more.click();
+      const menu = page.getByRole("dialog", { name: "Weitere Optionen" });
+      await expect(menu.getByRole("button", { name: /^(Neuer Plan…|Öffnen|Speichern unter|Datei schließen)$/ })).toHaveText([
+        "Neuer Plan…",
+        "Öffnen",
+        "Speichern unter",
+        "Datei schließen",
+      ]);
+      await menu.getByRole("button", { name: "Neuer Plan…", exact: true }).click();
+      await expect(menu).toBeHidden();
+      const dialog = page.getByRole("dialog", { name: "Neuer Plan" });
+      await expect(dialog.getByRole("heading", { name: "Wie willst du anfangen?" })).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect(more).toBeFocused();
+      await expectNoPageProblems(page);
+    });
+  });
+});
+
 test.describe("shortcuts", () => {
   test.use({ locale: "en-US", viewport: { width: 1100, height: 800 } });
 

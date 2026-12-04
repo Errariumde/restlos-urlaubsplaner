@@ -19,6 +19,8 @@ SPDX-License-Identifier: EUPL-1.2
   import Button from "../controls/Button.svelte";
   import Sheet from "../controls/Sheet.svelte";
   import DownloadNote from "../files/DownloadNote.svelte";
+  import { fileCommands } from "../files/commands.svelte.ts";
+  import FirstSaveNote from "../files/FirstSaveNote.svelte";
   import { pluralCount, formatDays } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { app } from "../state/app.svelte.ts";
@@ -51,8 +53,12 @@ SPDX-License-Identifier: EUPL-1.2
   let saveButton = $state<HTMLButtonElement>();
   let moreButton = $state<HTMLButtonElement>();
 
-  /** After the first download of the page session, until its close button (docs/dev/en/reference/file-operations.md, "Download note"). */
-  const downloadNote = $derived(app.downloads > 0 && !app.downloadNoteClosed);
+  /**
+   * After the first download of the page session, until its close button (docs/dev/en/reference/file-operations.md,
+   * "Download note"), but not over a new plan's first-save note: a download from before New waits for the new plan's
+   * first save.
+   */
+  const downloadNote = $derived(app.downloads > 0 && !app.downloadNoteClosed && !app.isNew);
 
   function closeDownloadNote(): void {
     app.downloadNoteClosed = true;
@@ -60,10 +66,23 @@ SPDX-License-Identifier: EUPL-1.2
     (compact ? moreButton : saveButton)?.focus();
   }
 
+  /**
+   * The first-save note's "Speichern…": the same Save as the toolbar's, inside the click. After a save the note is
+   * gone with its button, so the focus goes to Save, or to More on the compact bar; a cancelled picker keeps the note.
+   */
+  async function saveFromNote(opener: HTMLElement): Promise<void> {
+    fileCommands.opener = opener;
+    if (!(await app.save("save"))) return;
+    await tick();
+    (compact ? moreButton : saveButton)?.focus();
+  }
+
   // The main screen has just replaced the start screen: the focus would otherwise be lost with the old button.
   // After the update: a file from the start screen's "Open file" comes in through the modal open dialog, which
-  // keeps the page inert, and so unable to take the focus, until it closes in this same update.
+  // keeps the page inert, and so unable to take the focus, until it closes in this same update. A new plan from
+  // the New dialog lands here too, also from the File or More menu: the new plan replaces the screen.
   $effect(() => {
+    void app.createdPlans;
     const target = heading;
     if (target) void tick().then(() => target.focus());
   });
@@ -132,6 +151,16 @@ SPDX-License-Identifier: EUPL-1.2
   const SELECT_BELOW = 50;
   const coarse = new MediaQuery("(pointer: coarse)");
   const selectable = $derived(coarse.current || (width !== undefined && belowRem(width, SELECT_BELOW, rem())));
+  /**
+   * The variant of the hint line's resting text (docs/dev/en/reference/calendar-interaction.md, "First steps"): by the
+   * last input, before any on the touch screen the touch selection mode is offered for (`pointer: coarse`).
+   * Undefined until the width is known: the layout may still move the hint line, which would announce it twice.
+   */
+  const resting = $derived.by(() => {
+    if (width === undefined) return undefined;
+    const input = app.lastInput ?? (coarse.current ? "touch" : "mouse");
+    return input === "mouse" ? "pointer" : input;
+  });
   /**
    * Changes the grid's layout: the view (V and the toolbar) or the alignment by weekday (W). The detail closes
    * first, since its anchor cell goes with the old layout. The focused day stays: it is scrolled into view in
@@ -256,10 +285,13 @@ SPDX-License-Identifier: EUPL-1.2
   <Toolbar bind:saveButton bind:moreButton {compact} {selectable} onview={(view: "tiles" | "columns") => void switchView(view)} bind:heading />
   <!--
     In the flow under the toolbar, not in the sticky region: it shows once in a page session, after a click on Save,
-    and may push the calendar down that once (docs/dev/en/reference/screen-sizes.md, "Download note").
+    and may push the calendar down that once (docs/dev/en/reference/screen-sizes.md, "Download note"). The first-save
+    note takes the same place while a new plan was never saved ("First-save note").
   -->
   {#if downloadNote}
     <DownloadNote onclose={closeDownloadNote} />
+  {:else if app.isNew}
+    <FirstSaveNote onsave={(opener: HTMLElement) => void saveFromNote(opener)} />
   {/if}
   <!--
     The hint line is the drag's feedback (docs/dev/en/reference/calendar-interaction.md, "Mouse"), so it sticks
@@ -302,7 +334,7 @@ SPDX-License-Identifier: EUPL-1.2
         {/if}
       </section>
       {#if !app.selectMode}
-        <HintLine overlay bind:lineSize={hintLine} bind:slotSize={hintSlot} />
+        <HintLine overlay bind:lineSize={hintLine} bind:slotSize={hintSlot} {resting} />
       {/if}
       {@render engineAlert()}
     </div>
@@ -328,7 +360,7 @@ SPDX-License-Identifier: EUPL-1.2
     <div class="area">
       {#if !barShown && !app.selectMode}
         <div class="stuck" bind:offsetHeight={hintSize}>
-          <HintLine overlay bind:lineSize={hintLine} bind:slotSize={hintSlot} />
+          <HintLine overlay bind:lineSize={hintLine} bind:slotSize={hintSlot} {resting} />
           {@render engineAlert()}
         </div>
       {:else if !barShown}

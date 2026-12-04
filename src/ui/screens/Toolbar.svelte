@@ -4,7 +4,6 @@ SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
   import { flushSync } from "svelte";
-  import { dayFromYmd } from "../../engine/days.ts";
   import { textFor } from "../../engine/file/text.ts";
   import Button from "../controls/Button.svelte";
   import Checkbox from "../controls/Checkbox.svelte";
@@ -13,9 +12,11 @@ SPDX-License-Identifier: EUPL-1.2
   import Segmented from "../controls/Segmented.svelte";
   import Sheet from "../controls/Sheet.svelte";
   import { fileCommands } from "../files/commands.svelte.ts";
-  import { formatDate, formatTime } from "../i18n/format.ts";
+  import { formatTime } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { app } from "../state/app.svelte.ts";
+  import LanguageSwitch from "./LanguageSwitch.svelte";
+  import { planPeriodText } from "./period.ts";
 
   interface Props {
     /** The main screen is narrower than 32.5rem: mode, language and the checkboxes move into the More menu. */
@@ -36,31 +37,21 @@ SPDX-License-Identifier: EUPL-1.2
   let { compact, selectable = false, onview, sheet, heading = $bindable(), saveButton = $bindable(), moreButton = $bindable() }: Props = $props();
 
   const meta = $derived(app.state?.meta);
-  const title = $derived(meta?.name !== undefined ? textFor(meta.name, i18n.lang) : i18n.t("app.name"));
+  /** The contract name, or "Urlaubsplan" for a plan without one. */
+  const title = $derived(meta?.name !== undefined ? textFor(meta.name, i18n.lang) : i18n.t("plan.untitled"));
 
-  const period = $derived.by(() => {
-    if (!meta) return "";
-    const { from, to } = meta.period;
-    const start = dayFromYmd(from.year, from.month, 1);
-    const end = dayFromYmd(to.year, to.month, 1);
-    return i18n.t("plan.period", {
-      sameYear: from.year === to.year ? "yes" : "no",
-      from: formatDate(start, i18n.locale, "monthShort"),
-      to: formatDate(end, i18n.locale, "monthShort"),
-      year: String(to.year),
-      fromFull: formatDate(start, i18n.locale, "monthYear"),
-      toFull: formatDate(end, i18n.locale, "monthYear"),
-    });
-  });
+  const period = $derived(meta === undefined ? "" : planPeriodText(meta.period));
 
   /**
    * The status line beside the title (docs/dev/en/reference/file-operations.md, "Unsaved state"): the file's name,
-   * then whether it has unsaved changes or when it was saved in this page session. The example has its note instead,
-   * until it is saved as its own file.
+   * then whether it has unsaved changes or when it was saved in this page session. A plan never saved says only that
+   * it isn't saved yet: the name Save as suggests would suggest a file that doesn't exist. The example has its note
+   * instead, until it is saved as its own file.
    */
   const fileStatus = $derived.by(() => {
     const file = app.file;
-    if (!meta || meta.example || file === undefined) return undefined;
+    if (!meta || meta.example) return undefined;
+    if (file === undefined) return i18n.t("plan.fileStatus", { state: "new", name: "", time: "" });
     const { saved } = file;
     const state = app.state?.changed ? "changed" : saved === undefined ? "none" : saved.downloaded ? "downloaded" : "saved";
     return i18n.t("plan.fileStatus", { state, name: file.name, time: saved === undefined ? "" : formatTime(saved.at, i18n.locale) });
@@ -114,6 +105,7 @@ SPDX-License-Identifier: EUPL-1.2
     command(opener);
   }
 
+  const newFromMenu = (): void => fromMenu((opener) => fileCommands.newPlan(opener));
   const openFromMenu = (): void => fromMenu((opener) => fileCommands.openButton(opener));
   const saveAsFromMenu = (): void => fromMenu((opener) => fileCommands.saveAs(opener));
   const closeFromMenu = (): void => fromMenu((opener) => fileCommands.close(opener));
@@ -126,7 +118,6 @@ SPDX-License-Identifier: EUPL-1.2
   }
 
   const MODES = ["light", "dark", "auto"] as const;
-  const LANGUAGES = ["de", "en"] as const;
 
   const viewOptions = $derived([
     { value: "tiles", label: i18n.t("toolbar.view.tiles"), icon: "tiles" as const },
@@ -137,19 +128,10 @@ SPDX-License-Identifier: EUPL-1.2
     { value: "dark", label: i18n.t("toolbar.mode.dark"), icon: "moon" as const },
     { value: "auto", label: i18n.t("toolbar.mode.auto"), icon: "sun-moon" as const },
   ]);
-  const languageOptions = $derived([
-    { value: "de", label: i18n.t("toolbar.language.de") },
-    { value: "en", label: i18n.t("toolbar.language.en") },
-  ]);
 
   function setMode(value: string): void {
     const mode = MODES.find((candidate) => candidate === value);
     if (mode) app.mode = mode;
-  }
-
-  function setLanguage(value: string): void {
-    const language = LANGUAGES.find((candidate) => candidate === value);
-    if (language) i18n.locale = language;
   }
 
   function setView(value: string): void {
@@ -168,6 +150,7 @@ SPDX-License-Identifier: EUPL-1.2
 
 {#snippet menuContent()}
   <div class="menu">
+    <Button onclick={newFromMenu}>{i18n.t("toolbar.newPlan")}</Button>
     <Button icon="open" onclick={openFromMenu}>{i18n.t("toolbar.open")}</Button>
     <Button onclick={saveAsFromMenu}>{i18n.t("toolbar.saveAs")}</Button>
     <Button onclick={closeFromMenu}>{i18n.t("toolbar.close")}</Button>
@@ -178,6 +161,7 @@ SPDX-License-Identifier: EUPL-1.2
 
 {#snippet fileContent()}
   <div class="menu">
+    <Button onclick={newFromMenu}>{i18n.t("toolbar.newPlan")}</Button>
     <Button onclick={saveAsFromMenu}>{i18n.t("toolbar.saveAs")}</Button>
     <Button onclick={closeFromMenu}>{i18n.t("toolbar.close")}</Button>
   </div>
@@ -194,7 +178,7 @@ SPDX-License-Identifier: EUPL-1.2
 
 {#snippet modeAndLanguage()}
   <Segmented label={i18n.t("toolbar.mode")} options={modeOptions} value={app.mode} onchange={setMode} />
-  <Segmented label={i18n.t("toolbar.language")} options={languageOptions} value={i18n.locale === "de" ? "de" : "en"} onchange={setLanguage} />
+  <LanguageSwitch />
 {/snippet}
 
 <header class="bar" class:compact>

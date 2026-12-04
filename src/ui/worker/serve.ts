@@ -27,7 +27,10 @@ interface Running {
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** The handler of the worker's requests: opens with progress, skip and the list; change requests through `respond`. */
+/**
+ * The handler of the worker's requests: opens with progress, skip and the list; the other requests through
+ * `respond`. A `create` or a `plan` makes a pending open stale, as a newer open does.
+ */
 export function serve(session: Session, post: (response: Response) => void, clock: Clock): (request: Request) => void {
   let running: Running | undefined;
 
@@ -60,10 +63,10 @@ export function serve(session: Session, post: (response: Response) => void, cloc
     }
   };
 
-  const open = (id: number, text: string, example: boolean): void => {
+  const open = (id: number, text: string, example: boolean, unsaved: boolean): void => {
     running = undefined;
     try {
-      const read = session.read(text, example);
+      const read = session.read(text, example, unsaved);
       if ("refused" in read) {
         post({ id, type: "refused", refusal: read.refused });
         return;
@@ -80,10 +83,18 @@ export function serve(session: Session, post: (response: Response) => void, cloc
   return (request) => {
     switch (request.type) {
       case "open":
-        open(request.id, request.text, request.example);
+        open(request.id, request.text, request.example, request.unsaved);
         return;
       case "skip":
         if (running?.id === request.id) running.skipped = true;
+        return;
+      case "create":
+      case "plan":
+        // The pending open goes stale: its next slice ends without an answer, so it is never answered. The
+        // client's one-open guard sends no `create` and no `plan` while an open is pending, which makes that
+        // unreachable from the page.
+        running = undefined;
+        post(respond(session, request));
         return;
       default:
         post(respond(session, request));

@@ -10,7 +10,7 @@ restlos has one screen with a switchable calendar view and an allowance display 
 Two more principles:
 
 - Nothing that doesn't look like a button is one, and no control shows only on hover ([Buttons](../reference/controls.md#buttons)).
-- A feature that isn't built yet is left out, not shown as a control that doesn't work ([Controls, icons and fonts](../reference/controls.md)). The start screen offers only "Open file" and "View example" while New is not built. The overdraft line has no disabled placeholder for "Change allowance", which is planned.
+- A feature that isn't built yet is left out, not shown as a control that doesn't work ([Controls, icons and fonts](../reference/controls.md)). The overdraft line has no disabled placeholder for "Change allowance", which is planned.
 
 On time without work, the leave bar of the day detail draws mandatory leave and another plan's leave as fixed blocks of their own, not as "frei".
 
@@ -33,9 +33,11 @@ Font sizes, spacing, boxes that hold text and breakpoints follow the browser's t
 - **Fixed blocks for leave on time without work:** the day cell draws the leave there, so the bar agrees with the cell.
 - **Month columns aligned by weekday:** every weekday sits at the same height in every month, so bridge days can be compared across months ([Align by weekday](../reference/calendar-views.md#align-by-weekday)).
 - **Blue fills reserved for leave:** a filled button never looks like a leave day ([Primary action colour](../reference/colors.md#primary-action-colour)).
+- **"New plan" as the start screen's primary button:** someone at the start screen without a file needs a plan of their own first, and New is the way to it. The example only shows what restlos does. One primary button per area keeps that first step clear ([Start screen](../reference/start-screen.md#start-screen), [Buttons](../reference/controls.md#buttons)).
+- **The language switch on the start screen with a two-language label:** a user whose browser language is wrong would otherwise read the start screen and the first step of New in a language they may not read. "Sprache / Language" can be found in either language ([Language](../reference/multilingual-support.md#language)).
 - **Ctrl+O through the app's Open dialog:** the Firefox ESR opens a file picker only for a click, not for a key press, so a button in the dialog opens it ([Open dialog](../reference/file-operations.md#open-dialog)).
 - **Open and Save are buttons too:** Firefox users can stop pages from taking over shortcuts ("Override Keyboard Shortcuts" in Page Info), and then Ctrl+O and Ctrl+S never reach the app ([Open button](../reference/controls.md#open-button), [Save button](../reference/controls.md#save-button)).
-- **No key for the other file commands:** Ctrl+N, Ctrl+T and Ctrl+W are reserved by the browser and don't reach the page ([Mozilla bug 1203059](https://bugzilla.mozilla.org/show_bug.cgi?id=1203059)), and Ctrl+Shift+S opens screenshots in Firefox ([Mozilla help](https://support.mozilla.org/en-US/kb/take-screenshots-firefox)). So Save as and Close, and the planned New, are commands of the [File menu](../reference/controls.md#file-menu) only; Ctrl+W would close the browser's tab.
+- **No key for the other file commands:** Ctrl+N, Ctrl+T and Ctrl+W are reserved by the browser and don't reach the page ([Mozilla bug 1203059](https://bugzilla.mozilla.org/show_bug.cgi?id=1203059)), and Ctrl+Shift+S opens screenshots in Firefox ([Mozilla help](https://support.mozilla.org/en-US/kb/take-screenshots-firefox)). So New, Save as and Close are commands of the [File menu](../reference/controls.md#file-menu) only; Ctrl+W would close the browser's tab.
 - **"Datei schließen", not "Schließen":** the own close button of a bottom sheet is called "Schließen" ("Close"), so the File menu's command says what it closes ([Close](../reference/file-operations.md#close), [Dialogs and popovers](../reference/controls.md#dialogs-and-popovers), "Sheet").
 - **The focus on "Datei" before a File menu command:** the command's own button goes away with the menu, so "Datei" takes the focus and receives it back after the command ([File menu](../reference/controls.md#file-menu)).
 - **No menubar:** a `role="menubar"` would collide with the browser's Alt menu, so the File menu is a button that opens plain buttons ([File menu](../reference/controls.md#file-menu)).

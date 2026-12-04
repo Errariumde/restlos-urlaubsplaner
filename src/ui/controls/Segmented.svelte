@@ -13,9 +13,7 @@ SPDX-License-Identifier: EUPL-1.2
     icon?: IconName;
   }
 
-  interface Props {
-    /** The group's accessible name. */
-    label: string;
+  interface Common {
     options: readonly Option[];
     value: string;
     onchange: (value: string) => void;
@@ -23,10 +21,13 @@ SPDX-License-Identifier: EUPL-1.2
     iconOnly?: boolean;
   }
 
-  let { label, options, value, onchange, iconOnly = false }: Props = $props();
+  /** The group's name: `label` as its accessible name, or `labelledby`, the id of a visible text that names it. */
+  type Props = Common & ({ label: string; labelledby?: undefined } | { label?: undefined; labelledby: string });
+
+  let { label, labelledby, options, value, onchange, iconOnly = false }: Props = $props();
 </script>
 
-<div class="segmented" role="group" aria-label={label}>
+<div class="segmented" role="group" aria-label={label} aria-labelledby={labelledby}>
   {#each options as option (option.value)}
     <button
       type="button"

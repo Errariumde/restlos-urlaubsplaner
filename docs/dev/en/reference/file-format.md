@@ -276,7 +276,7 @@ Plan files only. Keys in the order the app writes them:
 | Key | Required | Meaning |
 | --- | --- | --- |
 | `range` | yes, with `from` and `to` | The plan period: `from` and `to` as months, both inclusive, `from` ≤ `to`, at most 36 months (`{ "from": "2027-01", "to": "2028-01" }`). |
-| `allowance` | yes | The allowance as an amount (`"30"`), remaining days from the previous year included: an entitlement of 30 days and 3 remaining days give `"33"`. There is no automatic carry-over. |
+| `allowance` | yes | The allowance as an amount (`"30"`), remaining leave from the previous year included: an entitlement of 30 days and 3 days of remaining leave give `"33"`. There is no automatic carry-over. |
 | `days` | no, `[]` | Own leave, at most 2000 entries. |
 | `overrides` | no, `[]` | Manual changes of the required work on single dates, at most 2000 entries. |
 | `notes` | no, `[]` | Notes, at most 2000 entries. |

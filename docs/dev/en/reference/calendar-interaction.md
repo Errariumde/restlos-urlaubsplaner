@@ -96,6 +96,19 @@ Undo and redo work everywhere on the main screen except in fields that take text
 
 What V and W do to the focused day is in [Calendar views](calendar-views.md).
 
+## First steps
+
+A new plan ([File operations, Unsaved state](file-operations.md#unsaved-state)) shows a resting text in the main screen's [hint line](screen-sizes.md#hint-line) while it has no change to undo or redo and the line shows neither a preview nor a result (catalog key `hint.firstUse`, `src/ui/calendar/HintLine.svelte`). The first change replaces it with its result. The selection bar's hint line keeps its own prompt.
+
+| Variant | German | English |
+| --- | --- | --- |
+| Pointer | "Klicke auf einen Tag, um Urlaub einzutragen. Mit Shift-Klick oder Ziehen trägst du mehrere Tage ein." | "Click a day to book leave. Shift-click or drag to book several days." |
+| Touch | "Tippe auf einen Tag, um Urlaub einzutragen. Für mehrere Tage schalte „Auswählen“ ein." | "Tap a day to book leave. To book several days, turn on Select." |
+| Keyboard | "Mit Tab kommst du in den Kalender. Dort trägst du mit der Leertaste am markierten Tag Urlaub ein, mit Shift und den Pfeiltasten wählst du mehrere Tage aus." | "Press Tab to reach the calendar. There, Space books leave on the focused day; Shift with the arrow keys selects several days." |
+
+- **The variant** follows the last input on the page (`app.lastInput`, set in `src/ui/App.svelte`): a key press other than a modifier alone gives the keyboard variant, a touch or a pen the touch variant, a mouse the pointer variant. Before any input, a touch screen (`pointer: coarse`, as for the selection mode's button in [Touch](#touch)) gives the touch variant, else the pointer variant.
+- **Announced once:** the text goes into the hint line's live region a frame after the main screen's layout is known, so screen readers announce it once per new plan (`app.restingAnnounced`). The focus stays on the toolbar's heading, which takes it after Create ([File operations, New](file-operations.md#new)). Once the live region has held anything else, a preview, a result, another variant or another language, the resting text shows beside the live region and is not announced again, also after a preview that ends without a change.
+
 ## Range rules
 
 Every calendar action computes its changes with one function, `changeFor` in `src/ui/calendar/range.ts`: a click, Shift-click, a drag, a week number, the keys and the selection bar. The day detail's checkbox "Ganzer Tag" ("Full day") sets a full day with it too.

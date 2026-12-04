@@ -12,7 +12,7 @@ const legend = (scope: Page | Locator): Locator => scope.getByRole("list", { nam
 
 /** The example's marks: leave, the company closure (27 to 30 December), the other plan's days in January,
  * weekends, holidays and 24 and 31 December; then its two calendars in the order of the sources. */
-const EXAMPLE_ENTRIES = ["Leave", "Mandatory leave", "Leave in another plan", "Weekend", "Holiday", "Half working day", "Project phase", "Leave 2026"];
+const EXAMPLE_ENTRIES = ["Leave", "Mandatory leave", "Leave from another plan", "Weekend", "Holiday", "Half working day", "Project phase", "Leave 2026"];
 
 test.describe("beside the calendar", () => {
   test.use({ locale: "en-GB", viewport: { width: 1280, height: 800 } });

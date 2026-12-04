@@ -10,9 +10,11 @@ SPDX-License-Identifier: EUPL-1.2
     mixed?: boolean;
     onchange: (checked: boolean) => void;
     disabled?: boolean;
+    /** The ids of the texts that describe the box, such as an explanation below it, for `aria-describedby`. */
+    describedby?: string | undefined;
   }
 
-  let { label, checked, mixed = false, onchange, disabled = false }: Props = $props();
+  let { label, checked, mixed = false, onchange, disabled = false, describedby }: Props = $props();
 
   /**
    * Fully controlled: a click only asks the owner. The box then shows `checked` as the owner left it (a
@@ -29,7 +31,7 @@ SPDX-License-Identifier: EUPL-1.2
 
 <!-- A native checkbox (docs/dev/en/reference/controls.md, "Settings switches"): the browser draws the check mark, the label makes the whole text clickable. -->
 <label class="checkbox">
-  <input type="checkbox" {checked} indeterminate={mixed} {disabled} onchange={change} />
+  <input type="checkbox" {checked} indeterminate={mixed} {disabled} aria-describedby={describedby} onchange={change} />
   <span>{label}</span>
 </label>
 

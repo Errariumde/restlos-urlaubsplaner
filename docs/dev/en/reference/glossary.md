@@ -7,12 +7,15 @@ SPDX-License-Identifier: CC-BY-4.0
 
 The domain terms in German and English. UI texts, help, templates and code identifiers must use them.
 
+Where space is tight, a short UI label may stand for its term. For example, the day detail labels its leave line "Urlaub" ("Leave") for "Genommen" ("Taken").
+
 | German | English | Meaning |
 | --- | --- | --- |
 | Soll | Required work | share of a day that would have to be worked; see [Required work](counting-model.md#required-work) and [Units](counting-model.md#units) |
 | Genommen | Taken | share of the day taken off; see [Units](counting-model.md#units) |
 | Restarbeitszeit | Work left | the required work of a day that no leave covers, own, mandatory or from another plan |
 | Kontingent | Allowance | available leave days of a plan; see [Plan](file-format.md#plan) |
+| Resturlaub | Remaining leave | days of a period's allowance that are not planned and may carry over into the next period |
 | Plan | Plan | period, allowance and selected days; see [Plan](file-format.md#plan) |
 | Vertrag | Contract | rules of the employment; see [Contract](file-format.md#contract) |
 | Plandatei | Plan file | file with one plan and its rules; see [Files](files.md) |
@@ -28,6 +31,9 @@ The domain terms in German and English. UI texts, help, templates and code ident
 | Am Stück frei | Stretch | consecutive days off; see [Cost of a day](counting-model.md#cost-of-a-day) |
 | Brückentag | Bridge day | working day between a holiday and the weekend |
 | Sonderschalter | Local rule | regional exception, for example Augsburger Friedensfest; see [Local rules](holiday-data-format.md#local-rules) |
+| Zeitraum | Period | the months of a plan, at most 36; see [Plan](file-format.md#plan) |
+| Neuer Plan | New plan | a plan created in the app that was never saved, and the command that creates one; see [New plan](new-plan.md) and [Unsaved state](file-operations.md#unsaved-state) |
+| Arbeitsort | Place of work | where the user works, which decides the local rules; see [New plan](new-plan.md#place) |
 | Kleinste Urlaubseinheit | Smallest leave unit | the share of a day that leave is planned in, `contract.minUnit`; see [Smallest leave unit](file-format.md#smallest-leave-unit) |
 | Grundlage | Reference | a document a day rule cites, such as a law or a collective agreement, in `contract.references`; see [References](file-format.md#references) |
 | Vorlage | Template | own PDF template of a file; see [Templates](file-format.md#templates) |

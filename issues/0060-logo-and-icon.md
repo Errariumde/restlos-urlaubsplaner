@@ -1,5 +1,5 @@
 ---
-status: waiting
+status: next
 priority: 2
 area: design
 branch:
@@ -50,3 +50,5 @@ Open points:
 
 - Which folders hold the generator script and the SVGs.
 - Whether the README shows the logo (the light and dark variants are meant for its `<picture>`).
+
+On 2026-11-21 option (b) was taken: the maintainer has handed the generator script and both SVGs to the agents, who commit them together with the four generator fixes, the licence text and the `AGENTS.md` line. The uses of the logo and icon wait for the pages they appear on (About, the landing page, the documentation, the manifest).

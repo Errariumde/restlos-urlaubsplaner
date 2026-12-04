@@ -13,6 +13,7 @@ SPDX-License-Identifier: EUPL-1.2
   import { fileCommands } from "../files/commands.svelte.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { app } from "../state/app.svelte.ts";
+  import LanguageSwitch from "./LanguageSwitch.svelte";
 
   let heading = $state<HTMLHeadingElement>();
 
@@ -28,33 +29,56 @@ SPDX-License-Identifier: EUPL-1.2
 </script>
 
 <main class="start stack">
-  <hgroup class="stack">
-    <h1 bind:this={heading} tabindex="-1">{i18n.t("app.name")}</h1>
-    <p>{i18n.t("app.subtitle")}</p>
-  </hgroup>
-  <!-- One primary button per area: the example, which someone without a file needs first. -->
-  <div class="cluster actions">
-    <Button onclick={(event: MouseEvent) => fileCommands.openButton(event.currentTarget as HTMLElement)}>{i18n.t("start.openFile")}</Button>
-    <Button variant="primary" onclick={() => app.openExample()}>{i18n.t("start.viewExample")}</Button>
+  <!-- The language is chosen before anything else is read: at the top, at the inline end. -->
+  <div class="language">
+    <LanguageSwitch labelled={true} />
   </div>
-  {#if app.openFailed}
-    <p role="alert">{i18n.t("start.exampleFailed")}</p>
-  {/if}
+  <div class="content stack">
+    <hgroup class="stack">
+      <h1 bind:this={heading} tabindex="-1">{i18n.t("app.name")}</h1>
+      <p>{i18n.t("app.subtitle")}</p>
+    </hgroup>
+    <!-- One primary button per area: New, which someone without a file needs first. -->
+    <div class="stack ways">
+      <div class="cluster actions">
+        <Button variant="primary" onclick={(event: MouseEvent) => fileCommands.newPlan(event.currentTarget as HTMLElement)}>{i18n.t("start.newPlan")}</Button>
+        <Button onclick={(event: MouseEvent) => fileCommands.openButton(event.currentTarget as HTMLElement)}>{i18n.t("start.openFile")}</Button>
+        <Button onclick={() => app.openExample()}>{i18n.t("start.viewExample")}</Button>
+      </div>
+      <p class="hint">{i18n.t("start.openHint")}</p>
+    </div>
+    {#if app.openFailed}
+      <p role="alert">{i18n.t("start.exampleFailed")}</p>
+    {/if}
+  </div>
 </main>
 
 <style>
   @layer components {
     .start {
-      --gap: var(--space-5);
-      align-items: center;
-      justify-content: center;
       min-block-size: 100dvh;
       padding: var(--space-4);
+    }
+
+    .language {
+      align-self: flex-end;
+    }
+
+    .content {
+      --gap: var(--space-5);
+      flex: 1;
+      align-items: center;
+      justify-content: center;
       text-align: center;
     }
 
     hgroup {
       --gap: var(--space-1);
+    }
+
+    .ways {
+      --gap: var(--space-2);
+      align-items: center;
     }
 
     .actions {
@@ -66,7 +90,8 @@ SPDX-License-Identifier: EUPL-1.2
       font-size: var(--font-size-4);
     }
 
-    hgroup p {
+    hgroup p,
+    .hint {
       color: var(--r-text-muted);
     }
   }

@@ -1,10 +1,10 @@
 ---
-status: in-progress
+status: done
 priority:
 area: UI
-branch: wp-real-files
+branch: wp-new-plan
 created: 2026-11-04
-closed:
+closed: 2026-11-21
 ---
 <!--
 SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors

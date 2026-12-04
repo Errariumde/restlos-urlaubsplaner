@@ -24,11 +24,14 @@ The items came from `docs/SPEC.md`. Phase 3 of issue 0055 (move the spec into th
 - the npm package name and the trademark search, which "Stages, risks, decisions" listed as still to check at project start;
 - the legal check, from the "License:" paragraph of "Goals and scope": restlos gives no legal advice, and a one-time check before the first publication was suggested if doubts remain.
 
+The wording of the local rules comes from the spec's "Region tree and German special cases", which asked for a legal proofreading of "applies at my place of work" before publication. New ships the wording as it is until then.
+
 ## Acceptance criteria
 
 - [ ] The npm package name is checked (only if restlos is published on npm).
 - [ ] A trademark search for "restlos" is done (DPMA register).
 - [ ] The maintainer has decided whether a one-time legal check is needed before the first publication, and recorded the decision here.
+- [ ] The wording of the local rules in the New dialog is proofread legally: a local holiday applies at the place of work, not at the place of residence (the rule texts `localRule.*.help` and the summary's "Arbeitsort", `docs/dev/en/reference/new-plan.md`).
 
 ## Notes
 

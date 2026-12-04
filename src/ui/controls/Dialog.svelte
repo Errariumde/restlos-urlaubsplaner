@@ -11,6 +11,8 @@ SPDX-License-Identifier: EUPL-1.2
     id?: string | undefined;
     /** Shown as the dialog's heading, and its accessible name. */
     title: string;
+    /** The id of an element inside the dialog that describes it (`aria-describedby`), read when the dialog opens. */
+    describedby?: string | undefined;
     /**
      * Called on Escape. The dialog stays open until the owner sets `open` to false: Escape is Cancel, or OK
      * where OK is the only choice.
@@ -18,13 +20,22 @@ SPDX-License-Identifier: EUPL-1.2
     onescape: () => void;
     /** Where the focus goes on close. Unset: the element that had the focus when the dialog opened, if it is still there. */
     opener?: HTMLElement | undefined;
+    /**
+     * Whether the close gives the focus back, read when the dialog closes. False when the owner moves the focus
+     * itself, such as to a screen the close leads to.
+     */
+    returnFocus?: boolean;
     /** The content, between the heading and the actions; it scrolls when the window is too low. */
     children: Snippet;
-    /** The buttons, at the end. The first enabled one takes the focus on opening. */
+    /** The buttons, at the end. The first enabled one takes the focus on opening, unless `initialFocus` is set. */
     actions: Snippet;
+    /** The element that takes the focus on opening in place of the first button, such as a heading with `tabindex="-1"`. */
+    initialFocus?: HTMLElement | undefined;
+    /** A shadow at the content's top and bottom edge while more content lies beyond it, for content that often scrolls. */
+    scrollCue?: boolean;
   }
 
-  let { open, id, title, onescape, opener, children, actions }: Props = $props();
+  let { open, id, title, describedby, onescape, opener, returnFocus = true, children, actions, initialFocus, scrollCue = false }: Props = $props();
 
   const uid = $props.id();
 
@@ -46,8 +57,9 @@ SPDX-License-Identifier: EUPL-1.2
       previous = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
       byKey = false;
       dialog.showModal();
-      // showModal() focuses the first focusable element in the content; the choice belongs on the first action.
-      actionsElement?.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
+      // showModal() focuses the first focusable element in the content; the choice belongs on the first action, or
+      // on the element the owner names.
+      (initialFocus ?? actionsElement?.querySelector<HTMLElement>("button:not(:disabled)"))?.focus();
     } else if (!open && dialog.open) {
       closing = true;
       dialog.close();
@@ -98,7 +110,7 @@ SPDX-License-Identifier: EUPL-1.2
     // An opener the owner named but that left the page gives way to the element that had the focus.
     const target = [opener, previous].find((element) => element?.isConnected);
     previous = undefined;
-    if (!target) return;
+    if (!target || !returnFocus) return;
     if (document.activeElement === target) target.blur();
     target.focus({ focusVisible: byKey });
   }
@@ -128,13 +140,14 @@ SPDX-License-Identifier: EUPL-1.2
   {id}
   class="dialog"
   aria-labelledby="{uid}-title"
+  aria-describedby={describedby}
   oncancel={handleCancel}
   onclose={handleClose}
   onkeydown={() => (byKey = true)}
   onpointerdown={() => (byKey = false)}
 >
   <h2 id="{uid}-title">{title}</h2>
-  <div bind:this={content} class="content">
+  <div bind:this={content} class={["content", scrollCue && "scroll-cue"]}>
     <div class="inner" bind:this={contentInner}>
       {@render children()}
     </div>
@@ -180,6 +193,20 @@ SPDX-License-Identifier: EUPL-1.2
       min-block-size: 0;
       overflow: auto;
       padding-inline: var(--space-4);
+    }
+
+    /*
+     * The scroll cue: shadows fixed to the box's edges ("scroll"), each hidden under a cover of the dialog's colour
+     * that scrolls with the content ("local") while the content reaches that edge. No script, and it works in the
+     * Firefox ESR. Forced colours drop the backgrounds, and the cue with them.
+     */
+    .scroll-cue {
+      background:
+        linear-gradient(var(--r-surface-raised) 30%, transparent) center top / 100% 2.5rem no-repeat local,
+        linear-gradient(transparent, var(--r-surface-raised) 70%) center bottom / 100% 2.5rem no-repeat local,
+        radial-gradient(farthest-side at 50% 0, var(--r-shadow), transparent) center top / 100% 0.75rem no-repeat scroll,
+        radial-gradient(farthest-side at 50% 100%, var(--r-shadow), transparent) center bottom / 100% 0.75rem no-repeat scroll;
+      background-color: var(--r-surface-raised);
     }
 
     /* The focus ring of the scrolling box lies inside it: outside, the dialog's edges and the title would cut it. */

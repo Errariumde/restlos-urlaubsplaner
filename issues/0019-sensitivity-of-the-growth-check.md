@@ -1,5 +1,5 @@
 ---
-status: waiting
+status: next
 priority: 2
 area: tests (performance gate)
 branch:
@@ -28,7 +28,7 @@ Branch `file-format`, where the performance gate was built, and the decisions in
 
 ## Acceptance criteria
 
-- [ ] The maintainer has chosen how the growth check is made sensitive enough to catch a quadratic step in a new scenario.
+- [x] The maintainer has chosen how the growth check is made sensitive enough to catch a quadratic step in a new scenario.
 - [ ] The gate and its docs (SPEC test strategy, AGENTS.md) follow the choice.
 
 ## Notes
@@ -41,3 +41,5 @@ Two options; the maintainer decides, because this changes approved parameters:
 - 2026-10-24 (issue 0020): the gate now measures without garbage collection, which moved the growth values closer to 2 but did not solve this issue. Growth in the new baseline: `read:earlyEasterRanges` 1.75, `read:easterRangesJustOutOfReach` 1.73, `read:calendarRangesOffWeekday` 1.72, `readAndCompute:limitsPlan` 1.44, `check:earlyEasterRanges` 1.77, `check:calendarRangesOffWeekday` 1.71, `write:limitsPlan` 1.52. The counts are now repeatable to within 0.1 % (1 % for `write:limitsPlan`), so a limit for the increments of option 2 can be set more tightly than before.
 
 Question for the maintainer: which option makes the growth check sensitive enough? Recommendation: option 2, because it cancels the fixed cost instead of hiding it under larger inputs, separates linear (about 2.2) from quadratic (about 4) clearly, and costs one run per scenario at 4x rather than larger runs at every size. Agents keep adding scenarios under the current check until then.
+
+On 2026-11-21 the maintainer chose to add the increment ratio (option 2) beside the current growth check: a scenario fails when either check trips.

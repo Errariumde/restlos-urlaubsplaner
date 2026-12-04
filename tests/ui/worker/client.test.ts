@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 import { describe, expect, it, vi } from "vitest";
-import { startEngine, type EngineWorker } from "../../../src/ui/worker/client.ts";
-import type { Hint, OpenedFile, OpenList, PlanState, Request, Response } from "../../../src/ui/worker/protocol.ts";
+import { EngineError, startEngine, type EngineWorker } from "../../../src/ui/worker/client.ts";
+import type { NewSetup, NextSetup, PersonalSetup } from "../../../src/engine/file/new.ts";
+import type { Hint, OpenedFile, OpenList, PlanState, Request, Response, SetupData } from "../../../src/ui/worker/protocol.ts";
 
 /** Node's structured clone, which throws for what `postMessage` can't send (the tests have no DOM types). */
 const clone = (globalThis as unknown as { structuredClone: <T>(value: T) => T }).structuredClone;
@@ -59,11 +60,31 @@ const state = (planned: number): PlanState => ({ result: { totals: { planned } }
 const hint = (days: number): Hint => ({ days, cost: days * 480, remaining: 0, stretch: undefined });
 
 const emptyList: OpenList = { entries: [], total: 0, counts: { error: 0, warning: 0, info: 0 } };
+const setupData: SetupData = { countries: [] };
+const SETUP: NewSetup = {
+  country: "DE",
+  state: "BY",
+  options: { augsburg: true },
+  week: { mon: 480, tue: 480, wed: 480, thu: 480, fri: 480, sat: 0, sun: 0 },
+  minUnit: 240,
+  range: { from: { year: 2027, month: 1 }, to: { year: 2027, month: 12 } },
+  allowance: 30 * 480,
+  eves: { christmasEve: { de: "Heiligabend", en: "Christmas Eve" }, newYearsEve: "Silvester" },
+};
 const opened = (planned: number): OpenedFile => ({ kind: "plan", state: state(planned), list: emptyList });
+const ruleSetOpened: OpenedFile = {
+  kind: "ruleSet",
+  list: emptyList,
+  ruleSet: { country: "DE", state: "BY", week: [{ from: 0, required: SETUP.week }], minUnit: 240 },
+};
+const PERSONAL: PersonalSetup = { range: SETUP.range, allowance: SETUP.allowance, options: { augsburg: true } };
+const NEXT: NextSetup = { range: { from: { year: 2028, month: 1 }, to: { year: 2028, month: 12 } }, allowance: 30 * 480, previousName: { de: "Vorjahr", en: "Previous year" } };
 
 function defaultAnswer(request: Request): Answer {
   if (request.type === "preview") return { type: "hint", hint: hint(request.changes.length) };
-  if (request.type === "open") return { type: "opened", opened: opened(request.id) };
+  if (request.type === "open" || request.type === "create" || request.type === "plan") return { type: "opened", opened: opened(request.id) };
+  if (request.type === "next") return { type: "nextFile", text: `next ${String(request.id)}` };
+  if (request.type === "setupData") return { type: "setupData", data: setupData };
   return { type: "state", state: state(request.id) };
 }
 
@@ -248,6 +269,16 @@ describe("startEngine", () => {
     const applied = engine.apply([]);
     worker().answer(worker().ids()[0]!, { type: "failed", message: "No plan is open" });
     await expect(applied).rejects.toThrow("No plan is open");
+    await expect(applied).rejects.toBeInstanceOf(EngineError);
+    await expect(applied).rejects.toMatchObject({ reason: undefined });
+  });
+
+  it("rejects a failure with its reason", async () => {
+    const { engine, worker } = setUp();
+    const next = engine.next(NEXT, false);
+    worker().answer(1, { type: "failed", message: "The sources have too many days for the new period", reason: "sourceDays" });
+    await expect(next).rejects.toBeInstanceOf(EngineError);
+    await expect(next).rejects.toMatchObject({ message: "The sources have too many days for the new period", reason: "sourceDays" });
   });
 
   it("rejects what is pending when the worker fails or stops", async () => {
@@ -351,6 +382,140 @@ describe("startEngine", () => {
     expect(worker().received.at(-1)).toMatchObject({ type: "saved", token: 1 });
     worker().answer(worker().ids().at(-1)!);
     expect(await committed).toMatchObject({ result: { totals: { planned: worker().ids().at(-1) } } });
+  });
+
+  it("setupData and create are queued like apply", async () => {
+    const { engine, worker } = setUp();
+    const order: string[] = [];
+    const data = engine.setupData().then((value) => (order.push("setupData"), value));
+    const created = engine.create(SETUP).then((value) => (order.push("create"), value));
+    expect(worker().received).toEqual([
+      { id: 1, type: "setupData" },
+      { id: 2, type: "create", setup: SETUP },
+    ]);
+    worker().answer(2);
+    await Promise.resolve();
+    expect(order).toEqual([]);
+    worker().answer(1);
+    expect(await data).toEqual(setupData);
+    expect(await created).toEqual(opened(2));
+    expect(order).toEqual(["setupData", "create"]);
+  });
+
+  it("rejects a create that failed with its message", async () => {
+    const { engine, worker } = setUp();
+    const created = engine.create({ ...SETUP, state: "ZZ" });
+    worker().answer(1, { type: "failed", message: "Unknown state ZZ", reason: "setup" });
+    await expect(created).rejects.toThrow("Unknown state ZZ");
+    await expect(created).rejects.toMatchObject({ reason: "setup" });
+  });
+
+  it("sends another create after one failed, and none once one succeeded", async () => {
+    const { engine, worker } = setUp();
+    const failed = engine.create({ ...SETUP, state: "ZZ" });
+    // While the first is pending, the engine takes no other.
+    await expect(engine.create(SETUP)).rejects.toThrow("This engine has already opened a file");
+    worker().answer(1, { type: "failed", message: "Unknown state ZZ", reason: "setup" });
+    await expect(failed).rejects.toThrow("Unknown state ZZ");
+    // The worker clears before it builds, so a failed create left nothing open: the retry is sent.
+    const retry = engine.create(SETUP);
+    expect(worker().ids()).toEqual([1, 2]);
+    worker().answer(2);
+    expect(await retry).toEqual(opened(2));
+    await expect(engine.create(SETUP)).rejects.toThrow("This engine has already opened a file");
+    await expect(engine.open("{}", false)).rejects.toThrow("This engine has already opened a file");
+    expect(worker().ids()).toEqual([1, 2]);
+  });
+
+  it("takes one open or create per engine", async () => {
+    const { engine, worker } = setUp();
+    void engine.create(SETUP);
+    await expect(engine.open("{}", false)).rejects.toThrow("This engine has already opened a file");
+    await expect(engine.create(SETUP)).rejects.toThrow("This engine has already opened a file");
+    expect(worker().ids()).toEqual([1]);
+  });
+
+  it("planFromRuleSet and next go through the queue", async () => {
+    const { engine, worker } = setUp();
+    const order: string[] = [];
+    const open = engine.open("{}", false);
+    worker().answer(1, { type: "opened", opened: ruleSetOpened });
+    expect(await open).toEqual(ruleSetOpened);
+    const data = engine.setupData().then((value) => (order.push("setupData"), value));
+    const planned = engine.planFromRuleSet(PERSONAL).then((value) => (order.push("plan"), value));
+    const next = engine.next(NEXT, true).then((value) => (order.push("next"), value));
+    expect(worker().received.slice(1)).toEqual([
+      { id: 2, type: "setupData" },
+      { id: 3, type: "plan", setup: PERSONAL },
+      { id: 4, type: "next", setup: NEXT, include: true },
+    ]);
+    worker().answer(4, { type: "nextFile", text: "next", left: "sourceDays" });
+    worker().answer(3);
+    await Promise.resolve();
+    expect(order).toEqual([]);
+    worker().answer(2);
+    expect(await data).toEqual(setupData);
+    expect(await planned).toEqual(opened(3));
+    expect(await next).toEqual({ text: "next", left: "sourceDays" });
+    expect(order).toEqual(["setupData", "plan", "next"]);
+  });
+
+  it("plans from a rule set only once, and only after an open resolved with one", async () => {
+    const before = setUp();
+    void before.engine.open("{}", false);
+    // The open isn't answered yet, so the worker has no rule set.
+    await expect(before.engine.planFromRuleSet(PERSONAL)).rejects.toThrow("This engine has no rule set to plan from");
+    before.worker().answer(1);
+    await Promise.resolve();
+    // A plan opened: no rule set either.
+    await expect(before.engine.planFromRuleSet(PERSONAL)).rejects.toThrow("This engine has no rule set to plan from");
+    expect(before.worker().ids()).toEqual([1]);
+
+    const { engine, worker } = setUp();
+    const open = engine.open("{}", false);
+    worker().answer(1, { type: "opened", opened: ruleSetOpened });
+    await open;
+    const planned = engine.planFromRuleSet(PERSONAL);
+    await expect(engine.planFromRuleSet(PERSONAL)).rejects.toThrow("This engine has no rule set to plan from");
+    await expect(engine.open("{}", false)).rejects.toThrow("This engine has already opened a file");
+    expect(worker().ids()).toEqual([1, 2]);
+    worker().answer(2, { type: "failed", message: "A plan needs a state" });
+    await expect(planned).rejects.toThrow("A plan needs a state");
+    // A failed plan leaves the rule set in the worker: another try is sent, and once it succeeded no more.
+    const retry = engine.planFromRuleSet(PERSONAL);
+    expect(worker().ids()).toEqual([1, 2, 3]);
+    worker().answer(3);
+    expect(await retry).toEqual(opened(3));
+    await expect(engine.planFromRuleSet(PERSONAL)).rejects.toThrow("This engine has no rule set to plan from");
+    expect(worker().ids()).toEqual([1, 2, 3]);
+  });
+
+  it("sends plain copies of the personal setup and of next year's setup", () => {
+    const { engine, worker } = setUp();
+    void engine.open("{}", false);
+    worker().answer(1, { type: "opened", opened: ruleSetOpened });
+    void engine.planFromRuleSet(new Proxy({ ...PERSONAL, extra: () => 1 }, {}));
+    void engine.next(new Proxy({ ...NEXT, extra: () => 1 }, {}), false);
+    expect(worker().received.slice(1)).toEqual([
+      { id: 2, type: "plan", setup: PERSONAL },
+      { id: 3, type: "next", setup: NEXT, include: false },
+    ]);
+  });
+
+  it("sends an open's unsaved flag", () => {
+    const first = setUp();
+    void first.engine.open("{}", false, undefined, true);
+    expect(first.worker().received[0]).toEqual({ id: 1, type: "open", text: "{}", example: false, unsaved: true });
+    const second = setUp();
+    void second.engine.open("{}", true);
+    expect(second.worker().received[0]).toMatchObject({ unsaved: false });
+  });
+
+  it("sends a plain copy of the setup", () => {
+    const { engine, worker } = setUp();
+    const proxied = new Proxy({ ...SETUP, extra: () => 1 }, {});
+    void engine.create(proxied);
+    expect(worker().received[0]).toEqual({ id: 1, type: "create", setup: SETUP });
   });
 
   it("stops the worker and frees its URL after a worker error", async () => {

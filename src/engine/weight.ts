@@ -108,7 +108,7 @@ export function formatWeight(units: Units): string {
 }
 
 /** Largest allowance `parseAmount` accepts, in days. */
-const MAX_AMOUNT_DAYS = 10_000;
+export const MAX_AMOUNT_DAYS = 10_000;
 
 /**
  * Parses an amount of days like `parseWeight` ("33", "12.5", "25/2" or "1/480"), but without an upper

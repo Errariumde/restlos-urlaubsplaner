@@ -78,9 +78,62 @@
     padding: 0;
   }
 
+  /* The form fields Select, TextField and RadioGroup (docs/dev/en/reference/controls.md, "Form fields"): the
+     label above the field, the hint and the error below it. The field has the controls' border, radius and
+     fill, without the darker bottom edge, which marks what can be pressed. */
+  .field {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    gap: var(--space-1);
+  }
+
+  .field-label {
+    padding: 0;
+    font-weight: 600;
+  }
+
+  .field-input {
+    min-block-size: 2.25rem;
+    padding-block: var(--space-1);
+    padding-inline: var(--space-2);
+    border: 1px solid var(--r-border-strong);
+    border-radius: var(--radius-control);
+    background: var(--r-surface-raised);
+    color: var(--r-text);
+    font: inherit;
+    line-height: 1.25;
+  }
+
+  .field-input:focus-visible,
+  [data-force="focus"] .field-input {
+    outline: 2px solid var(--r-focus);
+    outline-offset: 2px;
+  }
+
+  .field-input[aria-invalid="true"] {
+    border-color: var(--r-overdraft);
+  }
+
+  .field-hint {
+    color: var(--r-text-muted);
+    font-size: var(--font-size-1);
+  }
+
+  /* The icon marks the error, so it doesn't rely on the colour alone. */
+  .field-error {
+    display: flex;
+    align-items: start;
+    gap: var(--space-1);
+    color: var(--r-overdraft);
+    font-size: var(--font-size-1);
+    font-weight: 600;
+  }
+
   /* Touch targets are at least 40 px (docs/dev/en/reference/screen-sizes.md, "Tap targets"). */
   @media (pointer: coarse) {
-    .control {
+    .control,
+    .field-input {
       min-block-size: 2.5rem;
     }
 
@@ -92,6 +145,11 @@
   @media (forced-colors: active) {
     .control {
       border-color: ButtonText;
+    }
+
+    .field-input,
+    .field-input[aria-invalid="true"] {
+      border-color: FieldText;
     }
 
     /* Its own colours: the browser would put a Canvas backplate behind the HighlightText label. */

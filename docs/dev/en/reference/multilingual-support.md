@@ -31,7 +31,7 @@ The formatters are in `src/ui/i18n/format.ts`. German formats with the tag `de`.
 
 - The app starts in German when the browser's language (`navigator.language`) is "de" or starts with "de-", in either case. Otherwise it starts in English (`localeForLanguage` in `src/ui/i18n/locale.ts`).
 - The language does not depend on the plan's country or region.
-- The main screen's toolbar switches the language with "Sprache" ("Language"): "DE" and "EN". In the [compact toolbar](controls.md#more-menu) the control sits in the "Mehr" ("More") menu. The switch takes effect at once, without a reload.
+- The main screen's toolbar switches the language with "Sprache" ("Language"): "DE" and "EN". In the [compact toolbar](controls.md#more-menu) the control sits in the "Mehr" ("More") menu. The start screen and step 1 of the [New dialog](new-plan.md#dialog) show the same switch with the visible label "Sprache / Language" (`language.label`) and the icon `languages` before it; the label names the switch (`aria-labelledby`). The switch takes effect at once, without a reload.
 - The app does not store the language.
 - `src/ui/App.svelte` sets `lang` on `<html>` from the catalog's `meta.lang`.
 

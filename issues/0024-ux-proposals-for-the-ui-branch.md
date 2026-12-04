@@ -56,4 +56,8 @@ For proposal 2 (show the unsaved state all the time), the UI branch shows the no
 - **Proposal 5, adopted:** the note on where the download went and on Firefox's "Always ask you where to save files" shows after the first download of a page session, and closes for good; after every download it would stand in the way. Stated in [File operations, Download note](../docs/dev/en/reference/file-operations.md#download-note).
 - **Proposal 6, adopted:** Open asks for write permission right after the picker, inside the click, and Save asks again inside its own click. Stated in [File operations, Open](../docs/dev/en/reference/file-operations.md#open) and [File operations, Save](../docs/dev/en/reference/file-operations.md#save). Whether the first Save then stays silent is check (j) of issue 0067 (manual checks of opening and saving files).
 
+### What the New work did with them
+
+- **Proposal 1, changed for the first save:** New saves nothing at Create, in any browser: in the Firefox ESR a save there would be an empty download, and in Chromium the save picker would have to open before the file exists. Instead the new plan shows a first-save note under the toolbar, "Dieser Plan ist noch nicht gespeichert. Speichere ihn als Datei, damit er nicht verloren geht.", with a "Speichern…" button, until its first save. Its window title is "• Neuer Plan – restlos" and its status line "Noch nicht gespeichert". Stated in [File operations, First-save note](../docs/dev/en/reference/file-operations.md#first-save-note). The text on the recovery copy waits for the work package that builds the recovery copies.
+
 The issue stays open for the other proposals.

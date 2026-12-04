@@ -6,7 +6,7 @@ SPDX-License-Identifier: EUPL-1.2
   // What the gesture going on would do (docs/dev/en/reference/calendar-interaction.md, "Mouse"): the working days
   // it changes, its cost, the resulting stretch and the remaining allowance, on a band. Without a gesture it says,
   // quietly, what the last change did or why a key did nothing (`app.status`, status.ts); without either it shows
-  // `idle`.
+  // `idle`. A new plan's main hint line shows a resting text until the plan's first change (`resting`).
   import type { Snippet } from "svelte";
   import { pluralCount, formatDate, formatDays } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
@@ -27,9 +27,53 @@ SPDX-License-Identifier: EUPL-1.2
     lineSize?: number;
     /** The slot's height in px with `overlay`. */
     slotSize?: number;
+    /**
+     * The variant of the resting text this line shows for a new plan until its first change
+     * (docs/dev/en/reference/calendar-interaction.md, "First steps"); `undefined` for a line without it.
+     */
+    resting?: "pointer" | "touch" | "keyboard" | undefined;
   }
 
-  let { idle = "", end, overlay = false, lineSize = $bindable(0), slotSize = $bindable(0) }: Props = $props();
+  let { idle = "", end, overlay = false, lineSize = $bindable(0), slotSize = $bindable(0), resting }: Props = $props();
+
+  /**
+   * The resting text: while the plan on screen is new and has no change to undo or redo, and the line shows neither a
+   * hint nor a status. "" otherwise.
+   */
+  const restingText = $derived.by(() => {
+    const state = app.state;
+    if (resting === undefined || !app.isNew || state === undefined || state.canUndo || state.canRedo) return "";
+    if (app.hint !== undefined || app.status !== undefined) return "";
+    return i18n.t("hint.firstUse", { input: resting });
+  });
+
+  /**
+   * The resting text this line has put into its live region. It goes in once per new plan, a frame after the line is
+   * in place, so screen readers announce it; a later variant or language shows beside the live region, unannounced.
+   */
+  let announcedText = $state("");
+
+  // A new plan starts unannounced, also when the plan before it held the same text: the live region empties, and
+  // the frame below fills it again, so the text is announced for this plan too.
+  $effect(() => {
+    if (!app.restingAnnounced) announcedText = "";
+  });
+
+  $effect(() => {
+    const text = restingText;
+    if (text === "" || app.restingAnnounced) return;
+    const frame = requestAnimationFrame(() => {
+      app.restingAnnounced = true;
+      announcedText = text;
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+
+  // Once the live region has held anything else (a preview, a result, another variant or language), the resting
+  // text stays out of it: back in, it would be announced a second time.
+  $effect(() => {
+    if (announcedText !== "" && restingText !== announcedText) announcedText = "";
+  });
 
   /** A date without a line break inside: Intl separates day and month with a normal space. */
   const unbroken = (date: string): string => date.replaceAll(" ", "\u00a0");
@@ -37,7 +81,7 @@ SPDX-License-Identifier: EUPL-1.2
   const text = $derived.by(() => {
     const hint = app.hint;
     if (hint === undefined) {
-      if (app.status === undefined) return "";
+      if (app.status === undefined) return restingText !== "" && restingText === announcedText ? restingText : "";
       return announced(statusText(app.status, app.state, { t: (key, args) => i18n.t(key, args), locale: i18n.locale }), app.statusCount);
     }
     const { stretch } = hint;
@@ -68,7 +112,9 @@ SPDX-License-Identifier: EUPL-1.2
 {/if}
 
 {#snippet line()}
-  <!-- Only real hints are announced: the idle text sits next to the live region, not in it. -->
+  <!--
+    Only real hints, and the resting text once, are announced: the idle text sits next to the live region, not in it.
+  -->
   <div class="hint" class:active={app.hint !== undefined} class:with-end={end !== undefined} data-testid="hint-line" bind:offsetHeight={lineSize}>
     {#if end}
       <div class="text">{@render words()}</div>
@@ -83,10 +129,10 @@ SPDX-License-Identifier: EUPL-1.2
   <!--
     A div, which Firefox reports as a section: Orca lets a live region's text change past its filter for changes
     that come many at once only from a section, and a change updates many texts at the same time. Empty, it takes
-    no room beside the idle text.
+    no room beside the idle or the resting text.
   -->
   <div aria-live="polite" aria-atomic="true">{text}</div>
-  {#if text === "" && idle !== ""}<span>{idle}</span>{/if}
+  {#if text === "" && restingText !== ""}<span>{restingText}</span>{:else if text === "" && idle !== ""}<span>{idle}</span>{/if}
 {/snippet}
 
 <style>

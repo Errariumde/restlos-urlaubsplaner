@@ -3,12 +3,13 @@
 
 // The messages between the page and the engine worker (docs/dev/en/reference/architecture.md, "Worker"). Every
 // message is a plain object: the model stays in the worker, the page receives only what it shows.
-import type { Part, PlanPeriod } from "../../engine/counting/types.ts";
+import type { Part, PlanPeriod, WorkWeekEntry } from "../../engine/counting/types.ts";
 import type { PlanResult } from "../../engine/counting/plan.ts";
 import type { Stretch } from "../../engine/counting/stretches.ts";
 import type { DayNumber, Weekday } from "../../engine/days.ts";
 import type { CheckCode } from "../../engine/file/check.ts";
 import type { RefusalCode, ReportData, ReportEntry, ReportSubject } from "../../engine/file/report.ts";
+import type { BuildFailure, NewSetup, NextSetup, PersonalSetup } from "../../engine/file/new.ts";
 import type { Severity } from "../../engine/file/severity.ts";
 import type { Color, FileSource, Text } from "../../engine/file/types.ts";
 import type { Units } from "../../engine/weight.ts";
@@ -55,8 +56,9 @@ export interface PlanState {
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   /**
-   * The plan's own leave differs from the leave it was opened with or last saved with; also true from the
-   * open of a file whose report has an Error until its first save, because the open plan lacks what was dropped.
+   * The plan's own leave differs from the leave it was opened with or last saved with. Also true from the open
+   * until the first save for a file whose report has an Error, because the open plan lacks what was dropped, and
+   * for a plan that was never saved: one built by `create`, or opened with `unsaved`.
    */
   readonly changed: boolean;
   /** The revision of the file as opened or last saved. */
@@ -120,12 +122,49 @@ export interface OpenRefusal {
   readonly list?: OpenList;
 }
 
-/** A file that was read and checked. A rule set has no plan to show. */
+/**
+ * What the setup of a plan from a rule set presets from the rule set: its contract's name, region and smallest
+ * leave unit, and all of its week entries, because the preset depends on the period the user chooses.
+ */
+export interface RuleSetMeta {
+  readonly name?: Text;
+  readonly country: string;
+  readonly state?: string;
+  readonly options?: Readonly<Record<string, boolean>>;
+  readonly week: readonly WorkWeekEntry[];
+  readonly minUnit: Units;
+}
+
+/** A file that was read and checked. A rule set has no plan to show; the worker keeps it for one `plan`. */
 export type OpenedFile =
   | { readonly kind: "plan"; readonly state: PlanState; readonly list: OpenList }
-  | { readonly kind: "ruleSet"; readonly list: OpenList };
+  | { readonly kind: "ruleSet"; readonly list: OpenList; readonly ruleSet: RuleSetMeta };
 
 export type OpenOutcome = OpenedFile | { readonly kind: "refused"; readonly refusal: OpenRefusal };
+
+/** A local rule of a country, for the setup: the states it applies in, its texts' keys and its sources. */
+export interface LocalRuleMeta {
+  readonly id: string;
+  readonly regions: readonly string[];
+  readonly nameKey: string;
+  readonly explanationKey: string;
+  /** Every source of the rule, in the order of the country data. */
+  readonly sources: readonly { readonly title: string; readonly url: string }[];
+}
+
+/** A country of the holiday data, for the setup: its name key, its states, its standard work week and its local rules. */
+export interface CountryMeta {
+  readonly id: string;
+  readonly nameKey: string;
+  readonly workWeek: Readonly<Record<Weekday, Units>>;
+  readonly regions: readonly { readonly id: string; readonly nameKey: string }[];
+  readonly localRules: readonly LocalRuleMeta[];
+}
+
+/** What the New dialog shows of the holiday data; the page imports none of it. */
+export interface SetupData {
+  readonly countries: readonly CountryMeta[];
+}
 
 /**
  * The requests about the open plan; `respond` in session.ts answers each with one response: `save` with
@@ -138,19 +177,49 @@ export type ChangeRequest =
   | { readonly id: number; readonly type: "saved"; readonly token: number };
 
 /**
- * An open is answered with progress messages and then `opened`, `refused` or `failed`. A skip carries the id of
- * the open it skips and gets no answer of its own.
+ * Why next year's file has no source of the plan on screen although it was asked for: the file has the most
+ * sources a file may have (`sources`), the source's days would take the sources over the limit of source days in
+ * the new period (`sourceDays`), the source would take the file over the size limit (`tooLarge`), or the import
+ * of the plan refused it (`refused`).
+ */
+export type NextLeftOut = "sources" | "sourceDays" | "tooLarge" | "refused";
+
+/** Next year's file as text, for the page to open in a fresh worker; `left` when the source asked for is left out. */
+export interface NextFile {
+  readonly text: string;
+  readonly left?: NextLeftOut;
+}
+
+/**
+ * The requests that `respond` answers with one response: the change requests, `setupData` with `setupData`,
+ * `create`, which builds an Empty plan and opens it, and `plan`, which opens a plan from the rule set read
+ * before, each with `opened` or `failed`, and `next` with `nextFile` or `failed`. `next` leaves the open plan as
+ * it is; with `include`, next year's file gets the plan as it is on screen as a source.
+ */
+export type DirectRequest =
+  | ChangeRequest
+  | { readonly id: number; readonly type: "setupData" }
+  | { readonly id: number; readonly type: "create"; readonly setup: NewSetup }
+  | { readonly id: number; readonly type: "plan"; readonly setup: PersonalSetup }
+  | { readonly id: number; readonly type: "next"; readonly setup: NextSetup; readonly include: boolean };
+
+/**
+ * An open is answered with progress messages and then `opened`, `refused` or `failed`. An open with `unsaved`
+ * counts as changed until its first save. A skip carries the id of the open it skips and gets no answer of its own.
  */
 export type Request =
-  | ChangeRequest
-  | { readonly id: number; readonly type: "open"; readonly text: string; readonly example: boolean }
+  | DirectRequest
+  | { readonly id: number; readonly type: "open"; readonly text: string; readonly example: boolean; readonly unsaved: boolean }
   | { readonly id: number; readonly type: "skip" };
 
 export type Response =
   | { readonly id: number; readonly type: "state"; readonly state: PlanState }
   | { readonly id: number; readonly type: "hint"; readonly hint: Hint }
   | { readonly id: number; readonly type: "written"; readonly written: Written }
+  | { readonly id: number; readonly type: "setupData"; readonly data: SetupData }
+  | ({ readonly id: number; readonly type: "nextFile" } & NextFile)
   | { readonly id: number; readonly type: "progress"; readonly done: number; readonly total: number }
   | { readonly id: number; readonly type: "opened"; readonly opened: OpenedFile }
   | { readonly id: number; readonly type: "refused"; readonly refusal: OpenRefusal }
-  | { readonly id: number; readonly type: "failed"; readonly message: string };
+  /** `reason` when the worker refused to build a file: `create`, `plan` and `next` (`BuildFailure`). */
+  | { readonly id: number; readonly type: "failed"; readonly message: string; readonly reason?: BuildFailure };

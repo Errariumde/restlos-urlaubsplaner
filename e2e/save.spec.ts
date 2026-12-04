@@ -690,7 +690,7 @@ test.describe("in English", () => {
 test.describe("compact toolbar at 375 px", () => {
   test.use({ locale: "en-GB", viewport: { width: 375, height: 700 } });
 
-  test("the compact More menu holds Open, Save as and Close in that order", async ({ page }) => {
+  test("the compact More menu holds New plan, Open, Save as and Close in that order", async ({ page }) => {
     await openApp(page);
     await openExampleFromStart(page);
     await expect(button(page, "Save as own file")).toBeVisible();
@@ -699,8 +699,8 @@ test.describe("compact toolbar at 375 px", () => {
     const menu = page.getByRole("dialog", { name: "More options" });
     await expect(menu).toBeVisible();
     const names = await menu.getByRole("button").evaluateAll((buttons) => buttons.map((element) => element.getAttribute("aria-label") ?? element.textContent.trim()));
-    expect(names.slice(0, 3)).toEqual(["Open", "Save as", "Close file"]);
-    expect(names.indexOf("Dark")).toBeGreaterThan(2);
+    expect(names.slice(0, 4)).toEqual(["New plan…", "Open", "Save as", "Close file"]);
+    expect(names.indexOf("Dark")).toBeGreaterThan(3);
     // Close in More goes to the start screen; the example has no changes, so nothing asks.
     await button(menu, "Close file").click();
     await expect(menu).toBeHidden();

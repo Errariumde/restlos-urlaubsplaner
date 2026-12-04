@@ -4,7 +4,7 @@
 import { IntlMessageFormat } from "intl-messageformat";
 import { describe, expect, it } from "vitest";
 import { dayFromYmd } from "../../../src/engine/days";
-import { formatDate, formatDays, formatList, formatNumber, formatTime, pluralCount } from "../../../src/ui/i18n/format";
+import { formatDate, formatDays, formatDecimal, formatList, formatNumber, formatTime, pluralCount } from "../../../src/ui/i18n/format";
 
 describe("formatDays", () => {
   it("formats day amounts with ½", () => {
@@ -108,6 +108,15 @@ describe("formatNumber", () => {
     expect(formatNumber(2000, "en")).toBe("2,000");
     expect(formatNumber(12_345, "de")).toBe("12.345");
     expect(formatNumber(200, "de")).toBe("200");
+  });
+});
+
+describe("formatDecimal", () => {
+  it("writes up to two decimal places with the language's separator", () => {
+    expect(formatDecimal(27.5, "de")).toBe("27,5");
+    expect(formatDecimal(27.25, "en")).toBe("27.25");
+    expect(formatDecimal(30, "de")).toBe("30");
+    expect(formatDecimal(0.03125, "en")).toBe("0.03");
   });
 });
 

@@ -45,16 +45,13 @@ Status: moved to `docs/dev/en/reference/holiday-rules.md`.
 
 ### Work week per country
 
-Status: planned for version 1.
+Status: partly implemented; the changeable week start is not built, planned for version 1.
 
-- In the UI, the contract takes over the standard work week as a suggestion, and the work week is changeable.
 - The week start in the UI is changeable.
 
 ### Region tree and German special cases
 
-Status: planned for version 1.
-
-After choosing the federal state, only its local rules appear, phrased as "applies at my **place of work**" (the place of work is decisive, not the place of residence; have it legally proofread before publication), with an explanatory text and a link to the official source.
+Status: moved to `docs/dev/en/reference/new-plan.md`.
 
 ### Multiple calendar sources (iCal)
 
@@ -150,17 +147,16 @@ Status: planned for version 1.
 
 ### File operations (editor behavior)
 
-Status: partly implemented; New, the rule set commands (also opening a rule set for editing and Save as for a rule set), the double-click of the installed web app, restore, the revision warning and the list of notes and manual changes are not built (issue 0030 (open real files in the UI: rule sets and the read report) is open), planned for version 1.
+Status: partly implemented; the rule set commands (also opening a rule set for editing and Save as for a rule set), the double-click of the installed web app, restore, the revision warning and the list of notes and manual changes are not built, planned for version 1.
 
 | Command | Behavior |
 | --- | --- |
-| **New** | Dialog: "Empty" (initial setup); "From rule set…": choose a `.regeln.json`, the initial setup takes its contract, calendar sources, templates and color scheme and asks only for the personal parts (see First start); if a plan file is open, "Based on the current file": takes over everything except the plan; plan empty, allowance empty, period shifted by one year. Every new file gets a new `id`. The last option offers to include the previous file as a source "Leave from another plan", so that e.g. January days from the previous year are visible. |
 | **Open** | (installed web app in Chrome/Edge) double-click. That Enter on the Open dialog's button "Choose file…" opens the file picker in the Firefox ESR is check (b) of issue 0067 (manual checks of opening and saving files). A rule set opens for editing: calendar with required work and calendar sources, without plan and allowance. |
 | **Save as** | for a rule set: new file name and a new `id` (revision 1), suggestion `ContractName.regeln.json` |
 | **Save as rule set** | in a plan file: writes contract, calendar sources (without "Leave from another plan" and "Time off needed"), templates and color scheme as a new `.regeln.json` with a new `id`; the plan is never included |
 | **Update rules from rule set** | in a plan file: choose a `.regeln.json`; a preview lists every difference with a checkbox (like the iCal import). Parts copied from this rule set are updated, added or removed; parts added in the plan file itself are kept. The work week is not preselected, because it is often personal (part-time). The plan is never changed. |
 
-- Unsaved changes: New asks "Save / Don't save / Cancel". When the tab is closed, the recovery copy catches what the browser's warning doesn't.
+- Unsaved changes: when the tab is closed, the recovery copy catches what the browser's warning doesn't.
 - **Restore (crash recovery, like LibreOffice):** while a plan has unsaved changes, a recovery copy is written to IndexedDB after each change, and again when the page is hidden (only an extra: in Chromium the IndexedDB write on `pagehide` didn't arrive in the test). It holds the plan file's content, the revision it is based on, the time and the app version. Saving and the app's own "Don't save" delete it; that is a clean end. Closing the tab with unsaved changes counts as an unclean end, because the page can't tell the browser's "Leave page" apart from a crash. There is no info bar while working.
   - Each open tab holds a Web Lock on its plan's `id`, so a plan open in another tab isn't offered for restore. Web Locks reach exactly the tabs that share storage: within one file in Firefox, across all local files in Chromium.
   - At start, if there are recovery copies of plans that no tab holds, a restore page lists them. For each it shows the plan's name (the name of the file it was opened from or last saved as, without `.revN` and the extension; for a plan never saved, the "Save as" suggestion), the time of the last change, the revision it is based on, and a warning when a newer revision was saved since (from the revision record). The page offers Restore or Discard, and a checkbox "Don't keep recovery copies anymore (you can change this in the settings)". On `file://` in Chromium, one more line says: "In Chrome and Edge, other HTML files you open from your computer can read these copies."
@@ -194,7 +190,7 @@ Status: planned for version 1.
 
 ### Sharing and validation
 
-Status: partly implemented; the HTML self-copy, the contract data rules for .ics and PDF, and the restore offer and the revision warning on loading are not built, planned for version 1.
+Status: partly implemented; the contract data rules for .ics and PDF, and the restore offer and the revision warning on loading are not built, planned for version 1; the HTML self-copy, planned for version 3.
 
 - **HTML self-copy** (version 3, after feasibility test): a copy of the app with an embedded rule set and without personal settings; opens directly in "New → From rule set".
 - **No contract data in .ics.** In the PDF only on explicit request, and only the contract part without plan and notes.
@@ -228,16 +224,11 @@ Status: moved to `docs/dev/en/reference/screen-sizes.md`.
 
 ### First start
 
-Status: planned for version 1.
+Status: partly implemented; a rule set that leaves out the local rules and the rule sets that come with restlos offered as templates are not built, planned for version 1; the start with "New → From rule set" from an HTML self-copy, planned for version 3.
 
-1. Start screen: **Open file** · **New**. If the HTML already contains a rule set (HTML self-copy, version 3), it starts directly with "New → From rule set".
-2. On "New": language (preset), country/federal state.
-3. Work week (suggestion from the country data, part-time adjustable).
-4. Period: presets "Calendar year", "Year + January", "Custom".
-5. Allowance: one number, hint "Include remaining days from the previous year here".
-6. Local rules of the country; optionally "24 Dec and 31 Dec at most ½" with one click.
+1. If the HTML already contains a rule set (HTML self-copy, version 3), it starts directly with "New → From rule set".
 
-With "From rule set", country, region, local rules and day rules come from the rule set and steps 2 and 6 are skipped (only the language is asked); the work week is preset from the rule set and can be adjusted. A rule set that leaves out the federal state or the local rules asks for them. When the rule sets that come with restlos are offered as templates, each one shows its basis (agreement or law with the paragraph), the version, the date it was checked and the warning that users must check it against their own contract and that there is no guarantee.
+A rule set that leaves out the local rules asks for them. When the rule sets that come with restlos are offered as templates, each one shows its basis (agreement or law with the paragraph), the version, the date it was checked and the warning that users must check it against their own contract and that there is no guarantee.
 
 ### Calendar interaction
 

@@ -13,11 +13,13 @@ The start screen shows:
 
 - the app name "restlos" as the page's level 1 heading;
 - the subtitle "Vacation planner for bridge days and holidays" (`app.subtitle`);
-- two buttons in one row that wraps: **Open file** (`start.openFile`), which opens the file picker ([File operations](file-operations.md#open)), and then **View example** (`start.viewExample`), the primary button, which opens the [example plan](#example-plan).
+- at the top, at the inline end, the language switch with the visible label "Sprache / Language" (`language.label`) and the icon `languages` ([Language](multilingual-support.md#language));
+- three buttons in one row that wraps: **New plan** (`start.newPlan`), the primary button, which runs [New](file-operations.md#new), then **Open file** (`start.openFile`), which opens the file picker ([File operations](file-operations.md#open)), and then **View example** (`start.viewExample`), which opens the [example plan](#example-plan);
+- under the buttons, in muted text, the line "„Datei öffnen“ öffnet einen gespeicherten Plan oder ein Regelwerk deines Arbeitgebers." (`start.openHint`): Open file also opens a rule set from an employer, and the open dialog's "Plan damit anlegen" ("Create a plan from it") creates a plan from it ([File operations, Rule sets](file-operations.md#rule-sets)).
 
-Its texts are in the language the app starts in ([Language](multilingual-support.md#language)).
+Its texts are in the language the app starts in, until the language switch changes it ([Language](multilingual-support.md#language)).
 
-When the example or a plan file opens, the main screen replaces the start screen, and the main screen's title has the focus. The focused day of the calendar is today when today lies in the plan period, otherwise the period's first day. When [Close](file-operations.md#close) brings the start screen back, its heading "restlos" takes the focus: the heading has `tabindex="-1"`. The first start screen of the page leaves the focus where the browser puts it. A second press of "View example" while the example is opening does nothing.
+When the New dialog closes without a new plan, "New plan" takes the focus back. When the dialog opened on a rule set that a plain open chose, the focus goes back to what opened it: the "Open file" button after its click, else the element that had the focus at Ctrl+O or at the drop. When the example, a plan file or a new plan opens, the main screen replaces the start screen, and the main screen's title has the focus. The focused day of the calendar is today when today lies in the plan period, otherwise the period's first day. When [Close](file-operations.md#close) brings the start screen back, its heading "restlos" takes the focus: the heading has `tabindex="-1"`. The first start screen of the page leaves the focus where the browser puts it. A second press of "View example" while the example is opening does nothing.
 
 When the example can't be opened, an alert below the buttons says "The example couldn't be opened. Reload the page and try again." (`start.exampleFailed`).
 

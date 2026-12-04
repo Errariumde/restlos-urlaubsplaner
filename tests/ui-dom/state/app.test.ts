@@ -3,13 +3,15 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dayFromYmd } from "../../../src/engine/days.ts";
+import type { NewSetup, NextSetup, PersonalSetup } from "../../../src/engine/file/new.ts";
 import type { Text } from "../../../src/engine/file/types.ts";
 import type { FileHandle, FileLike, PickedFile } from "../../../src/ui/files/opening.ts";
 import { fileCommands } from "../../../src/ui/files/commands.svelte.ts";
+import { ruleSetSteps } from "../../../src/ui/files/new-bases.ts";
 import { download } from "../../../src/ui/files/writing.ts";
 import { app } from "../../../src/ui/state/app.svelte.ts";
 import type { EngineWorker } from "../../../src/ui/worker/client.ts";
-import type { Hint, LeaveChange, OpenList, PlanState, Request, Response } from "../../../src/ui/worker/protocol.ts";
+import type { Hint, LeaveChange, OpenList, PlanState, Request, Response, RuleSetMeta, SetupData } from "../../../src/ui/worker/protocol.ts";
 
 /** A response without its id. */
 type Answer = { [K in Response["type"]]: Omit<Extract<Response, { type: K }>, "id"> }[Response["type"]];
@@ -80,7 +82,10 @@ async function openPlan(planned: number, name = "plan.urlaub.json"): Promise<Fak
 beforeEach(() => {
   vi.stubGlobal("Worker", FakeWorker);
   vi.mocked(download).mockClear();
+  app.newRun = undefined;
   app.cancelOpen();
+  app.cancelNew();
+  app.newAnswers = undefined;
   app.state = undefined;
   app.file = undefined;
   app.screen = "start";
@@ -168,7 +173,7 @@ describe("app.openFile", () => {
 
     const dying = app.openFile(picked("d.urlaub.json"));
     await settle();
-    FakeWorker.all[3]!.answer("open", { type: "opened", opened: { kind: "ruleSet", list: list(2) } });
+    FakeWorker.all[3]!.answer("open", { type: "opened", opened: { kind: "ruleSet", list: list(2), ruleSet: { country: "DE", week: [], minUnit: 480 } } });
     await dying;
     expect(app.opening).toMatchObject({ step: "list", kind: "ruleSet" });
     FakeWorker.all[3]!.onerror?.({});
@@ -234,7 +239,7 @@ describe("app.openExample", () => {
     const opening = app.openExample();
     const worker = FakeWorker.all.at(-1)!;
     expect(worker).not.toBe(current);
-    expect(worker.opens()).toEqual([{ id: 1, type: "open", text: exampleText, example: true }]);
+    expect(worker.opens()).toEqual([{ id: 1, type: "open", text: exampleText, example: true, unsaved: false }]);
     expect(current.opens()).toHaveLength(1);
     // Its list doesn't stop it: the example opens without the dialog.
     worker.answer("open", { type: "opened", opened: { kind: "plan", state: state(2), list: list(3) } });
@@ -821,6 +826,920 @@ describe("app.save", () => {
       await drain();
       expect(app.screen).toBe("start");
       expect(worker.terminated).toBe(true);
+    });
+  });
+
+  // Inside app.save's block, for its plan states and its fake worker's answers.
+  describe("New", () => {
+    const setupData: SetupData = { countries: [] };
+    const day = 480;
+    const setup: NewSetup = {
+      country: "DE",
+      state: "BY",
+      options: { assumption: true },
+      week: { mon: day, tue: day, wed: day, thu: day, fri: day, sat: 0, sun: 0 },
+      minUnit: 240,
+      range: period,
+      allowance: 30 * 480,
+    };
+    const created = (): Answer => ({ type: "opened", opened: { kind: "plan", state: plan({ changed: true, revision: 0 }), list: list(0) } });
+
+    /** Starts New, answers its setupData and chooses Empty; returns the dialog's worker. */
+    async function started(): Promise<FakeWorker> {
+      app.startNew();
+      const worker = FakeWorker.all.at(-1)!;
+      worker.answer("setupData", { type: "setupData", data: setupData });
+      await drain();
+      app.chooseWay("empty");
+      return worker;
+    }
+
+    it("startNew starts an engine and asks for setupData", async () => {
+      app.startNew();
+      expect(FakeWorker.all).toHaveLength(1);
+      const [worker] = FakeWorker.all;
+      expect(worker!.received.map((r) => r.type)).toEqual(["setupData"]);
+      expect(app.newStage).toBe("loading");
+      expect(app.newSetup).toBeUndefined();
+      worker!.answer("setupData", { type: "setupData", data: setupData });
+      await drain();
+      expect(app.newStage).toBe("ready");
+      expect(app.newSetup).toEqual(setupData);
+      // New is open: a second start does nothing.
+      app.startNew();
+      expect(FakeWorker.all).toHaveLength(1);
+    });
+
+    it("createPlan accepts the new plan, unsaved, without a file", async () => {
+      const before = await open(picked("Plan.urlaub.json"), plan({ changed: false }));
+      const worker = await started();
+      const creating = app.createPlan(setup);
+      expect(app.newStage).toBe("creating");
+      const request = worker.received.at(-1);
+      expect(request).toMatchObject({ type: "create", setup });
+      expect(request?.type === "create" && request.setup).not.toBe(setup);
+      worker.answer("create", created());
+      await expect(creating).resolves.toBe(true);
+      expect(app.screen).toBe("main");
+      expect(app.file).toBeUndefined();
+      expect(app.state?.changed).toBe(true);
+      expect(app.newStage).toBeUndefined();
+      expect(app.newSetup).toBeUndefined();
+      expect(app.newFailed).toBeUndefined();
+      expect(before.terminated).toBe(true);
+      expect(worker.terminated).toBe(false);
+      // The new plan's engine takes the changes.
+      const applied = app.apply([{ day: 20_100, take: 480 }]);
+      expect(worker.received.at(-1)?.type).toBe("apply");
+      worker.answer("apply", { type: "state", state: plan() });
+      await applied;
+    });
+
+    it("a failed create keeps the engine and names its reason", async () => {
+      const worker = await started();
+      const first = app.createPlan(setup);
+      worker.answer("create", { type: "failed", message: "RangeError", reason: "setup" });
+      await expect(first).resolves.toBe(false);
+      expect(app.newFailed).toBe("setup");
+      expect(app.newStage).toBe("ready");
+      expect(FakeWorker.all.some((w) => w.terminated)).toBe(false);
+      const second = app.createPlan(setup);
+      expect(app.newFailed).toBeUndefined();
+      expect(worker.received.filter((r) => r.type === "create")).toHaveLength(2);
+      worker.answer("create", created());
+      await expect(second).resolves.toBe(true);
+      expect(app.screen).toBe("main");
+    });
+
+    it("a failed setupData sets the failed stage, and Cancel closes New", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      app.startNew();
+      const worker = FakeWorker.all.at(-1)!;
+      worker.answer("setupData", { type: "failed", message: "TypeError" });
+      await drain();
+      expect(app.newStage).toBe("failed");
+      expect(app.newFailed).toBe("other");
+      expect(app.newSetup).toBeUndefined();
+      expect(worker.terminated).toBe(true);
+      // Create waits for a ready dialog.
+      await expect(app.createPlan(setup)).resolves.toBe(false);
+      app.cancelNew();
+      expect(app.newStage).toBeUndefined();
+      expect(app.newFailed).toBeUndefined();
+    });
+
+    it("a worker that dies before setupData answers sets the failed stage", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      app.startNew();
+      const worker = FakeWorker.all.at(-1)!;
+      worker.onerror?.({ message: "boom" });
+      await drain();
+      expect(app.newStage).toBe("failed");
+      expect(app.newFailed).toBe("other");
+    });
+
+    it("a worker that dies while the dialog is ready shows no failure, and the next Create starts a fresh engine", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const worker = await started();
+      worker.onerror?.({ message: "boom" });
+      await drain();
+      expect(app.newStage).toBe("ready");
+      expect(app.newFailed).toBeUndefined();
+      const workers = FakeWorker.all.length;
+      const creating = app.createPlan(setup);
+      expect(FakeWorker.all).toHaveLength(workers + 1);
+      const fresh = FakeWorker.all.at(-1)!;
+      expect(fresh.received.map((r) => r.type)).toEqual(["create"]);
+      fresh.answer("create", created());
+      await expect(creating).resolves.toBe(true);
+    });
+
+    it("cancelNew keeps the answers, startNew after it hands them back, and a successful create clears them", async () => {
+      const answers = {
+        country: "DE",
+        state: "BY",
+        week: setup.week,
+        minUnit: 240,
+        period: { kind: "calendarYear" as const, year: 2027 },
+        allowance: "30",
+        options: { assumption: true },
+        eves: false,
+      };
+      await started();
+      expect(app.newAnswers).toBeUndefined();
+      app.cancelNew(answers);
+      expect(app.newStage).toBeUndefined();
+      expect(app.newAnswers).toEqual(answers);
+      // A Cancel without answers, while setupData is pending, keeps the ones before.
+      app.startNew();
+      expect(app.newAnswers).toEqual(answers);
+      app.cancelNew();
+      expect(app.newAnswers).toEqual(answers);
+      const worker = await started();
+      expect(app.newAnswers).toEqual(answers);
+      const creating = app.createPlan(setup);
+      worker.answer("create", created());
+      await expect(creating).resolves.toBe(true);
+      expect(app.newAnswers).toBeUndefined();
+    });
+
+    it("cancelNew stops the dialog's engine and keeps the plan on screen", async () => {
+      const current = await open(picked("Plan.urlaub.json"), plan({ changed: false }));
+      const shown = app.state;
+      // While setupData is pending.
+      app.startNew();
+      const loading = FakeWorker.all.at(-1)!;
+      app.cancelNew();
+      await drain();
+      expect(loading.terminated).toBe(true);
+      expect(app.newStage).toBeUndefined();
+      expect(app.newFailed).toBeUndefined();
+      expect(app.newSetup).toBeUndefined();
+      // While create is pending.
+      const creatingWorker = await started();
+      const creating = app.createPlan(setup);
+      app.cancelNew();
+      await expect(creating).resolves.toBe(false);
+      expect(creatingWorker.terminated).toBe(true);
+      expect(app.newStage).toBeUndefined();
+      expect(app.newFailed).toBeUndefined();
+      expect(app.state).toBe(shown);
+      expect(app.screen).toBe("main");
+      expect(current.terminated).toBe(false);
+      // A file opens again afterwards.
+      const opening = app.openFile(picked("Other.urlaub.json"));
+      await settle();
+      expect(app.opening).toBeDefined();
+      app.cancelOpen();
+      await opening;
+    });
+
+    it("startNew does nothing while a file opens or a save runs", async () => {
+      const worker = await open(picked("Plan.urlaub.json"), plan());
+      const opening = app.openFile(picked("Other.urlaub.json"));
+      await settle();
+      const workers = FakeWorker.all.length;
+      app.startNew();
+      expect(FakeWorker.all).toHaveLength(workers);
+      expect(app.newStage).toBeUndefined();
+      app.cancelOpen();
+      await opening;
+
+      const saving = app.save("save");
+      app.startNew();
+      expect(FakeWorker.all).toHaveLength(workers);
+      expect(app.newStage).toBeUndefined();
+      worker.answer("save", written(2, 1));
+      await posted(worker, "saved");
+      worker.answer("saved", { type: "state", state: plan({ revision: 2, changed: false }) });
+      await saving;
+
+      // And the reverse: while New is open, no file opens and the plan doesn't close.
+      await started();
+      const count = FakeWorker.all.length;
+      await app.openFile(picked("Third.urlaub.json"));
+      expect(FakeWorker.all).toHaveLength(count);
+      expect(app.opening).toBeUndefined();
+      app.close();
+      expect(app.screen).toBe("main");
+      expect(worker.terminated).toBe(false);
+    });
+
+    it("Save of a new plan is Save as with the copy name", async () => {
+      const worker = await started();
+      const creating = app.createPlan(setup);
+      worker.answer("create", created());
+      await creating;
+      const saving = app.save("save");
+      expect(worker.received.at(-1)).toMatchObject({ type: "save", mode: "copy" });
+      worker.answer("save", written(1, 1));
+      await posted(worker, "saved");
+      expect(vi.mocked(download).mock.calls[0]?.slice(1)).toEqual(["TEXT", "restlos_2027.urlaub.json"]);
+      worker.answer("saved", { type: "state", state: plan({ revision: 1, changed: false }) });
+      await expect(saving).resolves.toBe(true);
+      expect(app.file?.name).toBe("restlos_2027.urlaub.json");
+    });
+
+    it("isNew is true from Create until the first save, a download included", async () => {
+      const worker = await started();
+      expect(app.isNew).toBe(false);
+      const creating = app.createPlan(setup);
+      worker.answer("create", created());
+      await creating;
+      expect(app.isNew).toBe(true);
+      // A change keeps it new.
+      const applied = app.apply([{ day: 20_100, take: 480 }]);
+      worker.answer("apply", { type: "state", state: plan() });
+      await applied;
+      expect(app.isNew).toBe(true);
+      const saving = app.save("save");
+      worker.answer("save", written(1, 1));
+      await posted(worker, "saved");
+      // Written, but not yet committed by the worker: still new.
+      expect(app.isNew).toBe(true);
+      worker.answer("saved", { type: "state", state: plan({ revision: 1, changed: false }) });
+      await expect(saving).resolves.toBe(true);
+      expect(app.file?.saved?.downloaded).toBe(true);
+      expect(app.isNew).toBe(false);
+    });
+
+    it("a cancelled save picker keeps isNew", async () => {
+      vi.stubGlobal("showSaveFilePicker", vi.fn(() => Promise.reject(new DOMException("The user aborted a request.", "AbortError"))));
+      const worker = await started();
+      const creating = app.createPlan(setup);
+      worker.answer("create", created());
+      await creating;
+      const saving = app.save("save");
+      worker.answer("save", written(1, 1));
+      await expect(saving).resolves.toBe(false);
+      await drain();
+      expect(worker.received.some((r) => r.type === "saved")).toBe(false);
+      expect(app.isNew).toBe(true);
+    });
+
+    it("a failed save keeps isNew", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const worker = await started();
+      const creating = app.createPlan(setup);
+      worker.answer("create", created());
+      await creating;
+      const saving = app.save("save");
+      worker.answer("save", { type: "failed", message: "RangeError" });
+      await expect(saving).resolves.toBe(false);
+      expect(app.engineError).toBe("failed");
+      expect(app.isNew).toBe(true);
+      error.mockRestore();
+    });
+
+    it("isNew is false for an opened file and for the example", async () => {
+      let worker = await started();
+      let creating = app.createPlan(setup);
+      worker.answer("create", created());
+      await creating;
+      expect(app.isNew).toBe(true);
+      await open(picked("Plan.urlaub.json"), plan({ changed: false }));
+      expect(app.isNew).toBe(false);
+
+      worker = await started();
+      creating = app.createPlan(setup);
+      worker.answer("create", created());
+      await creating;
+      expect(app.isNew).toBe(true);
+      vi.stubGlobal("document", { getElementById: () => ({ textContent: "{}" }) });
+      const opening = app.openExample();
+      FakeWorker.all.at(-1)!.answer("open", { type: "opened", opened: { kind: "plan", state: plan({ example: true }), list: list(0) } });
+      await opening;
+      expect(app.isNew).toBe(false);
+    });
+
+    it("isNew goes with Close", async () => {
+      const worker = await started();
+      const creating = app.createPlan(setup);
+      worker.answer("create", created());
+      await creating;
+      expect(app.isNew).toBe(true);
+      app.close();
+      expect(app.isNew).toBe(false);
+    });
+
+    it("newPlan with unsaved changes asks first", async () => {
+      vi.stubGlobal("HTMLElement", class {});
+      vi.stubGlobal("document", { activeElement: null });
+      await open(picked("Plan.urlaub.json"), plan({ changed: true }));
+      const workers = FakeWorker.all.length;
+      fileCommands.newPlan(undefined);
+      expect(fileCommands.prompt?.next).toBe("new");
+      expect(FakeWorker.all).toHaveLength(workers);
+      fileCommands.dontSave();
+      expect(fileCommands.prompt).toBeUndefined();
+      expect(FakeWorker.all).toHaveLength(workers + 1);
+      expect(FakeWorker.all.at(-1)!.received.map((r) => r.type)).toEqual(["setupData"]);
+      expect(app.newStage).toBe("loading");
+    });
+
+    it("newPlan's prompt Save, once the save succeeded, starts New", async () => {
+      vi.stubGlobal("HTMLElement", class {});
+      vi.stubGlobal("document", { activeElement: null });
+      const worker = await open(picked("Plan.urlaub.json"), plan({ changed: true }));
+      const workers = FakeWorker.all.length;
+      fileCommands.newPlan(undefined);
+      expect(fileCommands.prompt?.next).toBe("new");
+      fileCommands.promptSave();
+      expect(app.saving).toBe(true);
+      expect(FakeWorker.all).toHaveLength(workers);
+      worker.answer("save", written(2, 1));
+      await posted(worker, "saved");
+      worker.answer("saved", { type: "state", state: plan({ revision: 2, changed: false }) });
+      await drain();
+      expect(FakeWorker.all).toHaveLength(workers + 1);
+      expect(FakeWorker.all.at(-1)!.received.map((r) => r.type)).toEqual(["setupData"]);
+    });
+
+    it("newPlan's prompt Cancel starts nothing", async () => {
+      vi.stubGlobal("HTMLElement", class {});
+      vi.stubGlobal("document", { activeElement: null });
+      await open(picked("Plan.urlaub.json"), plan({ changed: true }));
+      const workers = FakeWorker.all.length;
+      fileCommands.newPlan(undefined);
+      expect(fileCommands.prompt?.next).toBe("new");
+      fileCommands.cancelPrompt();
+      expect(fileCommands.prompt).toBeUndefined();
+      expect(FakeWorker.all).toHaveLength(workers);
+      expect(app.newStage).toBeUndefined();
+    });
+
+    describe("the ways in", () => {
+      const ruleSet: RuleSetMeta = { name: "Beispiel GmbH", country: "DE", state: "BY", week: [], minUnit: 240 };
+      const personal: PersonalSetup = { range: period, allowance: 30 * 480 };
+      const nextSetup: NextSetup = { range: { from: { year: 2028, month: 1 }, to: { year: 2028, month: 12 } }, allowance: 30 * 480 };
+      /** A plan as the next period's page reads it: the allowance panel's numbers and a contract name. */
+      const shown = (over: { name?: Text; example?: boolean; changed?: boolean } = {}): PlanState =>
+        ({
+          meta: { period, name: over.name, example: over.example ?? false, allowance: 30 * 480 },
+          result: { totals: { planned: 12 * 480, remaining: 18 * 480 } },
+          canUndo: true,
+          canRedo: false,
+          changed: over.changed ?? false,
+          revision: 1,
+        }) as unknown as PlanState;
+
+      /** Starts New on the ways-in page and answers its setupData; returns the dialog's worker. */
+      async function ways(): Promise<FakeWorker> {
+        app.startNew();
+        const worker = FakeWorker.all.at(-1)!;
+        worker.answer("setupData", { type: "setupData", data: setupData });
+        await drain();
+        return worker;
+      }
+
+      /** "Aus Regelwerk…" and a rule set picked: the open dialog shows its list; returns the rule set's worker. */
+      async function ruleSetPicked(openList: OpenList = list(1)): Promise<FakeWorker> {
+        await ways();
+        app.leaveForRuleSet();
+        const opening = app.openFile(picked("rules.regeln.json"));
+        await settle();
+        const worker = FakeWorker.all.at(-1)!;
+        worker.answer("open", { type: "opened", opened: { kind: "ruleSet", list: openList, ruleSet } });
+        await opening;
+        return worker;
+      }
+
+      /** The rule set's steps, ready; returns the rule set's worker. */
+      async function ruleSetReady(): Promise<FakeWorker> {
+        const worker = await ruleSetPicked();
+        app.acceptOpen();
+        worker.answer("setupData", { type: "setupData", data: setupData });
+        await drain();
+        return worker;
+      }
+
+      it("New opens on the ways-in page, and chooseWay gives Empty's steps", async () => {
+        await ways();
+        expect(app.newMode).toBeUndefined();
+        expect(app.newBack).toBeUndefined();
+        app.chooseWay("empty");
+        expect(app.newMode).toEqual({ kind: "empty" });
+        app.backToWays();
+        expect(app.newMode).toBeUndefined();
+        expect(app.newBack).toBe("empty");
+        // Without a plan on screen there is no next period.
+        app.chooseWay("next");
+        expect(app.newMode).toBeUndefined();
+      });
+
+      it("startNew takes the way to focus and the rule set hint", () => {
+        app.startNew({ back: "ruleSet", ruleSetAgain: true });
+        expect(app.newBack).toBe("ruleSet");
+        expect(app.newRuleSetAgain).toBe(true);
+        app.cancelNew();
+        expect(app.newBack).toBeUndefined();
+        expect(app.newRuleSetAgain).toBe(false);
+      });
+
+      it("a failed setupData leaves the ways usable", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        await open(picked("Plan.urlaub.json"), shown());
+        app.startNew();
+        FakeWorker.all.at(-1)!.answer("setupData", { type: "failed", message: "TypeError" });
+        await drain();
+        expect(app.newStage).toBe("failed");
+        app.chooseWay("next");
+        expect(app.newMode).toEqual({ kind: "next" });
+        app.backToWays();
+        app.chooseWay("empty");
+        expect(app.newMode).toEqual({ kind: "empty" });
+        expect(app.newFailed).toBe("other");
+        app.backToWays();
+        expect(app.newMode).toBeUndefined();
+        expect(app.newStage).toBe("failed");
+      });
+
+      it("createPlan waits for Empty's steps", async () => {
+        const worker = await ways();
+        await expect(app.createPlan(setup)).resolves.toBe(false);
+        expect(worker.received.map((r) => r.type)).toEqual(["setupData"]);
+      });
+
+      it("chooseWay and leaveForRuleSet wait for the ways-in page's save", async () => {
+        const worker = await open(picked("Plan.urlaub.json"), shown({ changed: true }));
+        const dialog = await ways();
+        const saving = app.save("save");
+        expect(app.saving).toBe(true);
+        app.chooseWay("empty");
+        app.chooseWay("next");
+        expect(app.newMode).toBeUndefined();
+        app.leaveForRuleSet();
+        expect(app.newRun).toBeUndefined();
+        expect(app.newStage).toBe("ready");
+        expect(dialog.terminated).toBe(false);
+        worker.answer("save", written(2, 1));
+        await posted(worker, "saved");
+        worker.answer("saved", { type: "state", state: shown({ changed: false }) });
+        await expect(saving).resolves.toBe(true);
+        app.chooseWay("empty");
+        expect(app.newMode).toEqual({ kind: "empty" });
+      });
+
+      it("leaveForRuleSet ends New as Cancel does, keeps Empty's answers and starts the run", async () => {
+        const answers = {
+          country: "DE",
+          state: "BY",
+          week: setup.week,
+          minUnit: 240,
+          period: { kind: "calendarYear" as const, year: 2027 },
+          allowance: "30",
+          options: {},
+          eves: false,
+        };
+        app.newAnswers = answers;
+        const worker = await ways();
+        app.leaveForRuleSet();
+        expect(worker.terminated).toBe(true);
+        expect(app.newStage).toBeUndefined();
+        expect(app.newAnswers).toEqual(answers);
+        expect(app.newRun).toEqual({ back: "ruleSet" });
+        const changed = { ...answers, allowance: "28" };
+        await ways();
+        app.leaveForRuleSet(changed);
+        expect(app.newAnswers).toEqual(changed);
+      });
+
+      it("a plan file inside a run never opens, and the plan on screen stays as it is", async () => {
+        const current = await open(picked("Plan.urlaub.json"), shown({ changed: true }));
+        const before = app.state;
+        await ways();
+        app.leaveForRuleSet();
+        const opening = app.openFile(picked("Other.urlaub.json"));
+        await settle();
+        const worker = FakeWorker.all.at(-1)!;
+        worker.answer("open", { type: "opened", opened: { kind: "plan", state: shown(), list: list(0) } });
+        await opening;
+        expect(app.opening).toEqual({ step: "notRuleSet", name: "Other.urlaub.json" });
+        expect(worker.terminated).toBe(true);
+        expect(current.terminated).toBe(false);
+        expect(app.state).toBe(before);
+        expect(app.state?.changed).toBe(true);
+        expect(app.newRun).toEqual({ back: "ruleSet" });
+        // Zurück, also Escape: the ways-in page again.
+        app.cancelOpen();
+        expect(app.opening).toBeUndefined();
+        expect(app.newStage).toBe("loading");
+        expect(app.newBack).toBe("ruleSet");
+        expect(app.newRun).toBeUndefined();
+      });
+
+      it("acceptOpen on a rule set gives its steps on its own engine and ends the run", async () => {
+        const worker = await ruleSetPicked();
+        expect(app.opening).toMatchObject({ step: "list", kind: "ruleSet" });
+        app.acceptOpen();
+        expect(app.opening).toBeUndefined();
+        expect(app.newRun).toBeUndefined();
+        // The mode keeps the raw file name; the dialog names the rule set in the UI language.
+        expect(app.newMode).toEqual({ kind: "ruleSet", meta: ruleSet, name: "rules.regeln.json", steps: ruleSetSteps(ruleSet) });
+        expect(app.newStage).toBe("loading");
+        expect(worker.received.map((r) => r.type)).toEqual(["open", "setupData"]);
+        worker.answer("setupData", { type: "setupData", data: setupData });
+        await drain();
+        expect(app.newStage).toBe("ready");
+        expect(worker.terminated).toBe(false);
+      });
+
+      it("a rule set's mode keeps its raw file name, also without a contract name", async () => {
+        await ways();
+        app.leaveForRuleSet();
+        const opening = app.openFile(picked("firma.regeln.json"));
+        await settle();
+        FakeWorker.all.at(-1)!.answer("open", { type: "opened", opened: { kind: "ruleSet", list: list(0), ruleSet: { country: "DE", week: [], minUnit: 480 } } });
+        await opening;
+        app.acceptOpen();
+        expect(app.newMode).toMatchObject({ kind: "ruleSet", name: "firma.regeln.json", steps: ["place", "workingTime", "periodAndAllowance"] });
+      });
+
+      it("cancelOpen and a refusal's OK inside a run reopen the ways with the focus on the rule set", async () => {
+        const worker = await ruleSetPicked();
+        app.cancelOpen();
+        expect(worker.terminated).toBe(true);
+        expect(app.opening).toBeUndefined();
+        expect(app.newMode).toBeUndefined();
+        expect(app.newStage).toBe("loading");
+        expect(app.newBack).toBe("ruleSet");
+        expect(app.newRun).toBeUndefined();
+        const fresh = FakeWorker.all.at(-1)!;
+        expect(fresh).not.toBe(worker);
+        expect(fresh.received.map((r) => r.type)).toEqual(["setupData"]);
+
+        fresh.answer("setupData", { type: "setupData", data: setupData });
+        await drain();
+        app.leaveForRuleSet();
+        const refused = app.openFile(picked("bad.json"));
+        await settle();
+        FakeWorker.all.at(-1)!.answer("open", { type: "refused", refusal: { code: "notJson" } });
+        await refused;
+        expect(app.opening).toMatchObject({ step: "refused" });
+        app.acceptOpen();
+        expect(app.opening).toBeUndefined();
+        expect(app.newStage).toBe("loading");
+        expect(app.newBack).toBe("ruleSet");
+      });
+
+      it("Cancel outside a run closes the open dialog without New", async () => {
+        const opening = app.openFile(picked("rules.regeln.json"));
+        await settle();
+        FakeWorker.all.at(-1)!.answer("open", { type: "opened", opened: { kind: "ruleSet", list: list(0), ruleSet } });
+        await opening;
+        app.cancelOpen();
+        expect(app.opening).toBeUndefined();
+        expect(app.newStage).toBeUndefined();
+      });
+
+      it("backToWays from a rule set stops its engine and asks a fresh one for Empty's setup data", async () => {
+        const worker = await ruleSetReady();
+        app.backToWays();
+        expect(worker.terminated).toBe(true);
+        expect(app.newMode).toBeUndefined();
+        expect(app.newBack).toBe("ruleSet");
+        expect(app.newRuleSetAgain).toBe(true);
+        expect(app.newStage).toBe("loading");
+        const fresh = FakeWorker.all.at(-1)!;
+        expect(fresh.received.map((r) => r.type)).toEqual(["setupData"]);
+        fresh.answer("setupData", { type: "setupData", data: setupData });
+        await drain();
+        expect(app.newStage).toBe("ready");
+      });
+
+      it("createFromRuleSet: a failure with a reason keeps the engine, and success gives the new plan", async () => {
+        const worker = await ruleSetReady();
+        const first = app.createFromRuleSet(personal);
+        expect(app.newStage).toBe("creating");
+        expect(worker.received.at(-1)).toMatchObject({ type: "plan", setup: personal });
+        worker.answer("plan", { type: "failed", message: "RangeError", reason: "setup" });
+        await expect(first).resolves.toBe(false);
+        expect(app.newFailed).toBe("setup");
+        expect(app.newStage).toBe("ready");
+        expect(worker.terminated).toBe(false);
+        const second = app.createFromRuleSet(personal);
+        worker.answer("plan", created());
+        await expect(second).resolves.toBe(true);
+        expect(app.isNew).toBe(true);
+        expect(app.screen).toBe("main");
+        expect(app.file).toBeUndefined();
+        expect(app.newStage).toBeUndefined();
+        expect(app.newMode).toBeUndefined();
+        expect(worker.terminated).toBe(false);
+      });
+
+      it("createFromRuleSet: a failure without a reason keeps the engine, and a second Create goes out to it", async () => {
+        const worker = await ruleSetReady();
+        const first = app.createFromRuleSet(personal);
+        worker.answer("plan", { type: "failed", message: "TypeError" });
+        await expect(first).resolves.toBe(false);
+        expect(app.newFailed).toBe("other");
+        expect(app.newStage).toBe("ready");
+        expect(worker.terminated).toBe(false);
+        const plans = worker.received.filter((r) => r.type === "plan").length;
+        const second = app.createFromRuleSet(personal);
+        expect(worker.received.filter((r) => r.type === "plan")).toHaveLength(plans + 1);
+        worker.answer("plan", created());
+        await expect(second).resolves.toBe(true);
+      });
+
+      it("a death during the rule set's Create gives the failed stage", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        const worker = await ruleSetReady();
+        const creating = app.createFromRuleSet(personal);
+        worker.onerror?.({ message: "boom" });
+        await expect(creating).resolves.toBe(false);
+        expect(app.newStage).toBe("failed");
+        expect(app.newFailed).toBe("other");
+        expect(app.newMode).toMatchObject({ kind: "ruleSet" });
+      });
+
+      it("a Create after the rule set's worker died while ready gives the failed stage", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        const worker = await ruleSetReady();
+        worker.onerror?.({ message: "boom" });
+        await drain();
+        expect(app.newStage).toBe("ready");
+        const workers = FakeWorker.all.length;
+        await expect(app.createFromRuleSet(personal)).resolves.toBe(false);
+        expect(FakeWorker.all).toHaveLength(workers);
+        expect(app.newStage).toBe("failed");
+        expect(app.newFailed).toBe("other");
+      });
+
+      it("nextBasis is undefined without a plan and for the example, and else reads the plan on screen", async () => {
+        expect(app.nextBasis).toBeUndefined();
+        vi.stubGlobal("document", { getElementById: () => ({ textContent: "{}" }) });
+        const example = app.openExample();
+        FakeWorker.all.at(-1)!.answer("open", { type: "opened", opened: { kind: "plan", state: shown({ example: true }), list: list(0) } });
+        await example;
+        expect(app.nextBasis).toBeUndefined();
+        await ways();
+        app.chooseWay("next");
+        expect(app.newMode).toBeUndefined();
+        app.cancelNew();
+
+        await open(picked("Mein Plan.rev3.urlaub.json"), shown({ name: { de: "Vertrag", en: "Contract" } }));
+        // The source is named after the plan's period in both languages, whatever the plan's name.
+        const source = { de: "Urlaub Jan – Dez 2027", en: "Leave Jan – Dec 2027" };
+        expect(app.nextBasis).toEqual({ range: period, allowance: 30 * 480, remaining: 18 * 480, name: "Vertrag", previousName: source });
+        await open(picked("Mein Plan.rev3.urlaub.json"), shown());
+        expect(app.nextBasis).toMatchObject({ name: "Mein Plan", previousName: source });
+        app.file = undefined;
+        expect(app.nextBasis).toMatchObject({ name: "Neuer Plan", previousName: source });
+      });
+
+      it("createNext without a left-out leave opens the text in a fresh worker, unsaved", async () => {
+        const current = await open(picked("Plan.urlaub.json"), shown());
+        const setupWorker = await ways();
+        app.chooseWay("next");
+        const creating = app.createNext(nextSetup, true);
+        expect(app.nextCreating).toBe(true);
+        expect(current.received.at(-1)).toMatchObject({ type: "next", setup: nextSetup, include: true });
+        current.answer("next", { type: "nextFile", text: "NEXT" });
+        await drain();
+        const fresh = FakeWorker.all.at(-1)!;
+        expect(fresh.received).toEqual([{ id: 1, type: "open", text: "NEXT", example: false, unsaved: true }]);
+        fresh.answer("open", created());
+        await expect(creating).resolves.toBe("created");
+        expect(app.isNew).toBe(true);
+        expect(app.file).toBeUndefined();
+        expect(app.newStage).toBeUndefined();
+        expect(app.nextCreating).toBe(false);
+        expect(current.terminated).toBe(true);
+        expect(setupWorker.terminated).toBe(true);
+        expect(fresh.terminated).toBe(false);
+      });
+
+      it("createNext with a left-out leave holds the text, and createHeld opens it", async () => {
+        const current = await open(picked("Plan.urlaub.json"), shown());
+        await ways();
+        app.chooseWay("next");
+        const workers = FakeWorker.all.length;
+        const creating = app.createNext(nextSetup, true);
+        current.answer("next", { type: "nextFile", text: "HELD", left: "sourceDays" });
+        await expect(creating).resolves.toBe("sourceDays");
+        expect(app.heldNext).toEqual({ text: "HELD", left: "sourceDays" });
+        expect(app.nextCreating).toBe(false);
+        expect(FakeWorker.all).toHaveLength(workers);
+        app.dropHeld();
+        expect(app.heldNext).toBeUndefined();
+        await expect(app.createHeld()).resolves.toBe(false);
+
+        const again = app.createNext(nextSetup, true);
+        current.answer("next", { type: "nextFile", text: "HELD", left: "sourceDays" });
+        await again;
+        const opening = app.createHeld();
+        const fresh = FakeWorker.all.at(-1)!;
+        expect(fresh.received).toMatchObject([{ type: "open", text: "HELD", example: false, unsaved: true }]);
+        fresh.answer("open", created());
+        await expect(opening).resolves.toBe(true);
+        expect(app.isNew).toBe(true);
+        expect(app.heldNext).toBeUndefined();
+      });
+
+      it("a failed next names its reason in nextFailed, leaves newFailed alone and keeps the page", async () => {
+        const current = await open(picked("Plan.urlaub.json"), shown());
+        await ways();
+        app.chooseWay("next");
+        const creating = app.createNext(nextSetup, false);
+        current.answer("next", { type: "failed", message: "BuildError", reason: "sourceDays" });
+        await expect(creating).resolves.toBe(false);
+        expect(app.nextFailed).toBe("sourceDays");
+        expect(app.newFailed).toBeUndefined();
+        expect(app.nextCreating).toBe(false);
+        expect(app.newMode).toEqual({ kind: "next" });
+        expect(current.terminated).toBe(false);
+        expect(app.engineError).toBeUndefined();
+        // The next Create clears it.
+        const again = app.createNext(nextSetup, false);
+        expect(app.nextFailed).toBeUndefined();
+        current.answer("next", { type: "failed", message: "TypeError" });
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        await again;
+        expect(app.nextFailed).toBe("other");
+        expect(app.newFailed).toBeUndefined();
+      });
+
+      it("a failed setupData never shows as a failure of the next period", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        await open(picked("Plan.urlaub.json"), shown());
+        app.startNew();
+        FakeWorker.all.at(-1)!.answer("setupData", { type: "failed", message: "TypeError" });
+        await drain();
+        expect(app.newFailed).toBe("other");
+        app.chooseWay("next");
+        expect(app.newMode).toEqual({ kind: "next" });
+        expect(app.nextFailed).toBeUndefined();
+        app.cancelNew();
+
+        // A slow setupData that fails while the next period's page shows, by a refusal and by a death.
+        app.startNew();
+        app.chooseWay("next");
+        FakeWorker.all.at(-1)!.answer("setupData", { type: "failed", message: "TypeError" });
+        await drain();
+        expect(app.newStage).toBe("failed");
+        expect(app.nextFailed).toBeUndefined();
+        app.cancelNew();
+        app.startNew();
+        app.chooseWay("next");
+        FakeWorker.all.at(-1)!.onerror?.({ message: "boom" });
+        await drain();
+        expect(app.newStage).toBe("failed");
+        expect(app.nextFailed).toBeUndefined();
+      });
+
+      it("a next period's failure doesn't carry over to Empty", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        const current = await open(picked("Plan.urlaub.json"), shown());
+        app.startNew();
+        FakeWorker.all.at(-1)!.answer("setupData", { type: "failed", message: "TypeError" });
+        await drain();
+        app.chooseWay("next");
+        const creating = app.createNext(nextSetup, true);
+        current.answer("next", { type: "failed", message: "BuildError", reason: "sourceDays" });
+        await creating;
+        expect(app.nextFailed).toBe("sourceDays");
+        app.backToWays();
+        expect(app.nextFailed).toBeUndefined();
+        app.chooseWay("empty");
+        expect(app.newFailed).not.toBe("sourceDays");
+        expect(app.newFailed).toBe("other");
+      });
+
+      it("Cancel while next runs drops its answer and keeps the plan's engine; Cancel while the text opens stops the fresh one", async () => {
+        const current = await open(picked("Plan.urlaub.json"), shown({ changed: true }));
+        const before = app.state;
+        await ways();
+        app.chooseWay("next");
+        const workers = FakeWorker.all.length;
+        const creating = app.createNext(nextSetup, true);
+        app.cancelNew();
+        current.answer("next", { type: "nextFile", text: "NEXT" });
+        await expect(creating).resolves.toBe(false);
+        expect(FakeWorker.all).toHaveLength(workers);
+        expect(current.terminated).toBe(false);
+        expect(app.state).toBe(before);
+        expect(app.newStage).toBeUndefined();
+        const applied = app.apply([{ day: 20_100, take: 480 }]);
+        expect(current.received.at(-1)?.type).toBe("apply");
+        current.answer("apply", { type: "state", state: shown({ changed: true }) });
+        await applied;
+
+        await ways();
+        app.chooseWay("next");
+        const second = app.createNext(nextSetup, true);
+        current.answer("next", { type: "nextFile", text: "NEXT" });
+        await drain();
+        const fresh = FakeWorker.all.at(-1)!;
+        expect(fresh.opens()).toHaveLength(1);
+        app.cancelNew();
+        expect(fresh.terminated).toBe(true);
+        await expect(second).resolves.toBe(false);
+        expect(current.terminated).toBe(false);
+        expect(app.screen).toBe("main");
+      });
+
+      describe("fileCommands", () => {
+        beforeEach(() => {
+          vi.stubGlobal("HTMLElement", class {});
+          vi.stubGlobal("document", { activeElement: null });
+          fileCommands.opener = undefined;
+        });
+
+        it("fromRuleSet with a cancelled picker reopens the ways with the focus on the rule set", async () => {
+          const show = vi.fn(() => Promise.reject(new DOMException("The user aborted a request.", "AbortError")));
+          vi.stubGlobal("window", { showOpenFilePicker: show });
+          const worker = await ways();
+          fileCommands.fromRuleSet();
+          expect(show).toHaveBeenCalledTimes(1);
+          expect(worker.terminated).toBe(true);
+          expect(app.newStage).toBeUndefined();
+          expect(app.newRun).toEqual({ back: "ruleSet" });
+          await drain();
+          expect(app.newStage).toBe("loading");
+          expect(app.newBack).toBe("ruleSet");
+          expect(app.newRun).toBeUndefined();
+        });
+
+        it("fromRuleSet opens a picked file as a rule set", async () => {
+          const file = picked("rules.regeln.json");
+          vi.stubGlobal("window", { showOpenFilePicker: () => Promise.resolve([{ kind: "file", name: "rules.regeln.json", getFile: () => Promise.resolve(file.file) }]) });
+          await ways();
+          fileCommands.fromRuleSet();
+          await drain();
+          expect(app.opening).toMatchObject({ name: "rules.regeln.json" });
+          expect(app.newRun).toEqual({ back: "ruleSet" });
+          app.cancelOpen();
+        });
+
+        it("without File System Access, the file input's cancel reopens the ways and its file opens", async () => {
+          vi.stubGlobal("window", {});
+          const click = vi.fn();
+          fileCommands.input = { click } as unknown as HTMLInputElement;
+          await ways();
+          fileCommands.fromRuleSet();
+          expect(click).toHaveBeenCalledTimes(1);
+          fileCommands.inputCancelled();
+          expect(app.newStage).toBe("loading");
+          expect(app.newBack).toBe("ruleSet");
+          // A cancel of a later plain Open doesn't reopen New.
+          app.cancelNew();
+          fileCommands.chooseFile();
+          fileCommands.inputCancelled();
+          expect(app.newStage).toBeUndefined();
+
+          await ways();
+          fileCommands.fromRuleSet();
+          fileCommands.inputPicked(picked("rules.regeln.json").file);
+          await settle();
+          expect(app.opening).toMatchObject({ name: "rules.regeln.json" });
+          expect(app.newRun).toEqual({ back: "ruleSet" });
+          app.cancelOpen();
+          fileCommands.input = undefined;
+        });
+
+        it("pickAgain closes the plan file's dialog and opens the picker, keeping the run", async () => {
+          vi.stubGlobal("window", {});
+          const click = vi.fn();
+          fileCommands.input = { click } as unknown as HTMLInputElement;
+          await ways();
+          app.leaveForRuleSet();
+          const opening = app.openFile(picked("Other.urlaub.json"));
+          await settle();
+          FakeWorker.all.at(-1)!.answer("open", { type: "opened", opened: { kind: "plan", state: shown(), list: list(0) } });
+          await opening;
+          expect(app.opening).toMatchObject({ step: "notRuleSet" });
+          fileCommands.pickAgain();
+          expect(app.opening).toBeUndefined();
+          expect(click).toHaveBeenCalledTimes(1);
+          expect(app.newRun).toEqual({ back: "ruleSet" });
+          fileCommands.inputCancelled();
+          expect(app.newStage).toBe("loading");
+          expect(app.newBack).toBe("ruleSet");
+          fileCommands.input = undefined;
+        });
+      });
     });
   });
 

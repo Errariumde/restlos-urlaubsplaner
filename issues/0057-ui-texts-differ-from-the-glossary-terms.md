@@ -1,10 +1,10 @@
 ---
-status: open
+status: done
 priority: 3
 area: docs, i18n
-branch:
+branch: wp-new-plan
 created: 2026-11-15
-closed:
+closed: 2026-11-22
 ---
 <!--
 SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
@@ -30,9 +30,11 @@ SPDX-License-Identifier: CC-BY-4.0
 
 ## Acceptance criteria
 
-- [ ] The maintainer decides, per term, which side changes: the glossary (its term, or a rule that allows a shorter UI label) or the catalogs.
-- [ ] The glossary and the catalogs agree for these three terms; catalog changes follow the `ui-texts` skill in both languages.
+- [x] The maintainer decides, per term, which side changes: the glossary (its term, or a rule that allows a shorter UI label) or the catalogs.
+- [x] The glossary and the catalogs agree for these three terms; catalog changes follow the `ui-texts` skill in both languages.
 
 ## Notes
 
 - For "Leave from another plan" only the English texts differ; the German texts match the glossary.
+
+On 2026-11-21 the maintainer decided per term: "Taken" — the glossary gains a rule that a short UI label may stand for its term where space is tight, and the day detail keeps "Urlaub" / "Leave"; "Leave from another plan" — the English catalog follows the glossary; "Calendar source" — the catalog follows the glossary ("Kalenderquellen" / "Calendar sources").

@@ -3,11 +3,13 @@
 
 // The ways a file comes in, on both screens (docs/dev/en/reference/file-operations.md, "Open"): an Open button,
 // Ctrl+O with the Open dialog, and a drop. With unsaved changes each asks first ("Unsaved changes"). And the ways
-// it goes out on the main screen: Save, Save as and Ctrl+S ("Save" and "Save as"). And Close, which also asks first.
+// it goes out on the main screen: Save, Save as and Ctrl+S ("Save" and "Save as"). And Close and New, which also ask
+// first.
 import { flushSync } from "svelte";
 import { i18n } from "../i18n/i18n.svelte.ts";
 import { app } from "../state/app.svelte.ts";
-import type { PickedFile } from "./opening.ts";
+import type { NewAnswers } from "./new-setup.ts";
+import type { FileLike, PickedFile } from "./opening.ts";
 import { hasFilePicker, showPicker, type PickerScope } from "./picker.ts";
 
 /** The id of the Open dialog of Ctrl+O: a drop during it opens the file, a drop during any other modal dialog doesn't. */
@@ -18,7 +20,7 @@ export const CHOOSE_DIALOG_ID = "open-choose";
  * on with, `afterSave` what its Save goes on with once the save succeeded.
  */
 export interface Prompt {
-  readonly next: "open" | "close";
+  readonly next: "open" | "close" | "new";
   readonly then: () => void;
   readonly afterSave: () => void;
 }
@@ -32,10 +34,16 @@ class FileCommands {
   prompt = $state.raw<Prompt | undefined>(undefined);
   /** Where the focus goes when the Open dialog or the prompt closes. */
   opener: HTMLElement | undefined;
+  /**
+   * What a cancel of the open picker goes on with: back to New's ways-in page during a New run, else nothing. Every
+   * pick sets it, so a cancel the browser never reported doesn't carry over to the next pick.
+   */
+  #onCancel: (() => void) | undefined;
 
   /** An Open button's click. Call it inside the click: the browser opens a picker only for a user action. */
   openButton(opener: HTMLElement): void {
     this.opener = opener;
+    this.#endRun();
     // After the prompt's Save the click is long over, and a picker opened without it fails without a word: the
     // Open dialog follows instead, whose button gets a click of its own.
     this.#guarded(
@@ -48,6 +56,7 @@ class FileCommands {
   /** Ctrl+O: the Open dialog, whose button opens the picker inside its own click. */
   openKey(): void {
     this.opener = focused();
+    this.#endRun();
     const choose = (): void => void (this.choosing = true);
     this.#guarded("open", choose, choose);
   }
@@ -77,6 +86,61 @@ class FileCommands {
     this.#guarded("close", close, close);
   }
 
+  /**
+   * New: the New dialog, after the prompt when the plan has unsaved changes. `opener` gets the focus back when the
+   * prompt closes.
+   */
+  newPlan(opener: HTMLElement | undefined): void {
+    this.opener = opener;
+    const start = (): void => app.startNew();
+    this.#guarded("new", start, start);
+  }
+
+  /**
+   * New's "Aus Regelwerk…", inside its click: New ends as by Cancel, keeping `answers`, Empty's answers, and the
+   * picker opens. A picked file opens as a rule set; a cancel reopens New on its ways-in page, with the focus on
+   * "Aus Regelwerk…". The file commands are busy while New shows, so this doesn't wait for them.
+   */
+  fromRuleSet(answers?: NewAnswers): void {
+    if (app.newStage === undefined) return;
+    app.leaveForRuleSet(answers);
+    if (app.newRun === undefined) return;
+    closeNow(this.opener);
+    this.#pickInRun();
+  }
+
+  /**
+   * The open dialog's "Andere Datei wählen…" for a plan file within a New run, inside its click: the dialog closes
+   * and the picker opens again, and the New run stays.
+   */
+  pickAgain(): void {
+    if (app.opening?.step !== "notRuleSet" || app.newRun === undefined) return;
+    app.closeNotRuleSet();
+    closeNow(this.opener);
+    this.#pickInRun();
+  }
+
+  /** The picker of a New run, whose cancel goes back to the ways-in page. */
+  #pickInRun(): void {
+    const back = app.newRun?.back;
+    this.#pick(back === undefined ? undefined : () => app.startNew({ back }));
+  }
+
+  /** The file input's change: the picked file opens; a change without one counts as a cancel. */
+  inputPicked(file: FileLike | undefined): void {
+    const cancel = this.#onCancel;
+    this.#onCancel = undefined;
+    if (file === undefined) cancel?.();
+    else void app.openFile({ file });
+  }
+
+  /** The file input's cancel: the picker closed without a file. */
+  inputCancelled(): void {
+    const cancel = this.#onCancel;
+    this.#onCancel = undefined;
+    cancel?.();
+  }
+
   /** The Open dialog's "Choose file…", inside its click. */
   chooseFile(): void {
     this.choosing = false;
@@ -97,6 +161,7 @@ class FileCommands {
     const wasChoosing = this.choosing;
     this.choosing = false;
     if (!wasChoosing) this.opener = focused();
+    this.#endRun();
     if (picked === "notOne") {
       if (!this.#busy()) app.refuse({ code: "notOneFile" });
       return;
@@ -133,14 +198,14 @@ class FileCommands {
     this.prompt = undefined;
   }
 
-  /** A file opens, a save runs or the prompt shows: the file commands wait. */
+  /** A file opens, a save runs, New or the prompt shows: the file commands wait. */
   #busy(): boolean {
-    return app.opening !== undefined || app.saving || this.prompt !== undefined;
+    return app.opening !== undefined || app.saving || app.newStage !== undefined || this.prompt !== undefined;
   }
 
   /**
    * Runs `then`, after the prompt when the plan has unsaved changes, where the prompt's Save runs `afterSave` in its
-   * place; nothing while a file opens, a save runs or the prompt shows. While the prompt's Save runs, a second prompt
+   * place; nothing while a file opens, a save runs, New or the prompt shows. While the prompt's Save runs, a second prompt
    * would outlive the save.
    */
   #guarded(next: Prompt["next"], then: () => void, afterSave: () => void): void {
@@ -150,20 +215,33 @@ class FileCommands {
   }
 
   /**
+   * A plain open ends a New run that is left over: a run's picker whose cancel the browser never reported must not
+   * make the next plan file a "no rule set".
+   */
+  #endRun(): void {
+    if (app.opening === undefined) app.newRun = undefined;
+  }
+
+  /**
    * Opens the browser's picker, synchronously inside the click that asked for it. Where File System Access is
    * missing (the Firefox ESR), or its picker fails for another reason than the user's cancel, the file input does.
    * A picked file that can't be read is refused with `unreadable`: the click is over by then, so a second picker
-   * might not open.
+   * might not open. `onCancel` runs when the user cancels the picker.
    */
-  #pick(): void {
+  #pick(onCancel?: () => void): void {
     const input = this.input;
+    this.#onCancel = onCancel;
     if (!hasFilePicker(window)) {
       input?.click();
       return;
     }
     showPicker(window as unknown as PickerScope, i18n.t("open.pickerType")).then(
       (picked) => {
-        if (picked === undefined) return;
+        this.#onCancel = undefined;
+        if (picked === undefined) {
+          onCancel?.();
+          return;
+        }
         if ("unreadable" in picked) app.refuse({ code: "unreadable" }, picked.unreadable);
         else void app.openFile(picked);
       },

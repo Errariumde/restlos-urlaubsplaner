@@ -1,10 +1,10 @@
 ---
-status: waiting
+status: done
 priority:
 area: docs
-branch:
+branch: wp-new-plan
 created: 2026-11-07
-closed:
+closed: 2026-11-21
 ---
 <!--
 SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
@@ -26,10 +26,12 @@ SPDX-License-Identifier: CC-BY-4.0
 ## Acceptance criteria
 
 - [x] Each of the 16 files and the documentation rework design is read, and whatever still matters and isn't already in a page under `docs/dev/en/`, `docs/feasibility.md`, `docs/ai-tooling.md` or an issue is moved there, with its reason; never into `docs/SPEC.md`.
-- [ ] The maintainer decides whether the folder stays.
+- [x] The maintainer decides whether the folder stays.
 
 ## Notes
 
 Places worth a look first: the "Calls made in this design" sections, which list choices the maintainer was asked to check, and the numbered decisions of the CI design, whose outcome is in `docs/dev/en/reference/build-and-ci.md` and `docs/dev/en/explanation/build-and-ci-choices.md` but maybe not every reason.
 
 The second criterion is the maintainer's to decide: does `docs/superpowers/` stay? Recommendation: keep it. The work package procedure (`docs/dev/en/howto/work-packages.md`) writes its designs and plans there, so the folder stays in use whatever happens to the older documents.
+
+On 2026-11-21 the maintainer decided that `docs/superpowers/` stays: the work package procedure writes its designs and plans there, and nothing else links to it.

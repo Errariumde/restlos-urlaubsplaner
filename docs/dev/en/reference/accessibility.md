@@ -36,7 +36,7 @@ The parts, in this order:
 
 1. **Date:** weekday, day, month and year, such as "Friday, 7 May 2027" or "Freitag, 7. Mai 2027".
 2. **Day type:** by the required work. A day with part of a day of required work is a half working day, whatever the part. A holiday adds its name, as under [Layers](day-cell.md#layers).
-3. **Leave:** own and mandatory leave with their amounts and where they lie, as under [Layers](day-cell.md#layers), then "leave in another plan". The items are joined as a list in the UI language. A day without leave says "no leave" ("kein Urlaub").
+3. **Leave:** own and mandatory leave with their amounts and where they lie, as under [Layers](day-cell.md#layers), then "leave from another plan". The items are joined as a list in the UI language. A day without leave says "no leave" ("kein Urlaub").
 4. **Cost:** "costs" and the amount, only when the day costs leave.
 5. **Calendars:** "calendars" and the names of the sources whose lanes the cell draws, as under [Layers](day-cell.md#layers).
 6. **Problems:** the day's problem sentences, as under [Day cell](problems.md#day-cell).
@@ -75,10 +75,10 @@ The sidebar is a Tab stop while it scrolls itself.
 
 The main screen has these live regions. Each is a `div` with `aria-live="polite"` and `aria-atomic="true"` ([UI principles](../explanation/ui-principles.md)).
 
-- **Hint line:** holds the hint line's text: the preview of a gesture, the result of a change, or why H did nothing ([Hint line](screen-sizes.md#hint-line)). It is rendered in one place only (`src/ui/calendar/HintLine.svelte`). The selection bar's prompt lies beside it, outside the live region.
+- **Hint line:** holds the hint line's text: the preview of a gesture, the result of a change, why H did nothing ([Hint line](screen-sizes.md#hint-line)), or once a new plan's resting text ([Calendar interaction, First steps](calendar-interaction.md#first-steps)). It is rendered in one place only (`src/ui/calendar/HintLine.svelte`). The selection bar's prompt lies beside it, outside the live region.
 - **Live line of a bottom sheet:** `src/ui/calendar/SheetStatus.svelte`, in the bottom sheets of the allowance details and the day detail. The More menu's sheet has none. What it says is under [Hint line](screen-sizes.md#hint-line).
 
-The toolbar's status line and the download note are not live regions; after a save the hint line says the file's name ([File operations, Unsaved state](file-operations.md#unsaved-state)).
+The toolbar's status line, the download note and the first-save note are not live regions; after a save the hint line says the file's name ([File operations, Unsaved state](file-operations.md#unsaved-state)).
 
 Every second status, in either region, ends with a no-break space (`announced` in `src/ui/calendar/status.ts`). The same text twice in a row is therefore a change of the text.
 
@@ -100,6 +100,7 @@ In forced colours (Windows contrast themes) the browser replaces the tokens with
 | borders, by default | `CanvasText` (`src/ui/styles/base.css`) |
 | control border | `ButtonText` (`src/ui/controls/control.css`) |
 | pressed control (`aria-pressed="true"`) | `HighlightText` on `Highlight` (`src/ui/controls/control.css`) |
+| form field border, also with an error | `FieldText` (`src/ui/controls/control.css`) |
 | own leave in a day cell, whole or a share | `Highlight` |
 | mandatory leave in a day cell | stripes of `Highlight` and `Canvas` |
 | preview of a drag that sets leave | `Highlight` |

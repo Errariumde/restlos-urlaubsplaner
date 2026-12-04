@@ -11,6 +11,7 @@ SPDX-License-Identifier: EUPL-1.2
   import DayDetailSection from "./sections/DayDetailSection.svelte";
   import DialogScrollSection from "./sections/DialogScrollSection.svelte";
   import DialogSection from "./sections/DialogSection.svelte";
+  import FormSection from "./sections/FormSection.svelte";
   import FileStatusSection from "./sections/FileStatusSection.svelte";
   import MainColumnsSection from "./sections/MainColumnsSection.svelte";
   import MainTilesSection from "./sections/MainTilesSection.svelte";
@@ -35,6 +36,8 @@ SPDX-License-Identifier: EUPL-1.2
     switch (section) {
       case "controls":
         return i18n.t("gallery.section.controls");
+      case "form":
+        return i18n.t("gallery.section.form");
       case "popover":
         return i18n.t("gallery.section.popover");
       case "sheet":
@@ -75,6 +78,8 @@ SPDX-License-Identifier: EUPL-1.2
     <h1>{sectionTitle(combination.section)}</h1>
     {#if combination.section === "controls"}
       <ControlsSection />
+    {:else if combination.section === "form"}
+      <FormSection />
     {:else if combination.section === "popover"}
       <PopoverSection />
     {:else if combination.section === "sheet"}

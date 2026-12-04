@@ -3,28 +3,45 @@
 
 // The open plan inside the engine worker: the file, its leave with undo and redo, and the computed result;
 // also opening a file in steps: reading, the check, and the list of the report and the hints; and saving it in
-// two steps: writing the text, then committing once the page has written it.
+// two steps: writing the text, then committing once the page has written it; building a new plan from the setup,
+// with the holiday data the setup shows, or from the rule set read before; and writing next year's file.
 // Pure: the message loop lives in serve.ts, the worker wiring (`self`) in engine-worker.ts.
 import { countries } from "../../data/holidays/index.ts";
 import { computePlan } from "../../engine/counting/plan.ts";
 import type { DayResult, PlanResult } from "../../engine/counting/plan.ts";
 import type { LeaveDay, PlanInput } from "../../engine/counting/types.ts";
-import type { DayNumber } from "../../engine/days.ts";
+import { WEEKDAYS, type DayNumber, type Weekday } from "../../engine/days.ts";
 import { checkCount, checkSteps, type CheckEntry } from "../../engine/file/check.ts";
+import { LIMITS, utf8Length } from "../../engine/file/limits.ts";
 import { planInput } from "../../engine/file/model.ts";
+import {
+  BuildError,
+  newPlanFile,
+  nextPlanFile,
+  planFromRuleSet,
+  type NewSetup,
+  type NextSetup,
+  type PersonalSetup,
+  type PreviousPlan,
+} from "../../engine/file/new.ts";
+import { importOtherPlan } from "../../engine/file/other-plan.ts";
 import { readFile } from "../../engine/file/read.ts";
 import { prepareSave, writeFile } from "../../engine/file/write.ts";
 import type { ReportEntry, ReportSubject } from "../../engine/file/report.ts";
 import { SEVERITY, type Severity } from "../../engine/file/severity.ts";
-import type { AnyFile, PlanFile } from "../../engine/file/types.ts";
-import { UNITS_PER_DAY } from "../../engine/weight.ts";
+import type { AnyFile, PlanFile, RuleSetFile } from "../../engine/file/types.ts";
+import type { CountryData } from "../../engine/holidays/types.ts";
+import { UNITS_PER_DAY, parseWeight, type Units } from "../../engine/weight.ts";
 import {
   MAX_LISTED,
-  type ChangeRequest,
   type CheckHint,
+  type CountryMeta,
+  type DirectRequest,
   type Hint,
   type LeaveChange,
   type ListedEntry,
+  type NextFile,
+  type NextLeftOut,
   type OpenedFile,
   type OpenList,
   type OpenOutcome,
@@ -32,7 +49,9 @@ import {
   type PlanMeta,
   type PlanState,
   type Response,
+  type RuleSetMeta,
   type SaveMode,
+  type SetupData,
   type Written,
 } from "./protocol.ts";
 
@@ -164,11 +183,58 @@ function listOf(report: readonly ReportEntry[], hints: readonly CheckHint[], ski
   };
 }
 
+/**
+ * The text of a file the worker built, written once. Throws a BuildError with `reason: "tooLarge"` when the text
+ * is larger than the reader takes (`LIMITS.fileBytes`), so the worker never hands out a file it would refuse to
+ * open.
+ */
+export function writtenWithinLimit(file: AnyFile): string {
+  const text = writeFile(file);
+  if (utf8Length(text) > LIMITS.fileBytes) throw new BuildError("tooLarge", "The new file is larger than a file may be");
+  return text;
+}
+
+/** What the setup of a plan from the rule set presets from it. */
+function ruleSetMeta(file: RuleSetFile): RuleSetMeta {
+  const { name, region, week, minUnit } = file.contract;
+  return {
+    ...(name === undefined ? {} : { name }),
+    country: region.country,
+    ...(region.state === undefined ? {} : { state: region.state }),
+    ...(region.options === undefined ? {} : { options: region.options }),
+    week,
+    minUnit,
+  };
+}
+
+/** A country of the holiday data as the setup shows it: plain objects, the work week in units. */
+function countryMeta(country: CountryData): CountryMeta {
+  const source = (key: string): { readonly title: string; readonly url: string } => {
+    const found = Object.hasOwn(country.sources, key) ? country.sources[key] : undefined;
+    if (!found) throw new RangeError(`Unknown source ${key}`);
+    return { title: found.title, url: found.url };
+  };
+  return {
+    id: country.country,
+    nameKey: country.nameKey,
+    workWeek: Object.fromEntries(WEEKDAYS.map((day) => [day, parseWeight(country.workWeek[day])])) as Record<Weekday, Units>,
+    regions: country.regions.map(({ id, nameKey }) => ({ id, nameKey })),
+    localRules: country.localRules.map((rule) => ({
+      id: rule.id,
+      regions: [...rule.regions],
+      nameKey: rule.nameKey,
+      explanationKey: rule.explanationKey,
+      sources: rule.sources.map(source),
+    })),
+  };
+}
+
 /** A file that was read and waits for its check. */
 interface Reading {
   readonly file: AnyFile;
   readonly report: readonly ReportEntry[];
   readonly example: boolean;
+  readonly unsaved: boolean;
   readonly total: number;
   readonly steps: Generator<readonly CheckEntry[], void, undefined>;
   readonly subjects: Generator<ReportSubject | undefined, void, undefined>;
@@ -181,8 +247,11 @@ interface Opened {
   file: PlanFile;
   readonly input: PlanInput;
   meta: PlanMeta;
-  /** The read report has an Error: the open plan lacks what was dropped, so it differs from the file until saved. */
-  dropped: boolean;
+  /**
+   * Changed until the first save, whatever the leave: the read report has an Error, so the open plan lacks what
+   * was dropped; or the plan was never saved, because `create` built it or it was opened unsaved.
+   */
+  unsaved: boolean;
   /** The newest file written and not yet committed; an older token commits nothing. */
   saving: { readonly token: number; readonly file: PlanFile; readonly copy: boolean } | undefined;
   /** Leave lists from the oldest kept to the newest; `at` is the current one. */
@@ -194,18 +263,21 @@ interface Opened {
 export class Session {
   #open: Opened | undefined;
   #reading: Reading | undefined;
+  /** The rule set the last open read, kept for one `plan`. */
+  #ruleSet: RuleSetFile | undefined;
   #tokens = 0;
 
   /**
    * Reads a file from its text; a loaded file waits for its check, which takes `total` steps. Whatever was
    * open before is gone, and a refusal keeps nothing.
    *
-   * One open per worker: the page starts a fresh worker for every Open. A second read on the same session
-   * replaces the first without a word, and a refusal clears the plan opened before.
+   * One open per worker: the page starts a fresh worker for every Open and every New. A second read or `create`
+   * on the same session replaces the first without a word, and a refusal clears the plan opened before.
+   *
+   * `unsaved`: the plan counts as changed until its first save, as a plan that was never saved.
    */
-  read(text: string, example: boolean): { readonly refused: OpenRefusal } | { readonly total: number } {
-    this.#open = undefined;
-    this.#reading = undefined;
+  read(text: string, example: boolean, unsaved = false): { readonly refused: OpenRefusal } | { readonly total: number } {
+    this.#clear();
     const read = readFile(text);
     if (!read.ok) {
       const { code, path, data } = read.refusal;
@@ -222,6 +294,7 @@ export class Session {
       file: read.file,
       report: read.report,
       example,
+      unsaved,
       total,
       steps: checkSteps(read.file, read.positions),
       subjects: checkSubjects(read.file),
@@ -253,34 +326,125 @@ export class Session {
     return reading.done;
   }
 
-  /** Ends the open with the list; a skipped check gives no hints and `checkSkipped`. A rule set keeps no plan. */
+  /**
+   * Ends the open with the list; a skipped check gives no hints and `checkSkipped`. A rule set opens no plan: the
+   * session keeps it for one `plan`.
+   */
   finish(skipped: boolean): OpenedFile {
     const reading = this.#currentReading();
     this.#reading = undefined;
     const list = listOf(reading.report, skipped ? [] : reading.hints, skipped);
     const { file } = reading;
-    if (file.kind !== "plan") return { kind: "ruleSet", list };
+    if (file.kind !== "plan") {
+      this.#ruleSet = file;
+      return { kind: "ruleSet", list, ruleSet: ruleSetMeta(file) };
+    }
+    // Every Error of the report is in the list's counts; the check's hints are only Warnings.
+    this.#openModel(file, reading.example, reading.unsaved || list.counts.error > 0);
+    return { kind: "plan", state: this.#state(), list };
+  }
+
+  /** Reads, checks and opens a file at once: for the tests and the bundled example. */
+  open(text: string, example: boolean, unsaved = false): OpenOutcome {
+    const read = this.read(text, example, unsaved);
+    if ("refused" in read) return { kind: "refused", refusal: read.refused };
+    this.checkSome(() => false);
+    return this.finish(false);
+  }
+
+  /** The countries of the holiday data with what the setup shows of each. */
+  setupData(): SetupData {
+    return { countries: Object.values(countries).map(countryMeta) };
+  }
+
+  /**
+   * Builds an Empty plan from the setup and opens it with an empty list; it counts as changed until its first
+   * save. Whatever was open before is gone, also when it throws, so another `create` may follow. Throws a
+   * BuildError for a setup the reader would refuse and for a file larger than a file may be.
+   */
+  create(setup: NewSetup): OpenedFile {
+    this.#clear();
+    return this.#openNew(newPlanFile(setup, crypto.randomUUID()));
+  }
+
+  /**
+   * Builds a plan from the rule set the last open read and opens it with an empty list; it counts as changed
+   * until its first save. The rule set serves one `plan` that succeeds. Throws without a rule set, and a
+   * BuildError for a setup the reader would refuse, for sources with too many days for the period and for a file
+   * larger than a file may be; a `plan` that throws changes nothing, so the rule set stays for another try and
+   * an open plan stays open.
+   */
+  plan(setup: PersonalSetup): OpenedFile {
+    const ruleSet = this.#ruleSet;
+    if (!ruleSet) throw new Error("No rule set was read");
+    return this.#openNew(planFromRuleSet(ruleSet, setup, crypto.randomUUID()));
+  }
+
+  /**
+   * Next year's file as text, from the file as opened or last saved, with a new id. With `include`, it gets the
+   * plan as it is on screen, with the current leave, as a source of leave from another plan; `left` says why
+   * that source is left out, also when only the source takes the file over the size limit (`tooLarge`). Leaves
+   * the session as it is. Throws a BuildError for a setup the reader would refuse, when the file's sources alone
+   * have too many days for the new period, and when the file without the source is larger than a file may be.
+   */
+  next(setup: NextSetup, include: boolean): NextFile {
+    const open = this.#current();
+    const id = crypto.randomUUID();
+    let previous: PreviousPlan | undefined;
+    let refused = false;
+    if (include) {
+      const current: PlanFile = { ...open.file, plan: { ...open.file.plan, days: open.history[open.at]! } };
+      const imported = importOtherPlan(writeFile(current), { id, revision: 1 });
+      if (imported.ok) previous = { plan: imported.plan, entries: imported.entries };
+      else refused = true;
+    }
+    const built = nextPlanFile(open.file, setup, id, previous);
+    let left: NextLeftOut | undefined = refused ? "refused" : built.left;
+    let text: string;
+    try {
+      text = writtenWithinLimit(built.file);
+    } catch (error) {
+      // Only a file that holds the source is built again, without it.
+      const withSource = previous !== undefined && built.left === undefined;
+      if (!(withSource && error instanceof BuildError && error.reason === "tooLarge")) throw error;
+      text = writtenWithinLimit(nextPlanFile(open.file, setup, id).file);
+      left = "tooLarge";
+    }
+    return left === undefined ? { text } : { text, left };
+  }
+
+  /** Forgets the open plan, the file being read and the rule set kept. */
+  #clear(): void {
+    this.#open = undefined;
+    this.#reading = undefined;
+    this.#ruleSet = undefined;
+  }
+
+  /** Opens a plan the worker built, unsaved, with an empty list: the path of `create` and `plan`. */
+  #openNew(file: PlanFile): OpenedFile {
+    writtenWithinLimit(file);
+    this.#openModel(file, false, true);
+    return { kind: "plan", state: this.#state(), list: listOf([], [], false) };
+  }
+
+  /**
+   * Opens the plan's model: the one path of `finish`, `create` and `plan`. Builds the model first and only then
+   * replaces what the session held, so a model that throws changes nothing.
+   */
+  #openModel(file: PlanFile, example: boolean, unsaved: boolean): void {
     const input = planInput(file);
-    this.#open = {
+    const opened: Opened = {
       file,
       input,
-      meta: metaOf(file, reading.example),
-      // Every Error of the report is in the list's counts; the check's hints are only Warnings.
-      dropped: list.counts.error > 0,
+      meta: metaOf(file, example),
+      unsaved,
       saving: undefined,
       history: [file.plan.days],
       at: 0,
       result: computePlan(input),
     };
-    return { kind: "plan", state: this.#state(), list };
-  }
-
-  /** Reads, checks and opens a file at once: for the tests and the bundled example. */
-  open(text: string, example: boolean): OpenOutcome {
-    const read = this.read(text, example);
-    if ("refused" in read) return { kind: "refused", refusal: read.refused };
-    this.checkSome(() => false);
-    return this.finish(false);
+    this.#clear();
+    this.#open = opened;
   }
 
   #currentReading(): Reading {
@@ -345,7 +509,7 @@ export class Session {
     if (saving?.token !== token) return this.#state();
     open.saving = undefined;
     open.file = saving.file;
-    open.dropped = false;
+    open.unsaved = false;
     if (saving.copy && open.meta.example) open.meta = { ...open.meta, example: false };
     return this.#state();
   }
@@ -383,14 +547,17 @@ export class Session {
       result: open.result,
       canUndo: open.at > 0,
       canRedo: open.at < open.history.length - 1,
-      changed: open.dropped || !sameLeave(open.history[open.at]!, open.file.plan.days),
+      changed: open.unsaved || !sameLeave(open.history[open.at]!, open.file.plan.days),
       revision: open.file.revision,
     };
   }
 }
 
-/** The answer to one change request; an exception becomes `failed`. */
-export function respond(session: Session, request: ChangeRequest): Response {
+/**
+ * The answer to one direct request; an exception becomes `failed`, with the reason of a BuildError. Any other
+ * exception, such as no rule set or no plan open, has no reason.
+ */
+export function respond(session: Session, request: DirectRequest): Response {
   const { id } = request;
   try {
     switch (request.type) {
@@ -406,8 +573,17 @@ export function respond(session: Session, request: ChangeRequest): Response {
         return { id, type: "written", written: session.save(request.mode) };
       case "saved":
         return { id, type: "state", state: session.saved(request.token) };
+      case "setupData":
+        return { id, type: "setupData", data: session.setupData() };
+      case "create":
+        return { id, type: "opened", opened: session.create(request.setup) };
+      case "plan":
+        return { id, type: "opened", opened: session.plan(request.setup) };
+      case "next":
+        return { id, type: "nextFile", ...session.next(request.setup, request.include) };
     }
   } catch (error) {
-    return { id, type: "failed", message: error instanceof Error ? error.message : String(error) };
+    const message = error instanceof Error ? error.message : String(error);
+    return error instanceof BuildError ? { id, type: "failed", message, reason: error.reason } : { id, type: "failed", message };
   }
 }

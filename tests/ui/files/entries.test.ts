@@ -110,9 +110,10 @@ describe("entrySentence", () => {
 describe("subjectText", () => {
   it("names a subject in the UI language, with its id and date", () => {
     const named = subjectText({ name: { de: "Heiligabend", en: "Christmas Eve" }, id: "christmas-eve" }, i18n("de"));
-    expect(named).toContain("Heiligabend");
-    expect(named).toContain("christmas-eve");
-    expect(named).not.toContain("Christmas Eve");
+    // The id stands in parentheses after the name, not as a second item of a list.
+    expect(named).toBe("Betrifft: Heiligabend (christmas-eve)");
+    expect(subjectText({ name: "Silvester", id: "nye", date: "2027-12-31" }, i18n("en"))).toBe("About: Silvester (nye) and Friday, 31 December 2027");
+    expect(subjectText({ id: "nye" }, i18n("en"))).toBe("About: nye");
     const dated = subjectText({ date: "2027-06-14" }, i18n("en"));
     expect(dated).toContain("June");
     expect(dated).toContain("2027");
@@ -121,6 +122,13 @@ describe("subjectText", () => {
 
   it("names every value in both languages", () => {
     for (const locale of LOCALES) expectSentence(subjectText({ name: "Silvester", id: "nye", date: "2027-12-31" }, i18n(locale)) ?? "");
+  });
+});
+
+describe("open.entry.unknownReference", () => {
+  it("quotes the reference with the language's quotation marks", () => {
+    expect(entrySentence(entry("unknownReference", { reference: "missing" }), i18n("de"))).toContain("„missing“");
+    expect(entrySentence(entry("unknownReference", { reference: "missing" }), i18n("en"))).toContain("“missing”");
   });
 });
 

@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { FileHandle, FileLike } from "../../../src/ui/files/opening.ts";
-import { blockingDialogOpen, carriesFiles, droppedFile, hasFilePicker, showPicker, type DropItem } from "../../../src/ui/files/picker.ts";
+import { blockingDialogOpen, carriesFiles, droppedFile, dropForField, hasFilePicker, showPicker, type DropItem } from "../../../src/ui/files/picker.ts";
 
 const file = (name: string): FileLike => ({ name, size: 2, text: () => Promise.resolve("{}") });
 const handle = (name: string): FileHandle => ({ kind: "file", name, getFile: () => Promise.resolve(file(name)) });
@@ -59,6 +59,47 @@ describe("carriesFiles", () => {
     expect(carriesFiles({ types: ["text/plain", "Files"] })).toBe(true);
     expect(carriesFiles({ types: ["text/plain"] })).toBe(false);
     expect(carriesFiles(null)).toBe(false);
+  });
+});
+
+describe("dropForField", () => {
+  const text = { types: ["text/plain"] };
+  const withFiles = { types: ["text/plain", "Files"] };
+  // Plain objects with the parts of an element that dropForField reads; the tests run without a DOM.
+  const element = (fields: Record<string, unknown>): object => ({ nodeType: 1, isContentEditable: false, ...fields });
+  const input = (fields: Record<string, unknown> = {}): object => element({ localName: "input", type: "text", disabled: false, readOnly: false, ...fields });
+
+  it("is true for a drag without files over an editable field", () => {
+    expect(dropForField(input(), text)).toBe(true);
+    for (const type of ["search", "url", "tel", "email", "password", "number"]) expect(dropForField(input({ type }), text)).toBe(true);
+    expect(dropForField(element({ localName: "textarea", disabled: false, readOnly: false }), text)).toBe(true);
+    expect(dropForField(element({ localName: "div", isContentEditable: true }), text)).toBe(true);
+  });
+
+  it("judges a text node by its parent element", () => {
+    const node = (parentElement: object | null): object => ({ nodeType: 3, parentElement });
+    expect(dropForField(node(element({ localName: "p", isContentEditable: true })), text)).toBe(true);
+    expect(dropForField(node(element({ localName: "p" })), text)).toBe(false);
+    expect(dropForField(node(null), text)).toBe(false);
+  });
+
+  it("is false for a drag with files", () => {
+    expect(dropForField(input(), withFiles)).toBe(false);
+    expect(dropForField(element({ localName: "div", isContentEditable: true }), { types: ["Files"] })).toBe(false);
+  });
+
+  it("is false for an element that takes no text", () => {
+    expect(dropForField(element({ localName: "button", type: "submit" }), text)).toBe(false);
+    expect(dropForField(input({ disabled: true }), text)).toBe(false);
+    expect(dropForField(input({ readOnly: true }), text)).toBe(false);
+    expect(dropForField(element({ localName: "textarea", disabled: true, readOnly: false }), text)).toBe(false);
+    expect(dropForField(element({ localName: "textarea", disabled: false, readOnly: true }), text)).toBe(false);
+    expect(dropForField(input({ type: "checkbox" }), text)).toBe(false);
+    expect(dropForField(null, text)).toBe(false);
+  });
+
+  it("keeps a drop without a transfer caught", () => {
+    expect(dropForField(input(), null)).toBe(false);
   });
 });
 

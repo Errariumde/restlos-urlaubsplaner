@@ -55,6 +55,10 @@ The toolbar's status line ([File operations, Unsaved state](file-operations.md#u
 
 The [download note](file-operations.md#download-note) sits under the toolbar at every width, in the flow, not in the sticky region of [Always in view](#always-in-view). When it appears it pushes the calendar down once; it appears only once in a page session, after the first download. Its text wraps, and its close button stays at the inline end.
 
+## First-save note
+
+The [first-save note](file-operations.md#first-save-note) takes the download note's place under the toolbar, in the flow, at every width, while a new plan was never saved. It never shows together with the download note. Its text wraps, and its button "Speichern…" stays at the inline end, or moves below the text when the row is too narrow for both.
+
 ## Hint line
 
 The hint line has room for one line of text (`src/ui/calendar/HintLine.svelte`). A longer text grows over the calendar and does not push it down. The calendar does not move when the text wraps during a drag. A day reached with the keyboard scrolls to below the whole text and above the selection bar. Dates and amounts in the hint line do not break inside.
