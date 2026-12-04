@@ -103,7 +103,7 @@ SPDX-License-Identifier: CC-BY-4.0
   ```
   `ruleSetRead` keeps the read rule set in the session (`#ruleSetRead`, cleared like `#otherPlan` on open, create and a refused read); `ruleSetCheck` and `ruleSetUpdate` work on it and fail with `failed` when there is none. `ruleSetUpdate` is answered with `state` and pushes one undo step labelled `{ kind: "ruleSetUpdate", name }`, `name` the rule set's contract name, else its id. `ruleSetText` writes `toRuleSet(current file, crypto.randomUUID(), choice)` with `writeFile` and changes nothing; it works while a save runs, as `icsEvents` does.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 In `session.test.ts`, `describe("rule sets")`, with a plan opened from `examples/plans/beispiel-gmbh-2027.urlaub.json` and rule sets made from it in the test:
 - `ruleSetRead of the plan's own rule set at a newer revision gives its rows` — the rule set of `examples/rules/beispiel-gmbh.regeln.json` at revision 2 with one rule's note changed: `relation` `"newer"`, one row `rule:<id>` with `kind` `"differs"`, `checked` true, `name` the rule's label; `check.before` equals `check.after`.
@@ -115,25 +115,25 @@ In `session.test.ts`, `describe("rule sets")`, with a plan opened from `examples
 - `ruleSetText writes a rule set and changes nothing` — the text reads back with `readFile` as kind `ruleSet` with a new `id` and revision 1, without the sources left out of `choice`; the plan's `changed` and history stay.
 - `the kept rule set goes with a new open` — after `open`, `ruleSetCheck` answers `failed`.
 
-- [ ] **Step 2: Run them to verify they fail**
+- [x] **Step 2: Run them to verify they fail**
 
 Run: `npm test -- tests/ui/worker/session.test.ts`
 Expected: FAIL (unknown request types).
 
-- [ ] **Step 3: Implement the requests in `protocol.ts` and `session.ts`**
+- [x] **Step 3: Implement the requests in `protocol.ts` and `session.ts`**
 
 The view: one `RuleSetRowView` per diff row, names looked up in the plan for `differs` and `gone` and in the rule set for `missing`; contract rows carry `inRuleSet` and `inPlan`. The check: `computePlan` of the file after `applyRuleSetUpdate` with the chosen rows, `totals.remaining` before and after, `freeDays` and `offUnit` counted as `settingsCheck` counts them (share the counting with it rather than copying it). `labelOf` gets the new kind (`sourceOf` already returns undefined for it); `respond` answers each request. `sameTerms` (`session.ts`, which `Session.edit` uses to skip an edit that changes nothing) compares `ruleSet` and `theme` too, so an update that only records the rule set, or only takes its colour scheme, makes its undo step.
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `npm test -- tests/ui/worker/session.test.ts`, then `npm run typecheck`
 Expected: PASS.
 
-- [ ] **Step 5: Docs**
+- [x] **Step 5: Docs**
 
 `docs/dev/en/reference/architecture.md`, "Worker": the four requests and their answers, as the other requests are stated there.
 
-- [ ] **Step 6: Check and commit**
+- [x] **Step 6: Check and commit**
 
 `npm run check`, then commit with the subject "Read, check and apply a rule set in the plan's worker".
 
@@ -170,24 +170,24 @@ Expected: PASS.
   `app.ruleSetUpdate` reports `rulesUpdated` when `count` > 0, else `ruleSetRecorded` with the rule set's name and revision; undo and redo of the step say "Rückgängig: Regeln aktualisiert." and "Wiederholt: Regeln aktualisiert." (`status.text` cases `ruleSetUpdate`).
   Texts (de; en as translations): `ruleSetSaved` "Regelwerk „{name}“ gespeichert." / downloaded "Regelwerk als „{name}“ heruntergeladen."; `rulesUpdated` "{count, plural, one {Regeln aktualisiert: eine Änderung übernommen.} other {Regeln aktualisiert: {number} Änderungen übernommen.}}" with the days-left tail the hint line adds to edits; `ruleSetRecorded` "Revision {revision} von „{name}“ vermerkt, keine Regeln geändert."
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 - `client.test.ts`: each request's message and the mapping of each answer, `ruleSetRefused` to `{ ok: false, refusal }`.
 - `names.test.ts`: `ruleSetName("Beispiel GmbH (Stand 2026)")` is `"Beispiel GmbH (Stand 2026).regeln.json"`; `ruleSetName(undefined)` is `"restlos.regeln.json"`; a name with `/` and `:` loses them as `saveAsName` does.
 - The app test: `saveRuleSet` starts the save picker before the worker answers (a recorder sees `showSaveFilePicker` called synchronously), writes the text, leaves `app.file` and `app.state.changed` as they were; a cancelled picker returns false and writes nothing; a download raises `app.downloads`.
 - The status test: the three new kinds and the undo/redo labels give the texts above in German and English.
 
-- [ ] **Step 2: Run them to verify they fail**
+- [x] **Step 2: Run them to verify they fail**
 
 Run: `npm test -- tests/ui/worker/client.test.ts tests/ui/files/names.test.ts` and the app and status tests.
 Expected: FAIL.
 
-- [ ] **Step 3: Implement** the client methods, the app methods, `ruleSetName`, the status kinds and the catalog keys (`ruleSet.pickerType` "Regelwerk" / "Rule set", the status texts).
+- [x] **Step 3: Implement** the client methods, the app methods, `ruleSetName`, the status kinds and the catalog keys (`ruleSet.pickerType` "Regelwerk" / "Rule set", the status texts).
 
-- [ ] **Step 4: Run the tests to verify they pass**, then `npm run typecheck`.
+- [x] **Step 4: Run the tests to verify they pass**, then `npm run typecheck`.
 
-- [ ] **Step 5: Docs** — `docs/dev/en/reference/file-operations.md`: "Save as rule set" writes a new file without touching the plan's file, handle, revision record or unsaved state (link `rule-sets.md`); `docs/dev/en/reference/calendar-interaction.md` or the page that lists the hint line's status texts: the three new ones.
+- [x] **Step 5: Docs** — `docs/dev/en/reference/file-operations.md`: "Save as rule set" writes a new file without touching the plan's file, handle, revision record or unsaved state (link `rule-sets.md`); `docs/dev/en/reference/calendar-interaction.md` or the page that lists the hint line's status texts: the three new ones.
 
-- [ ] **Step 6: Check and commit** — `npm run check:fast`, then commit "Give the page the rule set requests, the rule set's file name and its status texts".
+- [x] **Step 6: Check and commit** — `npm run check:fast`, then commit "Give the page the rule set requests, the rule set's file name and its status texts".
 
 ---
 
@@ -204,13 +204,13 @@ Expected: FAIL.
 
 The dialog as Flow A of the design, in this order: the hint "Das gibt ein neues Regelwerk. …"; "Kommt ins Regelwerk": the name, "Arbeitsort: {place}" (the state and, when on, the local rules; only the country while the place checkbox is off), the working time (the week as Plan settings shows it), "{count} Tagesregeln"; the group "Kalenderquellen" (every source but `otherPlan` and `needed`) and the group "Vorlagen", each a level-3 heading, "Alle" and "Keine", one checkbox per part labelled by its name, all checked, the group hint "Nimm heraus, was nur dich betrifft, …" (an empty group shows "Keine" as text, no checkboxes); the checkbox "Bundesland und lokale Regeln ins Regelwerk übernehmen", checked, with its hint, only when the plan's region has a state; "Bleibt im Plan": "Zeitraum, Kontingent, Urlaub, Notizen und von Hand geänderte Tage" and the names of the `otherPlan` and `needed` sources. Actions: "Abbrechen" and primary "Speichern…", which calls `app.saveRuleSet` inside its click. A cancelled picker leaves the dialog open; a failure shows as `role="alert"` in the dialog and takes the focus; success closes it, and the focus goes back to the menu button. Its "?" opens `{ topic: "rule-sets", anchor: "save-as-rule-set" }`. Shows for the example too.
 
-- [ ] **Step 1: Write the failing tests** — `save-rule-set.test.ts`: from a `PlanMeta`, the lists (personal sources only under "Bleibt im Plan"), the choice for all checked (`keepPlace` true, every non-personal source id, every template id), for one source unchecked, for the place off; no place choice for a region without state. The commands test: `openSaveRuleSet` sets the flag and the opener, a no-op without a plan.
-- [ ] **Step 2: Run them to verify they fail.**
-- [ ] **Step 3: Implement** the module, the component (run the Svelte MCP autofixer on it), the commands, the mount, the menu entries "Als Regelwerk speichern…" (`toolbar.saveRuleSet`), the texts.
-- [ ] **Step 4: The help page and the dev facts** — `docs/dev/en/reference/rule-sets.md`, "Save as rule set": the dialog's facts (what it lists, the choice it builds, the picker, the name, the status, what it leaves alone), with its files; every sentence of the help page below has its fact there. The user page `rule-sets.md` (en and de): a reference topic, opening with what a rule set is for and a link to `files`; `## Save as rule set {#save-as-rule-set}`: what goes in, the choices, what stays, the file name, that the plan doesn't change, and that each save gives a new rule set with an ID of its own. How to make a new version of a rule set already passed on waits for Plan 3, which builds editing. `help.json`, `npm run help:topics`, `npm run help:sync -- de reference/rule-sets.md`.
-- [ ] **Step 5: Run the tests to verify they pass**, `npm run typecheck`.
-- [ ] **Step 6: e2e** — the existing specs that list menu entries or every dialog's "?" (`e2e/toolbar.spec.ts`, `e2e/help-dialogs.spec.ts`; grep `e2e/` for "Speichern unter"): run them and fit them to the new entry.
-- [ ] **Step 7: Check and commit** — `npm run check`, then commit "Save a plan's rules as a new rule set".
+- [x] **Step 1: Write the failing tests** — `save-rule-set.test.ts`: from a `PlanMeta`, the lists (personal sources only under "Bleibt im Plan"), the choice for all checked (`keepPlace` true, every non-personal source id, every template id), for one source unchecked, for the place off; no place choice for a region without state. The commands test: `openSaveRuleSet` sets the flag and the opener, a no-op without a plan.
+- [x] **Step 2: Run them to verify they fail.**
+- [x] **Step 3: Implement** the module, the component (run the Svelte MCP autofixer on it), the commands, the mount, the menu entries "Als Regelwerk speichern…" (`toolbar.saveRuleSet`), the texts.
+- [x] **Step 4: The help page and the dev facts** — `docs/dev/en/reference/rule-sets.md`, "Save as rule set": the dialog's facts (what it lists, the choice it builds, the picker, the name, the status, what it leaves alone), with its files; every sentence of the help page below has its fact there. The user page `rule-sets.md` (en and de): a reference topic, opening with what a rule set is for and a link to `files`; `## Save as rule set {#save-as-rule-set}`: what goes in, the choices, what stays, the file name, that the plan doesn't change, and that each save gives a new rule set with an ID of its own. How to make a new version of a rule set already passed on waits for Plan 3, which builds editing. `help.json`, `npm run help:topics`, `npm run help:sync -- de reference/rule-sets.md`.
+- [x] **Step 5: Run the tests to verify they pass**, `npm run typecheck`.
+- [x] **Step 6: e2e** — the existing specs that list menu entries or every dialog's "?" (`e2e/toolbar.spec.ts`, `e2e/help-dialogs.spec.ts`; grep `e2e/` for "Speichern unter"): run them and fit them to the new entry.
+- [x] **Step 7: Check and commit** — `npm run check`, then commit "Save a plan's rules as a new rule set".
 
 ---
 
@@ -234,13 +234,13 @@ The flow is Flows C and D of the design:
 - **After "Aktualisieren":** the dialog closes and the focus goes back to "Plan" or "Mehr"; the status of Task 2.
 - Its "?" opens `{ topic: "rule-sets", anchor: "update" }`.
 
-- [ ] **Step 1: Write the failing tests** — `row-text.test.ts`: a label and its lines for each row kind, a contract row of each field, an `own` row, a rule without a label; German and English. `update-rules.test.ts` (fake deps as `ics-page.test.ts` has them): the defaults from the view, "Alle"/"Keine" per group and none for "Vertrag", the order checked-first, a recount per change with an older answer dropped (Review Focus 3), the no-row cases (record or the refusal with the focus target), nothing differs, a refusal and "Andere Datei wählen…" reading the next file (Review Focus 4), the update's failure. The commands test: `pickRuleSet` opens the picker synchronously.
-- [ ] **Step 2: Run them to verify they fail.**
-- [ ] **Step 3: Implement** the modules, the components (Svelte MCP autofixer), the picker variant, the commands, the mount, the menu entries "Regeln aus Regelwerk aktualisieren…" (`toolbar.updateRules`), the texts.
-- [ ] **Step 4: The help section and the dev facts** — `docs/dev/en/reference/rule-sets.md`, "The update": the dialog's facts (the pick, the file line and notices, the groups and rows, the warning, the actions and refusals, the focus), with its files. The user page `rule-sets.md` (en and de), `## Update rules from a rule set {#update}`: the steps' facts (what a row says, which rows start unchecked and why in a sentence, the warning, one undo step, the record without a row, what never changes); `npm run help:topics`, `npm run help:sync -- de reference/rule-sets.md`.
-- [ ] **Step 5: Run the tests to verify they pass**, `npm run typecheck`.
-- [ ] **Step 6: e2e of the touched specs** — as Task 3, Step 6, for "Kalenderquellen…".
-- [ ] **Step 7: Check and commit** — `npm run check`, then commit "Update a plan's rules from a rule set after a preview".
+- [x] **Step 1: Write the failing tests** — `row-text.test.ts`: a label and its lines for each row kind, a contract row of each field, an `own` row, a rule without a label; German and English. `update-rules.test.ts` (fake deps as `ics-page.test.ts` has them): the defaults from the view, "Alle"/"Keine" per group and none for "Vertrag", the order checked-first, a recount per change with an older answer dropped (Review Focus 3), the no-row cases (record or the refusal with the focus target), nothing differs, a refusal and "Andere Datei wählen…" reading the next file (Review Focus 4), the update's failure. The commands test: `pickRuleSet` opens the picker synchronously.
+- [x] **Step 2: Run them to verify they fail.**
+- [x] **Step 3: Implement** the modules, the components (Svelte MCP autofixer), the picker variant, the commands, the mount, the menu entries "Regeln aus Regelwerk aktualisieren…" (`toolbar.updateRules`), the texts.
+- [x] **Step 4: The help section and the dev facts** — `docs/dev/en/reference/rule-sets.md`, "The update": the dialog's facts (the pick, the file line and notices, the groups and rows, the warning, the actions and refusals, the focus), with its files. The user page `rule-sets.md` (en and de), `## Update rules from a rule set {#update}`: the steps' facts (what a row says, which rows start unchecked and why in a sentence, the warning, one undo step, the record without a row, what never changes); `npm run help:topics`, `npm run help:sync -- de reference/rule-sets.md`.
+- [x] **Step 5: Run the tests to verify they pass**, `npm run typecheck`.
+- [x] **Step 6: e2e of the touched specs** — as Task 3, Step 6, for "Kalenderquellen…".
+- [x] **Step 7: Check and commit** — `npm run check`, then commit "Update a plan's rules from a rule set after a preview".
 
 ---
 
@@ -252,9 +252,9 @@ The flow is Flows C and D of the design:
 
 The how-to `share-rules` (en and de): "Pass an employer's rules on as a rule set": the decision first (a new rule set or a new version of one already passed on: a new version needs the rule set opened for editing, which isn't built yet, so the how-to covers making one and updating plans from one); steps: make it from a plan ("Als Regelwerk speichern…", what to uncheck), pass the file on, colleagues create plans from it (link `new-plan#rule-set`), colleagues update their plans from a later file (link `rule-sets#update`). Each step's facts come from the reference pages; facts the code shows go into the dev page in the same commit.
 
-- [ ] **Step 1: Write the pages and docs**, `npm run help:topics`, `npm run help:sync -- de howto/share-rules.md` and for every changed German twin.
-- [ ] **Step 2: Check** — `npm run check:fast`; run the help e2e that lists every topic (`e2e/help-guides.spec.ts` or the spec that opens each topic; grep `e2e/` for `help.json` or the Contents page) and fit it.
-- [ ] **Step 3: Commit** — `npm run check`, then commit "Explain how to pass rules on as a rule set and move the commands out of the spec".
+- [x] **Step 1: Write the pages and docs**, `npm run help:topics`, `npm run help:sync -- de howto/share-rules.md` and for every changed German twin.
+- [x] **Step 2: Check** — `npm run check:fast`; run the help e2e that lists every topic (`e2e/help-guides.spec.ts` or the spec that opens each topic; grep `e2e/` for `help.json` or the Contents page) and fit it.
+- [x] **Step 3: Commit** — `npm run check`, then commit "Explain how to pass rules on as a rule set and move the commands out of the spec".
 
 ---
 
@@ -275,7 +275,7 @@ Tests, in German (`locale: "de-DE"`), at 1280 px unless named:
 - **Compact (375 px):** both entries in "Mehr"; the update dialog's actions in view.
 - **axe** on both dialogs at 320 px and 1280 px, light and dark.
 
-- [ ] **Step 1: Write the spec.**
-- [ ] **Step 2: Run it** — `ulimit -c 0; nice -n 19 taskset -c 0-3 npm run test:e2e:file -- e2e/rule-set-commands.spec.ts --project=chromium --project=firefox`, then `--project=webkit --workers=1`.
+- [x] **Step 1: Write the spec.**
+- [x] **Step 2: Run it** — `ulimit -c 0; nice -n 19 taskset -c 0-3 npm run test:e2e:file -- e2e/rule-set-commands.spec.ts --project=chromium --project=firefox`, then `--project=webkit --workers=1`.
 Expected: all pass in the three browsers.
-- [ ] **Step 3: Check and commit** — `npm run check`, then commit "Test the rule set commands end to end".
+- [x] **Step 3: Check and commit** — `npm run check`, then commit "Test the rule set commands end to end".

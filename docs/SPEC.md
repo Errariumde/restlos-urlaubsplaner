@@ -13,7 +13,7 @@ Status: moved to `docs/dev/en/explanation/goals-and-scope.md`.
 
 ## Delivery format
 
-Status: partly implemented; the downloadable HTML file and the help's how-to on the Firefox download setting (`docs/user/en/howto/firefox-saving.md`) are built, the GitHub Pages version (the landing page, the app with manifest and service worker, the documentation website and their layout), saving through the phone's share menu, the message for a missing browser feature, the help's pointers for Safari and iPhone users and the embedded font are not, planned for version 1; WASM with the Pro HTML, planned for version 2.
+Status: partly implemented; the downloadable HTML file and the help's how-to on the Firefox download setting (`docs/user/en/howto/firefox-saving.md`) are built, the GitHub Pages version (the landing page, the app with manifest and service worker, the documentation website and their layout), saving through the phone's share menu, the message for a missing browser feature and the help's pointers for Safari and iPhone users are not, planned for version 1; the Pro HTML with its WASM and its fonts, planned for version 2.
 
 | Variant | Size | Role |
 | --- | --- | --- |
@@ -229,13 +229,12 @@ Chapters still to write: Colors; in "Plan file, rule set and saving", installing
 
 ### Controls, icons and fonts
 
-Status: partly implemented; New in the "File" menu and the order of calendar sources are built and moved to `docs/dev/en/reference/controls.md` and `docs/dev/en/reference/calendar-sources.md`, the icons' license notice, the color picker and the embedded font for print are not, planned for version 1.
+Status: partly implemented; New in the "File" menu and the order of calendar sources are built and moved to `docs/dev/en/reference/controls.md` and `docs/dev/en/reference/calendar-sources.md`, the icons' license notice and the color picker are not, planned for version 1; whether the print view gets an embedded font, planned for version 2.
 
 | Need | Solution |
 | --- | --- |
 | Icons | license notice on the license page |
 | Color picking | `<input type="color">` |
-| Font for print/PDF | one embedded OFL font, only for Typst or the print view |
 
 ## Output: .ics and PDF
 
@@ -263,7 +262,7 @@ Status: partly implemented; items 1 to 4, 6 and the loading of item 5, the help 
 
 ## Architecture, technology and tests
 
-Status: partly implemented; the outputs `.ics`, print CSS, `.typ` and the plan file's JSON and the help in the size budget are built, the About / Licenses page, a font in the size budget, the test of the iCal import with real exported files and the other planned parts of the test strategy are not, planned for version 1; the Pro HTML with its PDF made in the page, planned for version 2; the HTML copy, planned for version 3.
+Status: partly implemented; the outputs `.ics`, print CSS, `.typ` and the plan file's JSON and the help in the size budget are built, the About / Licenses page, the test of the iCal import with real exported files and the other planned parts of the test strategy are not, planned for version 1; the Pro HTML with its fonts and its PDF made in the page, planned for version 2; the HTML copy, planned for version 3.
 
 ```text
 Architecture: one engine calculates, all outputs read the same state
@@ -282,7 +281,7 @@ All outputs (.ics, PDF, JSON) read the same computed state; no output recalculat
 
 **Worker:** the worker inherits the page's CSP: WebAssembly only with `'wasm-unsafe-eval'` (Pro HTML).
 
-**Size budget:** standard HTML under 2.5 MB, measured uncompressed, including help, templates and one font. The Pro HTML is a second build target from the same sources plus Typst WASM; its size is measured in the feasibility test.
+**Size budget:** standard HTML under 2.5 MB, measured uncompressed, including help and templates. The Pro HTML is a second build target from the same sources plus Typst WASM; its size is measured in the feasibility test.
 
 **Licenses in the build:** third-party licenses and NOTICE files are collected automatically and embedded as the "About / Licenses" page with a link to the source repository. The "About / Licenses" page names the source repository (the minified HTML is the executable form), contains the NOTICE and license texts of all components and says where to get the source code of MPL-2.0 components (ical.js).
 

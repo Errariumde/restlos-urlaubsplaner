@@ -1,10 +1,10 @@
 ---
-status: waiting
+status: done
 priority: 3
 area: performance
-branch:
+branch: wp-print-font-scope
 created: 2026-11-22
-closed:
+closed: 2026-11-30
 ---
 <!--
 SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
@@ -56,8 +56,8 @@ Raising or writing the baseline is the maintainer's decision.
 ## Acceptance criteria
 
 - [x] The five entries `edit:settingsLimitsPlan`, `edit:sourceAddLimits`, `ics:readLimits`, `icsSource:readLimits` and `otherPlanRead:limitsPlan` are written, and the existing entries are unchanged.
-- [ ] The maintainer has approved writing the entries of `session:sourceMoveLimits`, `settingsCheck:limitsPlan`, `fingerprint:limitsPlan`, `icsEvents:longRun`, `icsWrite:longRun`, `icsRequest:longRun`, `ownIcs:longRun`, `write:compactPlan`, `sourceEvents:longRun`, `sourceIcsRequest:longRun`, `overview:longRun`, `printRequest:longRun`, `typstData:longRun`, `typstWrite:longRun`, `typstWrite:images`, `readTemplates:images`, `templateEdit:add`, `templateLoad:large`, `templateImage:encode`, `ruleSetDiff:limits` and `ruleSetUpdate:limits`.
-- [ ] `npm run perf -- --update` has written only these twenty-one new entries, and the existing entries are unchanged.
+- [x] The maintainer has approved writing the entries of `session:sourceMoveLimits`, `settingsCheck:limitsPlan`, `fingerprint:limitsPlan`, `icsEvents:longRun`, `icsWrite:longRun`, `icsRequest:longRun`, `ownIcs:longRun`, `write:compactPlan`, `sourceEvents:longRun`, `sourceIcsRequest:longRun`, `overview:longRun`, `printRequest:longRun`, `typstData:longRun`, `typstWrite:longRun`, `typstWrite:images`, `readTemplates:images`, `templateEdit:add`, `templateLoad:large`, `templateImage:encode`, `ruleSetDiff:limits` and `ruleSetUpdate:limits`.
+- [x] `npm run perf -- --update` has written only these twenty-one new entries, and the existing entries are unchanged.
 
 ## Notes
 
@@ -70,3 +70,5 @@ Options:
 - or wait for further scenarios of the next package.
 
 Recommendation: write the twenty-one entries at once.
+
+The maintainer approved the twenty-one entries on 30 November 2026. They were written with `npm run perf -- --update` and only they were added; the existing entries stayed as they were. In that run these existing scenarios counted differently from their entries (8 × / 16 ×): `read:manyDroppedEntries` +1.8 % / +1.3 %, `readAndCompute:limitsPlan` -0.8 % / +3.9 %, `check:earlyEasterRanges` -1.4 % / -0.2 %, `check:calendarRangesOffWeekday` +2.6 % / -0.4 %, `write:limitsPlan` +1.1 % / +1.1 %, `icsSource:readLimits` +2.6 % / +3.5 %; the others stayed within 1 %.

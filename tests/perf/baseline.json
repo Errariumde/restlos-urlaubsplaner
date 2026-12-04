@@ -18,13 +18,29 @@
       174954816,
       220603414
     ],
+    "fingerprint:limitsPlan": [
+      113274560,
+      180110110
+    ],
     "ics:readLimits": [
       4070655966,
       7745166818
     ],
+    "icsEvents:longRun": [
+      363900383,
+      588492720
+    ],
+    "icsRequest:longRun": [
+      1872896045,
+      3346299707
+    ],
     "icsSource:readLimits": [
       81531756,
       146220173
+    ],
+    "icsWrite:longRun": [
+      2253430316,
+      4259055700
     ],
     "new:nextLimitsPlan": [
       167560725,
@@ -37,6 +53,18 @@
     "otherPlanRead:limitsPlan": [
       652094719,
       960483212
+    ],
+    "overview:longRun": [
+      231201321,
+      351422096
+    ],
+    "ownIcs:longRun": [
+      1279691967,
+      2167521457
+    ],
+    "printRequest:longRun": [
+      258149669,
+      311235379
     ],
     "read:calendarRangesOffWeekday": [
       725784784,
@@ -65,6 +93,62 @@
     "readAndCompute:mandatoryOnFreeTime": [
       689672581,
       984019853
+    ],
+    "readTemplates:images": [
+      1891353993,
+      3596570427
+    ],
+    "ruleSetDiff:limits": [
+      67926208,
+      111891664
+    ],
+    "ruleSetUpdate:limits": [
+      259845520,
+      364128235
+    ],
+    "session:sourceMoveLimits": [
+      1176142807,
+      1861056463
+    ],
+    "settingsCheck:limitsPlan": [
+      833715082,
+      1279590426
+    ],
+    "sourceEvents:longRun": [
+      285238804,
+      538664219
+    ],
+    "sourceIcsRequest:longRun": [
+      1216931049,
+      2151251323
+    ],
+    "templateEdit:add": [
+      410029622,
+      781395123
+    ],
+    "templateImage:encode": [
+      423620485,
+      795063355
+    ],
+    "templateLoad:large": [
+      142707610,
+      253263589
+    ],
+    "typstData:longRun": [
+      804852958,
+      1253462279
+    ],
+    "typstWrite:images": [
+      236711341,
+      380191174
+    ],
+    "typstWrite:longRun": [
+      734649541,
+      1269588393
+    ],
+    "write:compactPlan": [
+      1176349183,
+      2316120931
     ],
     "write:limitsPlan": [
       56336863,

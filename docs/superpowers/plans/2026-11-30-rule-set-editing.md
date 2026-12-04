@@ -51,12 +51,12 @@ SPDX-License-Identifier: CC-BY-4.0
 **Interfaces:**
 - Produces: the `settings` edit gains `readonly state?: string | null` — `null` removes the state and the local rules (a region of the country alone) — and `readonly weekFrom?: DayNumber` — the `from` of the one week entry a changed week becomes; without it, the period's first day as now. The engine can't tell a rule set document from a plan (both are plan files to it), so it applies `state: null` to any file; the worker (Task 2) refuses `state: null` for a plan with `state`.
 
-- [ ] **Step 1: Write the failing tests** — `settings with state null leaves the country alone` (`contract.region` is `{ country }`, no options); `weekFrom sets the week entry's from` (one entry with that `from`); without `weekFrom` the period's first day as before.
-- [ ] **Step 2: Run them to verify they fail** — `npm test -- tests/engine/file/edit.test.ts`.
-- [ ] **Step 3: Implement** in `edit.ts`; update `PlanEdit`'s doc comment, saying that `state: null` is for a rule set and that the worker keeps it from a plan.
-- [ ] **Step 4: Run them to verify they pass**, `npm run typecheck`.
-- [ ] **Step 5: Docs** — the reference sentence of the `settings` edit.
-- [ ] **Step 6: Check and commit** — `npm run check`, commit "Let the settings edit clear the state and date the week".
+- [x] **Step 1: Write the failing tests** — `settings with state null leaves the country alone` (`contract.region` is `{ country }`, no options); `weekFrom sets the week entry's from` (one entry with that `from`); without `weekFrom` the period's first day as before.
+- [x] **Step 2: Run them to verify they fail** — `npm test -- tests/engine/file/edit.test.ts`.
+- [x] **Step 3: Implement** in `edit.ts`; update `PlanEdit`'s doc comment, saying that `state: null` is for a rule set and that the worker keeps it from a plan.
+- [x] **Step 4: Run them to verify they pass**, `npm run typecheck`.
+- [x] **Step 5: Docs** — the reference sentence of the `settings` edit.
+- [x] **Step 6: Check and commit** — `npm run check`, commit "Let the settings edit clear the state and date the week".
 
 ---
 
@@ -82,12 +82,12 @@ SPDX-License-Identifier: CC-BY-4.0
   The open of a rule set's text for editing: the existing open path reads the file; a new request (or a flag on the existing accept, following the `plan`/`create` pattern) turns the worker's read rule set into the document. The rule set document is a `PlanFile` whose `plan` is empty (allowance 0, no leave, overrides or notes) with a fixed period in the history; the session keeps `#previewYear` in `Opened`, and one view function gives `planInput`, `PlanMeta` and `icsRead`'s window the preview year's period (1 January to 31 December). Its default: the year New's year select defaults to (`new-bases.ts` or where it is computed). A year change recomputes, adds no step and leaves `changed`; a year whose source days exceed `LIMITS.sourceDays` keeps the old year and answers `failed` with `edit: "sourceDays"`; the open checks the default year the same way.
   Save of a rule set: the history's file converted back to a `RuleSetFile` (`kind: "ruleSet"`, no `plan`, `ruleSet`, `origin`s or personal sources), with `prepareSave` raising the revision, or a new `id` and revision 1 for Save as; `writeFile` writes it. Requests that mean a plan (`ruleSetRead`, `ruleSetCheck`, `ruleSetUpdate`, `ruleSetText`, `otherPlanRead/Add/Replace`, `printOverview`, the calendar file's `icsEvents`, `next`, `fingerprint`/`snapshot` for the revision record and recovery copies) are refused for a rule set with `failed`. A `settings` edit for a rule set gets `weekFrom` the first week entry's `from` and refuses `range` and `allowance`; a `settings` edit with `state: null` for a plan is refused with `state` before `applyEdit`, since the reader refuses a plan without its country's state.
 
-- [ ] **Step 1: Write the failing tests** — open `examples/rules/beispiel-gmbh.regeln.json` for editing: `PlanMeta.kind` `"ruleSet"`, its period the default preview year, allowance 0, no leave; `previewYear(2028)`: the period moves, no undo step, `changed` false; a rule set without a state computes nationwide holidays only (`examples/rules/oeffentlicher-dienst.regeln.json`, 1 May a holiday, 6 January not); a sources edit then `save`: the written text reads back as kind `ruleSet`, same `id`, revision + 1, the source in it, no `plan`; Save as: new `id`, revision 1; a `settings` edit with a changed weekday: one week entry with the first entry's `from`; `state: null`: the region of the country alone, and for a plan refused with `state`; `range` refused; the plan-only requests refused; a year over the source-day limit refused (build a rule set with a source of many overlapping ranges).
-- [ ] **Step 2: Run them to verify they fail.**
-- [ ] **Step 3: Implement** the document kind, the view function, the preview year, the save, the refusals.
-- [ ] **Step 4: Run them to verify they pass**, `npm run typecheck`.
-- [ ] **Step 5: Docs.**
-- [ ] **Step 6: Check and commit** — `npm run check`, commit "Hold a rule set for editing in the worker, with a preview year that is never saved".
+- [x] **Step 1: Write the failing tests** — open `examples/rules/beispiel-gmbh.regeln.json` for editing: `PlanMeta.kind` `"ruleSet"`, its period the default preview year, allowance 0, no leave; `previewYear(2028)`: the period moves, no undo step, `changed` false; a rule set without a state computes nationwide holidays only (`examples/rules/oeffentlicher-dienst.regeln.json`, 1 May a holiday, 6 January not); a sources edit then `save`: the written text reads back as kind `ruleSet`, same `id`, revision + 1, the source in it, no `plan`; Save as: new `id`, revision 1; a `settings` edit with a changed weekday: one week entry with the first entry's `from`; `state: null`: the region of the country alone, and for a plan refused with `state`; `range` refused; the plan-only requests refused; a year over the source-day limit refused (build a rule set with a source of many overlapping ranges).
+- [x] **Step 2: Run them to verify they fail.**
+- [x] **Step 3: Implement** the document kind, the view function, the preview year, the save, the refusals.
+- [x] **Step 4: Run them to verify they pass**, `npm run typecheck`.
+- [x] **Step 5: Docs.**
+- [x] **Step 6: Check and commit** — `npm run check`, commit "Hold a rule set for editing in the worker, with a preview year that is never saved".
 
 ---
 
@@ -103,13 +103,13 @@ SPDX-License-Identifier: CC-BY-4.0
 
 The open dialog of a rule set (Flow B): the notice "Diese Datei ist ein Regelwerk. Mit „Plan damit anlegen“ machst du daraus deinen Urlaubsplan. „Regelwerk bearbeiten“ ändert die Regeln selbst, für alle, die das Regelwerk bekommen."; buttons "Abbrechen", "Regelwerk bearbeiten" and primary "Plan damit anlegen"; with an Error "Ohne diese Teile bearbeiten" and "Plan ohne diese Teile anlegen", and the notice's added sentence "Speicherst du das Regelwerk, fehlen diese Teile auch in den Plänen, die daraus aktualisiert werden."; within a New run as now (no editing). "Regelwerk bearbeiten" keeps the picked file's handle with the early write permission; "Ohne diese Teile bearbeiten" keeps none. Save and Save as as the design's "Save and Save as" says; after Save the hint line says "Als Revision {n} gespeichert."; the download note and the status line as for a plan; no first-save note. The unsaved-changes prompt says "Dieses Regelwerk hat ungespeicherte Änderungen." for a rule set, before Close, Open and New; the browser's leave-page question as for a plan. No recovery copy is written or offered for a rule set, and the revision record isn't read or written.
 
-- [ ] **Step 1: Write the failing tests** — the open dialog's buttons and notice for a rule set, with and without an Error, and not within a New run; `acceptRuleSet` puts the rule set on screen with its handle (and without after "Ohne diese Teile"); no recovery copy and no revision look-up after it; Save through the handle with revision + 1, the picker's name and type without a handle; Save as with `ruleSetName`; the prompt's rule set text; `previewYear` passing to the worker.
-- [ ] **Step 2: Run them to verify they fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run them to verify they pass**, `npm run typecheck`.
-- [ ] **Step 5: Docs** — `docs/dev/en/reference/file-operations.md` ("Rule sets": the notice and buttons, editing; Save and Save as of a rule set; the prompt), `docs/dev/en/reference/files.md` (a rule set on screen has no recovery copy and no revision record), `rule-sets.md`.
-- [ ] **Step 6: e2e of the touched specs** — the open specs (`e2e/open*.spec.ts`, `e2e/new-rule-set.spec.ts`): fit them to the new notice and button.
-- [ ] **Step 7: Check and commit** — `npm run check`, commit "Open a rule set for editing, and save it as a new revision or a new rule set".
+- [x] **Step 1: Write the failing tests** — the open dialog's buttons and notice for a rule set, with and without an Error, and not within a New run; `acceptRuleSet` puts the rule set on screen with its handle (and without after "Ohne diese Teile"); no recovery copy and no revision look-up after it; Save through the handle with revision + 1, the picker's name and type without a handle; Save as with `ruleSetName`; the prompt's rule set text; `previewYear` passing to the worker.
+- [x] **Step 2: Run them to verify they fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run them to verify they pass**, `npm run typecheck`.
+- [x] **Step 5: Docs** — `docs/dev/en/reference/file-operations.md` ("Rule sets": the notice and buttons, editing; Save and Save as of a rule set; the prompt), `docs/dev/en/reference/files.md` (a rule set on screen has no recovery copy and no revision record), `rule-sets.md`.
+- [x] **Step 6: e2e of the touched specs** — the open specs (`e2e/open*.spec.ts`, `e2e/new-rule-set.spec.ts`): fit them to the new notice and button.
+- [x] **Step 7: Check and commit** — `npm run check`, commit "Open a rule set for editing, and save it as a new revision or a new rule set".
 
 ---
 
@@ -126,13 +126,13 @@ The open dialog of a rule set (Flow B): the notice "Diese Datei ist ein Regelwer
 
 The page as the design's "On the page" and Flow B steps 3 to 5 and Flow E say: the heading; the toolbar's "Regelwerk, Revision {n}" and "Vorschaujahr" (the years and default of New's year select, the hint "Nur zur Ansicht, wird nicht gespeichert."; a refused year keeps the select and puts the reason into the hint line); the panel's note in the sidebar and sheet ("Ein Regelwerk hat keinen Zeitraum, kein Kontingent und keinen Urlaub. Der Kalender zeigt, wie viel an jedem Tag des Jahres {year} zu arbeiten ist.", without a state "Ohne Bundesland zeigt der Kalender nur die bundesweiten Feiertage; ein neuer Plan fragt nach dem Bundesland.", then "Einen eigenen Plan legst du mit „Neuer Plan…“ → „Aus Regelwerk…“ an."), the legend and "Kalenderquellen…"; the compact bar's one line "Regelwerk – ohne Urlaub und Kontingent", which opens the sheet; a click, Enter or Space on a day opens its day detail; H and the range keys put "Ein Regelwerk hat keinen Urlaub. Wähle einen Tag, um zu sehen, wie viel an ihm zu arbeiten ist." into the hint line; the selection mode, the week buttons' leave and the selection bar are off; the resting text "Wähle einen Tag, um zu sehen, wie viel an ihm zu arbeiten ist."; New's ways-in page without "Plan für den nächsten Zeitraum".
 
-- [ ] **Step 1: Write the failing tests** — for each input path a rule set test that no `apply` or `preview` goes to the worker and the hint line or the day detail follows; `app.apply` and `app.preview` refuse a rule set; the toolbar's rule set parts and menus; the panel's texts with and without a state; the day detail without leave bar, cost and problems.
-- [ ] **Step 2: Run them to verify they fail.**
-- [ ] **Step 3: Implement** (Svelte MCP autofixer on each changed component).
-- [ ] **Step 4: Run them to verify they pass**, `npm run typecheck`.
-- [ ] **Step 5: Docs** — `rule-sets.md` ("The rule set on screen": the page), `controls.md` (the menus), `calendar-interaction.md` (a rule set's input), `day-detail.md`, `new-plan.md` (the ways-in page with a rule set on screen), `screen-sizes.md` if the compact bar is stated there, the glossary ("Vorschaujahr" / "Preview year", "Regelwerk bearbeiten" / "Edit rule set").
-- [ ] **Step 6: e2e of the touched specs** — the toolbar, calendar and day detail specs that list menu entries or count controls.
-- [ ] **Step 7: Check and commit** — `npm run check`, commit "Show a rule set on the main screen, without leave or allowance".
+- [x] **Step 1: Write the failing tests** — for each input path a rule set test that no `apply` or `preview` goes to the worker and the hint line or the day detail follows; `app.apply` and `app.preview` refuse a rule set; the toolbar's rule set parts and menus; the panel's texts with and without a state; the day detail without leave bar, cost and problems.
+- [x] **Step 2: Run them to verify they fail.**
+- [x] **Step 3: Implement** (Svelte MCP autofixer on each changed component).
+- [x] **Step 4: Run them to verify they pass**, `npm run typecheck`.
+- [x] **Step 5: Docs** — `rule-sets.md` ("The rule set on screen": the page), `controls.md` (the menus), `calendar-interaction.md` (a rule set's input), `day-detail.md`, `new-plan.md` (the ways-in page with a rule set on screen), `screen-sizes.md` if the compact bar is stated there, the glossary ("Vorschaujahr" / "Preview year", "Regelwerk bearbeiten" / "Edit rule set").
+- [x] **Step 6: e2e of the touched specs** — the toolbar, calendar and day detail specs that list menu entries or count controls.
+- [x] **Step 7: Check and commit** — `npm run check`, commit "Show a rule set on the main screen, without leave or allowance".
 
 ---
 
@@ -147,13 +147,13 @@ The page as the design's "On the page" and Flow B steps 3 to 5 and Flow E say: t
 
 As the design's "Rule set settings" and "Sources and templates" say: titled "Regelwerkseinstellungen"; name, place, working time, smallest leave unit; the state's first choice "Kein Bundesland" with its hint, local rules only with a state; the week preset from the entry valid on 1 January of the preview year, and for more than one entry the line "Das Regelwerk hat {count} Arbeitswochen mit Datum. Änderst du einen Wochentag, gilt die geänderte Woche für alle Tage."; no period and allowance, no warnings; one `settings` edit, "Rückgängig: Regelwerkseinstellungen". The sources dialog without "Urlaub aus anderem Plan…" and the iCal meaning "Benötigte Freistellung"; the read window and a source's export months from the preview year; texts that address the employee in the third person.
 
-- [ ] **Step 1: Write the failing tests** — the settings answers and edit for a rule set (no period or allowance, `state: null` from "Kein Bundesland", the week line for two entries); the sources dialog's rule set mode (no other-plan way, no `needed` meaning, the window from the preview year, the third-person texts).
-- [ ] **Step 2: Run them to verify they fail.**
-- [ ] **Step 3: Implement** (Svelte MCP autofixer).
-- [ ] **Step 4: Run them to verify they pass**, `npm run typecheck`.
-- [ ] **Step 5: Docs** — `plan-settings.md` (the rule set mode), `calendar-sources.md` (the rule set mode), `rule-sets.md`; the status texts of the undo label.
-- [ ] **Step 6: e2e of the touched specs** — `e2e/plan-settings.spec.ts`, `e2e/calendar-sources.spec.ts`.
-- [ ] **Step 7: Check and commit** — `npm run check`, commit "Edit a rule set's settings and sources in a rule set mode".
+- [x] **Step 1: Write the failing tests** — the settings answers and edit for a rule set (no period or allowance, `state: null` from "Kein Bundesland", the week line for two entries); the sources dialog's rule set mode (no other-plan way, no `needed` meaning, the window from the preview year, the third-person texts).
+- [x] **Step 2: Run them to verify they fail.**
+- [x] **Step 3: Implement** (Svelte MCP autofixer).
+- [x] **Step 4: Run them to verify they pass**, `npm run typecheck`.
+- [x] **Step 5: Docs** — `plan-settings.md` (the rule set mode), `calendar-sources.md` (the rule set mode), `rule-sets.md`; the status texts of the undo label.
+- [x] **Step 6: e2e of the touched specs** — `e2e/plan-settings.spec.ts`, `e2e/calendar-sources.spec.ts`.
+- [x] **Step 7: Check and commit** — `npm run check`, commit "Edit a rule set's settings and sources in a rule set mode".
 
 ---
 
@@ -165,12 +165,12 @@ As the design's "Rule set settings" and "Sources and templates" say: titled "Reg
 
 The save dialog's top hint: "Das gibt ein neues Regelwerk. Für eine neue Fassung eines Regelwerks, das du schon weitergegeben hast, öffne es und wähle „Regelwerk bearbeiten“." (the design's Flow A). The how-to `share-rules`: its decision now leads to editing for a new version: open the rule set, "Regelwerk bearbeiten", change it, Save; colleagues update from the new revision. The new issue: status `open`, priority 3, area files.
 
-- [ ] **Step 1: Write the failing tests** — the Vorlagen dialog alone: title, "Schließen", no project export, loading a template as an edit of the rule set.
-- [ ] **Step 2: Run them to verify they fail.**
-- [ ] **Step 3: Implement** the dialog and the hint (Svelte MCP autofixer).
-- [ ] **Step 4: Help and docs** — every user sentence with its dev fact; `npm run help:topics`, `npm run help:sync` for each German twin.
-- [ ] **Step 5: Run the tests**, `npm run typecheck`, the help e2e.
-- [ ] **Step 6: Check and commit** — `npm run check`, commit "Edit a rule set's templates, and explain editing a rule set".
+- [x] **Step 1: Write the failing tests** — the Vorlagen dialog alone: title, "Schließen", no project export, loading a template as an edit of the rule set.
+- [x] **Step 2: Run them to verify they fail.**
+- [x] **Step 3: Implement** the dialog and the hint (Svelte MCP autofixer).
+- [x] **Step 4: Help and docs** — every user sentence with its dev fact; `npm run help:topics`, `npm run help:sync` for each German twin.
+- [x] **Step 5: Run the tests**, `npm run typecheck`, the help e2e.
+- [x] **Step 6: Check and commit** — `npm run check`, commit "Edit a rule set's templates, and explain editing a rule set".
 
 ---
 
@@ -181,6 +181,6 @@ The save dialog's top hint: "Das gibt ein neues Regelwerk. Für eine neue Fassun
 
 Tests, in German, at 1280 px unless named: Flow B end to end (open `beispiel-gmbh.regeln.json` with `stubFilePicker`, "Regelwerk bearbeiten", the heading, "Regelwerk, Revision 1", the panel's note, a day's detail on click; add a source by iCal; change the smallest leave unit in "Regelwerkseinstellungen"; Save through the handle: the written text is a rule set with the same `id`, revision 2, the source, no `plan`; the hint line "Als Revision 2 gespeichert."); then the example plan updated from that text shows `newer` rows (Review Focus 1); a rule set without a state (`oeffentlicher-dienst`): the nationwide sentence, "Kein Bundesland" in the settings; every leave input path books nothing (Review Focus 2); the preview year: change, no undo, the window title without a change mark; the prompt before Close with unsaved changes (Review Focus 5); "Ohne diese Teile bearbeiten" with a broken rule set: no handle, Save opens the picker; keyboard: the open dialog's buttons, the menu "Regelwerk"; compact 375 px: the bar's line and the sheet; axe on the rule set screen and Regelwerkseinstellungen at 320 and 1280 px, light and dark.
 
-- [ ] **Step 1: Write the spec.**
-- [ ] **Step 2: Run it** in Chromium and Firefox, then WebKit with `--workers=1`; all pass.
-- [ ] **Step 3: Check and commit** — `npm run check`, commit "Test editing a rule set end to end".
+- [x] **Step 1: Write the spec.**
+- [x] **Step 2: Run it** in Chromium and Firefox, then WebKit with `--workers=1`; all pass.
+- [x] **Step 3: Check and commit** — `npm run check`, commit "Test editing a rule set end to end".

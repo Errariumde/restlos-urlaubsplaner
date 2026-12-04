@@ -303,4 +303,4 @@ The app's dialogs are three components, each with an accessible name of its own.
 
 ## Fonts
 
-The UI uses the system fonts: `base.css` sets `font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif` on `body`. The app ships no font file and has no `@font-face` rule.
+The UI uses the system fonts: `base.css` sets `font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif` on `body`. The print view sets no font of its own and prints in the same fonts. The app ships no font file and has no `@font-face` rule.

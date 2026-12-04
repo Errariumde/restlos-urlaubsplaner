@@ -1,10 +1,10 @@
 ---
-status: waiting
+status: done
 priority: 2
 area: ui
-branch: wp-help
+branch: wp-print-font-scope
 created: 2026-11-28
-closed:
+closed: 2026-11-30
 ---
 <!--
 SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
@@ -40,8 +40,8 @@ The gallery is checked only in Chromium and Firefox: `e2e/gallery.spec.ts` skips
 
 ## Acceptance criteria
 
-- [ ] The maintainer has looked at the changed images and decided whether to replace the baselines.
-- [ ] If yes, the baselines are replaced and `e2e/gallery.spec.ts` passes in Chromium and Firefox.
+- [x] The maintainer has looked at the changed images and decided whether to replace the baselines.
+- [x] If yes, the baselines are replaced and `e2e/gallery.spec.ts` passes in Chromium and Firefox.
 
 ## Notes
 
@@ -54,3 +54,5 @@ Options:
 - show "Hilfe" as an icon button without its label in the wide toolbar, which takes less room in the bar.
 
 Recommendation: replace them with `npm run test:e2e:update` once looked at, keeping the labelled button: a labelled "Hilfe" is found without knowing the icon. The only change in each image is the new button or icon, which the built-in help adds on purpose, and in the dialog images the field and the menu button that the tests of the key `?` need.
+
+The maintainer approved replacing the baselines as they are on 30 November 2026, keeping the labelled "Hilfe" button. All 62 images were replaced with `--update-snapshots=changed` on `e2e/gallery.spec.ts` in Chromium and Firefox, after a run of that spec had failed on exactly these images; `npm run test:e2e:update` would have rewritten every screenshot of all three browsers. The gallery passes in Chromium and Firefox.
