@@ -85,7 +85,7 @@ export function zipFilesOf(data: TypstData, images: Readonly<Record<string, Uint
 
 /**
  * The probe of the round trip: the single file's header, the library and its data block, then the data as metadata,
- * which `typst query` gives back.
+ * which `query(<probe>)` in `typst eval` gives back.
  */
 export function probeOf(data: TypstData): string {
   const single = singleOf(data);

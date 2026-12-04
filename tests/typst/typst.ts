@@ -47,17 +47,37 @@ export function writeFiles(folder: string, files: readonly { readonly name: stri
 const withoutTypst = (env: Readonly<Record<string, string | undefined>>): Record<string, string | undefined> =>
   Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith("TYPST_")));
 
+/** Runs `typst <args>` in `folder`, with no `TYPST_*` variable of the environment. */
+function run(folder: string, args: readonly string[]): TypstRun {
+  const result = spawnSync("typst", args, { cwd: folder, encoding: "utf8", timeout: 60_000, env: withoutTypst(process.env) });
+  if (result.error) throw result.error;
+  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+}
+
+/** The options for an offline run in `folder`: no system fonts, an empty package cache and the packages of `packages`. */
+const offline = (folder: string, packages: string | null): string[] => [
+  "--root",
+  folder,
+  "--ignore-system-fonts",
+  "--package-cache-path",
+  emptyFolder(),
+  "--package-path",
+  packages ?? emptyFolder(),
+];
+
 /**
- * Runs `typst <command> --root <folder> … <main> <args>` in `folder`: no system fonts, an empty package cache and the
+ * Runs `typst compile --root <folder> … <main> <args>` in `folder`: no system fonts, an empty package cache and the
  * packages of `packages`, the vendored fixture by default or, with `null`, an empty folder, and no `TYPST_*` variable
  * of the environment.
  */
-export function typst(command: "compile" | "query", folder: string, main: string, args: readonly string[], packages: string | null = FIXTURE_PACKAGES): TypstRun {
-  const result = spawnSync(
-    "typst",
-    [command, "--root", folder, "--ignore-system-fonts", "--package-cache-path", emptyFolder(), "--package-path", packages ?? emptyFolder(), join(folder, main), ...args],
-    { cwd: folder, encoding: "utf8", timeout: 60_000, env: withoutTypst(process.env) },
-  );
-  if (result.error) throw result.error;
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+export function typst(folder: string, main: string, args: readonly string[], packages: string | null = FIXTURE_PACKAGES): TypstRun {
+  return run(folder, ["compile", ...offline(folder, packages), join(folder, main), ...args]);
+}
+
+/**
+ * Evaluates the Typst `expression` in the context of `main`, `typst eval … <expression> --in <main>`, offline as
+ * `typst` runs; its stdout is the result as JSON. `query(<label>)` in the expression finds the document's elements.
+ */
+export function evaluate(folder: string, main: string, expression: string, packages: string | null = FIXTURE_PACKAGES): TypstRun {
+  return run(folder, ["eval", ...offline(folder, packages), expression, "--in", join(folder, main)]);
 }

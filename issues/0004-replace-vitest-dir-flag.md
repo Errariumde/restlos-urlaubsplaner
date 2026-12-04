@@ -1,10 +1,10 @@
 ---
-status: open
+status: done
 priority: 3
 area: build, tests
-branch:
+branch: wp-tooling
 created: 2026-10-18
-closed:
+closed: 2026-12-01
 ---
 <!--
 SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
@@ -24,7 +24,7 @@ The `test` script in `package.json` runs `vitest run --dir tests`, because plain
 
 ## Acceptance criteria
 
-- The Vite/Vitest config sets `test.exclude` to the Vitest defaults plus `.direnv/**`.
+- The Vite/Vitest config sets `test.exclude` to the Vitest defaults plus `.direnv/**` and `e2e/**` (the Playwright specs, which a plain `vitest run` would otherwise collect).
 - The `test` script is plain `vitest run`.
 - `npm test` runs the same tests as before and none from `.direnv/`.
 

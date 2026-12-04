@@ -22,7 +22,7 @@ import { STARTER_DATA, TYPST_LIBRARY, TYPST_STARTERS, TYPST_TEMPLATES } from "..
 import type { TemplateMeta } from "../../../src/ui/worker/protocol.ts";
 import { Session } from "../../../src/ui/worker/session.ts";
 import { readZip } from "../../export/typst/zip-reader.ts";
-import { emptyFolder, removeFolders, typst, writeFiles } from "../../typst/typst.ts";
+import { emptyFolder, evaluate, removeFolders, typst, writeFiles } from "../../typst/typst.ts";
 import { openPlan } from "../../fixtures/open-plan.ts";
 import example from "../../../examples/plans/beispiel-gmbh-2027.urlaub.json?raw";
 
@@ -129,10 +129,10 @@ describe("an own template with an image", () => {
   /** Compiles `plan.typ` in `folder` offline, with the vendored `based` for the single file, and queries `selector`. */
   function compiled(folder: string, output: "one" | "zip", selector: string): unknown[] {
     const packages = output === "one" ? undefined : null;
-    const run = typst("compile", folder, "plan.typ", [join(folder, "plan.pdf")], packages);
+    const run = typst(folder, "plan.typ", [join(folder, "plan.pdf")], packages);
     expect(run.stderr).toBe("");
     expect(run.status).toBe(0);
-    const query = typst("query", folder, "plan.typ", [selector], packages);
+    const query = evaluate(folder, "plan.typ", `query(${selector})`, packages);
     expect(query.stderr).toBe("");
     return JSON.parse(query.stdout) as unknown[];
   }

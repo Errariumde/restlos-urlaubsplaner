@@ -522,8 +522,7 @@ test.describe("a plan without a lasting id", () => {
     await expect(titleField(page)).toHaveValue("Leave (example)");
     await expect(dialog(page)).toContainText("This is the example. If you save it as your own file, its events get other IDs.");
     const { name } = await exported(page);
-    // WebKit's driver writes the spaces of a name as underscores.
-    expect(name.replace("Leave_(", "Leave (")).toBe("Leave (example)_2027.ics");
+    expect(name).toBe("Leave (example)_2027.ics");
     await expect(live(page)).toHaveText("Downloaded as Leave (example)_2027.ics.");
   });
 

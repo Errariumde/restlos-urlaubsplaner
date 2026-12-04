@@ -63,6 +63,6 @@ The HTML self-copy waits for a feasibility test: can the app rewrite its origina
 | Old file versions in the download folder | user loads an old state | [`revision`](../reference/file-format.md#top-level) in the file and in its name (`.revN`), and the [revision notes](../reference/file-operations.md#revision-notes) |
 | Month columns on narrow devices | poor UX on the phone | month tiles as the default view at every width, a fixed day column, the selection mode |
 | Typst WASM large or not runnable offline | Pro HTML is delayed | planned: the feasibility test before version 2; the standard HTML is fully usable without Pro |
-| Typst versions differ | templates break | the dev shells pin Typst, the templates name their lowest version, and `npm run check` compiles them in CI ([Typst export](../reference/typst-export.md#typst-version)); planned: the check with other Typst versions, issue 0106 (the Typst export checked with other Typst versions) |
+| Typst versions differ | templates break | the dev shells pin Typst, the templates name their lowest version, and `npm run check` compiles them in CI ([Typst export](../reference/typst-export.md#typst-version)); Typst 0.13 and 0.14 were checked by hand ([The compile check](../reference/typst-export.md#the-compile-check)) |
 | iCal files inconsistent | wrong days | planned: an import preview with checkboxes and a list of skipped events |
 | Translations drift apart | missing texts | the [catalog check and pseudo-localization](../reference/test-strategy.md#test-levels) |

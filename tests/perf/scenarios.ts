@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 // Scenarios of the performance gate (npm run perf, scripts/perf.js). A scenario is one engine step on one
-// input shape that grows with n: the gate builds its input natively at 8 × and 16 × its base size, then counts
-// the instructions of `run` under Cachegrind, and fails when twice the input costs more than 2.2 × the work or
-// more than 5 % over tests/perf/baseline.json. AGENTS.md (Hard rules, Performance): engine code that processes
-// input of variable size gets a scenario here in the same commit.
+// input shape that grows with n: the gate builds its input natively at 4 ×, 8 × and 16 × its base size, then
+// counts the instructions of `run` under Cachegrind, and fails when twice the input costs more than 2.2 × the work,
+// when the work added from 8 × to 16 × is too large against the work added from 4 × to 8 × (the increment ratio),
+// or when a count at 8 × or 16 × is more than 5 % over tests/perf/baseline.json. AGENTS.md (Hard rules,
+// Performance): engine code that processes input of variable size gets a scenario here in the same commit.
 
 import { computePlan, type PlanResult } from "../../src/engine/counting/plan";
 import type { LeaveDay } from "../../src/engine/counting/types";
@@ -38,6 +39,7 @@ import { IntlMessageFormat } from "intl-messageformat";
 import de from "../../src/ui/i18n/de.json";
 import { typstData } from "../../src/ui/print/typst/data";
 import { loadTemplate, templateCalls } from "../../src/ui/print/typst/load";
+import { BY_HAND_EXCEPTIONS } from "../../src/ui/worker/protocol";
 import { Session } from "../../src/ui/worker/session";
 import { planFile } from "../engine/file/helpers";
 import {
@@ -50,13 +52,12 @@ import {
   fullNotesPlan,
   limitsPlan,
   mandatoryOnFreeTimePlan,
-  overridesPlan,
   takeEntries,
 } from "../engine/file/shapes";
 
 export interface Scenario {
   readonly name: string; // "<engine step>:<input shape>", e.g. "read:earlyEasterRanges"
-  readonly base: number; // runs at 8 × base and 16 × base
+  readonly base: number; // runs at 4 × base (for the increment ratio only), 8 × base and 16 × base
   readonly input: (n: number) => string; // built natively before Valgrind, handed over as a file
   readonly run: (input: string) => void; // the measured work
 }
@@ -142,7 +143,7 @@ function ruleSetUpdateInput(n: number): string {
 /** The plan period a settings edit gives `limitsPlan`: 2027 to 2028, whose window still holds all of its source days. */
 const TWO_YEARS = { from: { year: 2027, month: 1 }, to: { year: 2028, month: 12 } };
 
-/** A day in the period of `overridesPlan` that has a note and an override at both sizes the gate measures. */
+/** A day in the period of `limitsPlan` that has a note and an override at every size the gate measures. */
 const EDITED_DAY = dayFromIso("2027-01-05");
 
 /**
@@ -178,16 +179,20 @@ function needExceptionInput(n: number): string {
 /** How many of the last sources `byHandInput` turns into time-off needs. */
 const BY_HAND_NEEDS = 12;
 
+/** The fewest `except` dates per time-off need of `byHandInput`: the 12 needs then hold more than the list's bound. */
+const BY_HAND_LEAST = Math.floor(BY_HAND_EXCEPTIONS / BY_HAND_NEEDS) + 1;
+
 /**
  * `fullNotesPlan(n)` with its last `BY_HAND_NEEDS` sources turned into time-off needs: each the same two ranges from
  * 2027-01-01 over floor(n / 4) days, both with the same floor(n / 5) days from 2027-01-01 in `except`, 400 at
- * n = 2000. The 12 needs give 12 × floor(n / 5) exceptions inside the period, 2400 at n = 1000 and 4800 at n = 2000,
- * so the list's bound of 2000 exception rows is reached at both sizes the gate measures.
+ * n = 2000, but at least `BY_HAND_LEAST` (167). The 12 needs give 12 × floor(n / 5) exceptions inside the period,
+ * 2400 at n = 1000 and 4800 at n = 2000, and 2004 at n = 500, so the list's bound of 2000 exception rows is reached
+ * at every size the gate measures. The least count raises only the input at 4×.
  */
 function byHandInput(n: number): string {
   const file = JSON.parse(fullNotesPlan(n)) as { sources: { type: string; entries: Record<string, unknown>[] }[] };
   if (file.sources.length < BY_HAND_NEEDS) throw new Error("perf scenario plan has too few sources");
-  const except = Array.from({ length: Math.floor(n / 5) }, (_, i) => isoFromDay(EXCEPTION_DAY + i));
+  const except = Array.from({ length: Math.max(Math.floor(n / 5), BY_HAND_LEAST) }, (_, i) => isoFromDay(EXCEPTION_DAY + i));
   for (const source of file.sources.slice(-BY_HAND_NEEDS)) {
     source.type = "needed";
     source.entries = source.entries.map((entry) => ({ ...entry, except }));
@@ -356,6 +361,25 @@ function sourceMove(text: string): void {
   if (sources !== 50) throw new Error("perf scenario plan doesn't hold 50 sources");
   const state = session.edit({ kind: "sourceMove", id: "s0", to: 49 }, { de: "", en: "" });
   if (!state.canUndo || state.meta.sources[49]?.id !== "s0") throw new Error("perf scenario move made no step");
+}
+
+/** The notes of `write:compactPlan` from which its indented text is over the reader's limit: 1000, at 8× its base. */
+const COMPACT_NOTES = 1000;
+
+/** The first day after the period a settings edit gives `limitsPlan` (`TWO_YEARS`). */
+const AFTER_TWO_YEARS = dayFromIso("2029-01-01");
+
+/**
+ * `limitsPlan(n)` with a leave day after `TWO_YEARS`, so that the settings edit moves leave out of the period at
+ * every size the gate measures. Its n leave days from 2026-10-01 reach 2029 from n = 823 on: from there it is
+ * `limitsPlan(n)` unchanged, below it gets one more whole leave day, on 2029-01-02.
+ */
+function settingsCheckInput(n: number): string {
+  const text = limitsPlan(n);
+  const file = JSON.parse(text) as { plan: { days: { date: string; take: string }[] } };
+  if (file.plan.days.some((day) => dayFromIso(day.date) >= AFTER_TWO_YEARS)) return text;
+  file.plan.days.push({ date: isoFromDay(AFTER_TWO_YEARS + 1), take: "1" });
+  return JSON.stringify(file);
 }
 
 /** Friday without work: the settings edit's week of `settingsCheck:limitsPlan`. */
@@ -690,7 +714,7 @@ function sourceEventsOf(text: string): void {
 
 /**
  * The months of a request for a source's calendar file: the first year of the 36, whose events stay under the most
- * entries a source's file may give at both sizes the gate measures, so that every event is placed.
+ * entries a source's file may give at every size the gate measures, so that every event is placed.
  */
 const REQUEST_MONTHS = { from: { year: 2027, month: 1 }, to: { year: 2027, month: 12 } } as const;
 
@@ -868,8 +892,13 @@ export const SCENARIOS: readonly Scenario[] = [
     base: 125,
     input: (n) => modelJson(limitsPlan(n)).replaceAll('"text":"n"', `"text":"${"€".repeat(4000)}"`),
     run: (text) => {
-      // Over the size limit with its long notes: written with indentation first, then without.
-      if (!writeFile(JSON.parse(text) as AnyFile).startsWith('{"schema"')) throw new Error("perf scenario input is not written compact");
+      // Over the size limit with its long notes from `COMPACT_NOTES` notes on, at 8× and 16× the base: written with
+      // indentation first, then without. At 4× the base, 500 notes stay under the limit and are written with
+      // indentation only, so the work added from 4× to 8× holds the compact pass at 8× too and the increment ratio
+      // comes out lower than linear work would give; no input at 4× can reach the limit while the inputs at 8× and
+      // 16×, which the baseline counted, stay as they are.
+      const file = JSON.parse(text) as PlanFile;
+      if (!writeFile(file).startsWith('{"schema"') && file.plan.notes.length >= COMPACT_NOTES) throw new Error("perf scenario input is not written compact");
     },
   },
   {
@@ -925,10 +954,10 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
-    // An override replaced on `limitsPlan` with n overrides, which the other scenarios of `limitsPlan` don't hold.
+    // An override replaced on `limitsPlan` with its n overrides.
     name: "edit:overrideLimitsPlan",
     base: 125,
-    input: (n) => modelJson(overridesPlan(n)),
+    input: (n) => modelJson(limitsPlan(n)),
     run: (text) => {
       const file = JSON.parse(text) as PlanFile;
       if (applyEdit(file, { kind: "override", day: EDITED_DAY, required: 240, part: "end" }) === file) throw new Error("perf scenario override isn't replaced");
@@ -1049,7 +1078,7 @@ export const SCENARIOS: readonly Scenario[] = [
     // The worker's check of the Plan settings dialog before an edit that touches the leave.
     name: "settingsCheck:limitsPlan",
     base: 125,
-    input: limitsPlan,
+    input: settingsCheckInput,
     run: settingsCheck,
   },
   {

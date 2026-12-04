@@ -1,8 +1,8 @@
 ---
-status: open
+status: waiting
 priority: 2
 area: build (Nix)
-branch:
+branch: tooling-nixos
 created: 2026-10-24
 closed:
 ---
@@ -24,13 +24,15 @@ SPDX-License-Identifier: CC-BY-4.0
 
 ## Acceptance criteria
 
-- `flake.nix` follows `nixos-26.11`, and `flake.lock` is updated, on a branch of its own (not by merging Dependabot's pull request).
-- Dependabot's pull request for `nixos-26.11` is closed once the move is merged (Dependabot may close it itself).
-- `@playwright/test` equals the new `playwright-driver` version.
-- The Nix version and tarball hash in `.github/actions/nix/action.yml` follow the new nixpkgs.
-- If Node or Valgrind changed, `tests/perf/baseline.json` is updated with the maintainer's approval.
-- `npm run check` and `npm run nixos-release` pass.
+- [x] `flake.nix` follows `nixos-26.11`, and `flake.lock` is updated, on a branch of its own (not by merging Dependabot's pull request).
+- [ ] Dependabot's pull request for `nixos-26.11` is closed once the move is merged (Dependabot may close it itself).
+- [x] `@playwright/test` equals the new `playwright-driver` version.
+- [x] The Nix version and tarball hash in `.github/actions/nix/action.yml` follow the new nixpkgs.
+- [x] If Node or Valgrind changed, `tests/perf/baseline.json` is updated with the maintainer's approval.
+- [x] `npm run check` and `npm run nixos-release` pass.
 
 ## Notes
 
 - After this, the same move comes every six months: 27.05 is due at the end of May 2027, and CI fails for 26.11 from 2027-06-16.
+- Status on the branch `tooling-nixos`: `flake.nix` follows `nixos-26.11` (nixpkgs `ddb397f`), `@playwright/test` is 1.64.1 like the shell's `playwright-driver`, CI installs Nix 2.35.6 and runs on ubuntu-26.04, and the perf baseline was written with the new tools after the maintainer's approval (issue 0127, perf baselines for the note, override and exception edits, the list of both, and the nixos-26.11 tools). `npm run check` passes, and `npm run nixos-release` reports NixOS 26.11 as supported until 2027-06-30.
+- Waiting for the maintainer, who pushes: the first CI run of the branch on GitHub, on ubuntu-26.04 (issue 0022, move the CI runners to ubuntu-26.04), and closing Dependabot's pull request for `nixos-26.11` once the move is merged, unless Dependabot closes it itself.

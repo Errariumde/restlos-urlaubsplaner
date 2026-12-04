@@ -2,12 +2,16 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 // Overlay scrollbars (Firefox on Linux with GTK, macOS, phones) are drawn over the content: the month columns'
-// own scrollbar must not cover their last row. Chromium only: it shows overlay scrollbars headless with a feature flag
-// (classic-scrollbars.spec.ts explains why Firefox can't).
+// own scrollbar must not cover their last row. Chromium only: the DevTools protocol's `Emulation.setScrollbarsHidden`
+// gives its scrollers scrollbars that take no room, as an overlay scrollbar does, which is what the app measures.
+// Chromium 156 ignores the feature flag `OverlayScrollbar` that did this before (classic-scrollbars.spec.ts explains
+// why Firefox can't).
 import { expect, test, type Page } from "@playwright/test";
 import { BROWSER_ENV, columnsScroller, expectNoPageProblems, openApp, openExampleFromStart, openGallery } from "./helpers.ts";
 
-test.use({ launchOptions: { env: BROWSER_ENV, ignoreDefaultArgs: ["--hide-scrollbars"], args: ["--enable-features=OverlayScrollbar"] } });
+// Without Playwright's default `--hide-scrollbars`, headless Chromium draws classic scrollbars, so the scrollbars take
+// no room only through `Emulation.setScrollbarsHidden`.
+test.use({ launchOptions: { env: BROWSER_ENV, ignoreDefaultArgs: ["--hide-scrollbars"] } });
 
 async function expectRowFree(page: Page): Promise<void> {
   await expect(page.getByRole("grid")).toHaveClass(/overlay-scrollbar/);
@@ -19,7 +23,11 @@ async function expectRowFree(page: Page): Promise<void> {
 }
 
 test.describe("with overlay scrollbars", () => {
-  test.skip(({ browserName }) => browserName !== "chromium", "Only Chromium switches its scrollbars by a flag.");
+  test.skip(({ browserName }) => browserName !== "chromium", "Only Chromium switches its scrollbars through the DevTools protocol.");
+
+  test.beforeEach(async ({ page }) => {
+    await (await page.context().newCDPSession(page)).send("Emulation.setScrollbarsHidden", { hidden: true });
+  });
 
   test.describe("at 900 px", () => {
     test.use({ locale: "en-GB", viewport: { width: 900, height: 900 } });

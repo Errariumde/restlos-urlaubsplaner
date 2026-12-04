@@ -24,7 +24,7 @@ The local dev shells and commands, and the GitHub Actions workflows that run the
 | Command | Effect |
 | --- | --- |
 | `npm ci` | installs the packages from `package-lock.json` |
-| `npm run check:fast` | `npm run lint`, `npm run typecheck`, `npm test`, then the catalog, CSS, reference (citations, spec status and the inlined script text), docs style and help (`scripts/check-help.js`) checks, then `reuse lint` |
+| `npm run check:fast` | `npm run lint`, `npm run typecheck`, `npm test`, then the catalog, CSS, reference (citations, spec status and the inlined script text), docs style and help (`scripts/check-help.js`) checks, then `reuse --no-multiprocessing lint` |
 | `npm run check` | `npm run check:fast`, then `npm run perf` |
 | `npm run build` | writes the app as one HTML file ([single-file build](architecture.md#single-file-build)) |
 | `npm run build:gallery` | writes the component gallery |
@@ -40,7 +40,7 @@ The test commands, `npm run perf` and `npm run reference:python` are in [Test st
 
 ## Workflows
 
-Every job runs on `ubuntu-24.04`. Every workflow sets `permissions: contents: read`.
+Every job runs on `ubuntu-26.04`. Every workflow sets `permissions: contents: read`.
 
 | Workflow | Trigger | Content |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ Every job runs on `ubuntu-24.04`. Every workflow sets `permissions: contents: re
 
 | Workflow, job | `cache-mode` | `concurrency` | `timeout-minutes` |
 | --- | --- | --- | --- |
-| `check`, `check` | `read` | group per ref, `cancel-in-progress: true` | 30 |
+| `check`, `check` | `read` | group per ref, `cancel-in-progress: true` | 60 |
 | `seed-cache`, `release` | `read` | none | 10 |
 | `seed-cache`, `seed` | `write` | group `seed-cache`, `cancel-in-progress: false` | 20 |
 | `dependency-review`, `dependency-review` | `none` | group per ref, `cancel-in-progress: true` | 10 |

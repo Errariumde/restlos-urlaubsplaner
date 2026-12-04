@@ -1,10 +1,10 @@
 ---
-status: next
+status: done
 priority: 2
 area: tests (performance gate)
-branch:
+branch: tooling-gate
 created: 2026-10-23
-closed:
+closed: 2026-12-01
 ---
 <!--
 SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
@@ -29,7 +29,7 @@ Branch `file-format`, where the performance gate was built, and the decisions in
 ## Acceptance criteria
 
 - [x] The maintainer has chosen how the growth check is made sensitive enough to catch a quadratic step in a new scenario.
-- [ ] The gate and its docs (SPEC test strategy, AGENTS.md) follow the choice.
+- [x] The gate and its docs (SPEC test strategy, AGENTS.md) follow the choice.
 
 ## Notes
 
@@ -43,3 +43,5 @@ Two options; the maintainer decides, because this changes approved parameters:
 Question for the maintainer: which option makes the growth check sensitive enough? Recommendation: option 2, because it cancels the fixed cost instead of hiding it under larger inputs, separates linear (about 2.2) from quadratic (about 4) clearly, and costs one run per scenario at 4x rather than larger runs at every size. Agents keep adding scenarios under the current check until then.
 
 On 2026-11-21 the maintainer chose to add the increment ratio (option 2) beside the current growth check: a scenario fails when either check trips.
+
+- 2026-12-01: done on branch `tooling-gate`. Every scenario also runs at 4×, and a scenario fails when its increment ratio is over 3.3 (`INCREMENT_LIMIT` in `scripts/perf-verdict.ts`) or its growth over 2.2. The 43 scenarios (38 with a baseline, five without) measured 0.88 to 3.02; the highest, `sourceEvents:longRun`, compiles more functions with V8's optimizing compiler at 16× than at 4× and 8×. A quadratic `indexOf` loop planted beside a fixed read measured 3.98 in two runs and failed; with a quarter of its quadratic work it failed the increment ratio while its growth stayed under 2.2. The measurements and the rules are in `docs/dev/en/reference/test-strategy.md` ("Perf gate growth rules"). The scenario `write:compactPlan` measures a different path at 4×: issue 0134 (the increment ratio of the compact write scenario reads low).

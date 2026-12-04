@@ -10,7 +10,7 @@ import { templateHeader } from "../../src/export/typst/header.ts";
 import { BAND_MONTHS, TILE_MONTHS } from "../../src/ui/print/wall.ts";
 import type { TypstData } from "../../src/ui/print/typst/data.ts";
 import { EXAMPLE, HOSTILE, HOSTILE_TEXT, LANES, STARTERS, THREE_YEARS, TEMPLATES, i18nOf, starterDataOf, probeOf, sheetData, singleOf, zipFilesOf, type Language, type SheetId } from "./sheets.ts";
-import { emptyFolder, removeFolders, typst, writeFiles } from "./typst.ts";
+import { emptyFolder, evaluate, removeFolders, typst, writeFiles } from "./typst.ts";
 
 afterAll(removeFolders);
 
@@ -41,11 +41,11 @@ function folderOf(data: TypstData, output: Output, images: Readonly<Record<strin
 }
 
 /** Compiles `plan.typ` in `folder` to a PDF; `packages` as in `typst`. */
-const compile = (folder: string, packages?: string | null) => typst("compile", folder, "plan.typ", [join(folder, "plan.pdf")], packages);
+const compile = (folder: string, packages?: string | null) => typst(folder, "plan.typ", [join(folder, "plan.pdf")], packages);
 
 /** The values of the metadata labelled `label` in `plan.typ`. */
 function queryOf<T>(folder: string, label: string): T[] {
-  const run = typst("query", folder, "plan.typ", [label, "--field", "value"], null);
+  const run = evaluate(folder, "plan.typ", `query(${label}).map((element) => element.value)`, null);
   expect(run.stderr).toBe("");
   return JSON.parse(run.stdout) as T[];
 }
@@ -58,7 +58,7 @@ interface PageMark {
 
 /** The metadata of `plan.typ` that `selector` finds, in the document's order, each with its label. */
 function elementsOf(folder: string, selector: string): { readonly label: string; readonly value: unknown }[] {
-  const run = typst("query", folder, "plan.typ", [selector], null);
+  const run = evaluate(folder, "plan.typ", `query(${selector})`, null);
   expect(run.stderr).toBe("");
   return JSON.parse(run.stdout) as { label: string; value: unknown }[];
 }
@@ -234,7 +234,7 @@ describe("the round trip of the data", () => {
     const data = sheetData(HOSTILE, sheet, language, HOSTILE_TEXTS);
     const folder = emptyFolder();
     writeFiles(folder, [{ name: "probe.typ", bytes: probeOf(data) }]);
-    const run = typst("query", folder, "probe.typ", ["<probe>", "--field", "value", "--one"], null);
+    const run = evaluate(folder, "probe.typ", "{ let found = query(<probe>); assert.eq(found.len(), 1); found.first().value }", null);
     expect(run.stderr).toBe("");
     expect(JSON.parse(run.stdout)).toEqual(data);
   });

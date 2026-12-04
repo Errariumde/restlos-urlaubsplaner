@@ -3,11 +3,11 @@
 {
   description = "restlos-urlaubsplaner – development shell";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
   outputs = { self, nixpkgs }:
     let
-      # x86_64-darwin is left out: nixpkgs 26.05 is the last release supporting it.
+      # x86_64-darwin is left out: nixpkgs 26.05 was the last release supporting it.
       systems = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
     in
@@ -20,7 +20,7 @@
             nodejs_24
             reuse # License compliance
             typst # Compile check of the Typst templates (npm test)
-          ] ++ lib.optionals stdenv.isLinux [
+          ] ++ lib.optionals stdenv.hostPlatform.isLinux [
             valgrind # Performance gate (npm run perf): Cachegrind instruction counts
           ];
         in
@@ -46,7 +46,7 @@
             # General tools
             git
             ripgrep
-          ] ++ lib.optionals stdenv.isLinux [
+          ] ++ lib.optionals stdenv.hostPlatform.isLinux [
             # Claude Code sandbox (/sandbox) on Linux
             bubblewrap
             socat

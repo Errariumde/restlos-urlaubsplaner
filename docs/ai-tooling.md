@@ -5,7 +5,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 # AI tooling in this repository
 
-As of 2026-11-20. The setup targets Claude Code and stays usable for other agents (Codex, Cursor, Copilot, Gemini CLI, …).
+As of 2026-12-03. The setup targets Claude Code and stays usable for other agents (Codex, Cursor, Copilot, Gemini CLI, …).
 
 ## 1. Instruction files
 
@@ -17,7 +17,7 @@ As of 2026-11-20. The setup targets Claude Code and stays usable for other agent
 | `.claude/skills/*/SKILL.md` | Pointers to those procedures, plus issue triage in full | Claude Code automatically; other agents as plain Markdown |
 | `issues/` | File-based issue tracker for follow-ups and open decisions; conventions in `issues/README.md`, rules in `AGENTS.md`; separate from GitHub issues, which stay the channel for bug reports and ideas from users | all agents |
 
-Why the import instead of `AGENTS.md` alone: Claude Code reads `AGENTS.md` natively only since version 2.1.277, and only when there is no `CLAUDE.md` (nixpkgs 26.05 ships 2.1.223). With both files present it loads only `CLAUDE.md`, so the `@AGENTS.md` import is what loads the shared rules; the import never loads them twice. It works in every version and keeps a single source. The spec file, named in the authority rule of `AGENTS.md`, is deliberately not imported; agents read the sections they need on demand.
+Why the import instead of `AGENTS.md` alone: Claude Code reads `AGENTS.md` natively only since version 2.1.277 (nixpkgs 26.11 ships 2.1.331), and only when there is no `CLAUDE.md`. With both files present it loads only `CLAUDE.md`, so the `@AGENTS.md` import is what loads the shared rules; the import never loads them twice. It works in every version and keeps a single source. The spec file, named in the authority rule of `AGENTS.md`, is deliberately not imported; agents read the sections they need on demand.
 
 Block-level HTML comments, such as the SPDX headers, are stripped before `CLAUDE.md` is loaded, so they cost no context.
 
@@ -27,12 +27,12 @@ Personal additions go in `CLAUDE.local.md` or `.claude/settings.local.json` (bot
 
 Claude Code uses language servers through plugins: after each edit the agent sees type errors directly and can jump to definitions and references. The binaries come from the Nix dev shell.
 
-| Language | Server (nixpkgs 26.05) | Plugin |
+| Language | Server (nixpkgs 26.11) | Plugin |
 | --- | --- | --- |
-| TypeScript/JS | typescript-language-server 5.3.0 | official: `typescript-lsp@claude-plugins-official` |
-| Svelte | svelte-language-server 0.17.31 (`svelteserver`) | own plugin `restlos-lsp` (no official one) |
-| Typst | tinymist 0.14.18 | own plugin `restlos-lsp` |
-| Nix | nixd 2.9.1 | own plugin `restlos-lsp` |
+| TypeScript/JS | typescript-language-server 6.1.0 | official: `typescript-lsp@claude-plugins-official` |
+| Svelte | svelte-language-server 0.18.6 (`svelteserver`) | own plugin `restlos-lsp` (no official one) |
+| Typst | tinymist 0.15.12 | own plugin `restlos-lsp` |
+| Nix | nixd 2.9.4 | own plugin `restlos-lsp` |
 | JSON/CSS/HTML | vscode-langservers-extracted | optional, editors only; not in the plugin |
 
 The own plugin is defined in `tools/claude-plugins/restlos-lsp/.lsp.json` and provided through a marketplace inside the repository (`tools/claude-plugins/.claude-plugin/marketplace.json`, name `restlos-tools`). `.claude/settings.json` registers the marketplace (`extraKnownMarketplaces`) and enables both plugins (`enabledPlugins`). Enabling does not download anything, so every collaborator installs the plugins once per machine:
@@ -109,6 +109,7 @@ Nix flakes only see files tracked by git: run `git add` on new files before `nix
 - On Linux a sandboxed command has its own private localhost. End-to-end tests work as long as the preview server and the browser are started by the same command (as `npm run test:e2e` does).
 - git over SSH doesn't work inside the sandbox (no keys, no SSH agent); see section 6.
 - Inside the sandbox, protected paths that don't exist yet (shell rc files, `.vscode`, `.claude/hooks`, …) show up as `/dev/null` placeholders. They don't exist on disk; `.gitignore` lists them so `git add -A` and `reuse lint` keep working inside the sandbox.
+- `npm run check:fast` runs `reuse --no-multiprocessing lint`: the REUSE tool's worker processes start through a Unix socket under Python 3.14, which the sandbox blocks on Linux.
 
 A separate user account for agent sessions is still recommended.
 

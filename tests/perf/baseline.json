@@ -1,158 +1,178 @@
 {
-  "node": "v24.21.0",
-  "valgrind": "valgrind-3.26.0",
+  "node": "v24.22.3",
+  "valgrind": "valgrind-3.27.1",
   "work": {
     "check:calendarRangesOffWeekday": [
-      837714826,
-      1435855571
+      846240370,
+      1407970872
     ],
     "check:earlyEasterRanges": [
-      1355585784,
-      2398395547
+      1326638982,
+      2378332974
+    ],
+    "edit:needExceptionLimits": [
+      165281573,
+      209188532
+    ],
+    "edit:needExceptionRemoveLimits": [
+      170657345,
+      219573256
+    ],
+    "edit:noteLimitsPlan": [
+      516475936,
+      987110003
+    ],
+    "edit:overrideLimitsPlan": [
+      81366605,
+      124544917
     ],
     "edit:settingsLimitsPlan": [
-      162787327,
-      205342263
+      164730527,
+      209301650
     ],
     "edit:sourceAddLimits": [
-      174954816,
-      220603414
+      175442197,
+      223448200
     ],
     "fingerprint:limitsPlan": [
-      113274560,
-      180110110
+      144607169,
+      234049842
     ],
     "ics:readLimits": [
-      4070655966,
-      7745166818
+      3959062817,
+      7546581152
     ],
     "icsEvents:longRun": [
-      363900383,
-      588492720
+      363314904,
+      587713880
     ],
     "icsRequest:longRun": [
-      1872896045,
-      3346299707
+      1835984295,
+      3289536963
     ],
     "icsSource:readLimits": [
-      81531756,
-      146220173
+      82351136,
+      149053434
     ],
     "icsWrite:longRun": [
-      2253430316,
-      4259055700
+      2215188429,
+      4197949922
     ],
     "new:nextLimitsPlan": [
-      167560725,
-      210288773
+      167846928,
+      212772807
     ],
     "new:planFromRuleSetLimits": [
-      160500793,
-      189576079
+      158662276,
+      188064924
     ],
     "otherPlanRead:limitsPlan": [
-      652094719,
-      960483212
+      683526241,
+      1019386744
     ],
     "overview:longRun": [
-      231201321,
-      351422096
+      229890140,
+      349932526
     ],
     "ownIcs:longRun": [
-      1279691967,
-      2167521457
+      1258907228,
+      2135061937
     ],
     "printRequest:longRun": [
-      258149669,
-      311235379
+      256002010,
+      307969424
     ],
     "read:calendarRangesOffWeekday": [
-      725784784,
-      1245634467
+      720198257,
+      1235775554
     ],
     "read:earlyEasterRanges": [
-      557827407,
-      974939277
+      554193641,
+      968426794
     ],
     "read:easterRangesJustOutOfReach": [
-      521473625,
-      901137385
+      518027507,
+      895501613
     ],
     "read:manyDroppedEntries": [
-      111936568,
-      195456864
+      89371879,
+      145371862
     ],
     "read:notJsonAtEnd": [
-      378547013,
-      733816742
+      378208800,
+      731461946
     ],
     "readAndCompute:limitsPlan": [
-      644785187,
-      927990139
+      670461168,
+      1020426770
     ],
     "readAndCompute:mandatoryOnFreeTime": [
-      689672581,
-      984019853
+      687708272,
+      981298245
     ],
     "readTemplates:images": [
-      1891353993,
-      3596570427
+      1889496426,
+      3594853054
     ],
     "ruleSetDiff:limits": [
-      67926208,
-      111891664
+      69071202,
+      115016927
     ],
     "ruleSetUpdate:limits": [
-      259845520,
-      364128235
+      268884436,
+      382601331
+    ],
+    "session:byHandListLimitsPlan": [
+      5233009957,
+      8746205833
     ],
     "session:sourceMoveLimits": [
-      1176142807,
-      1861056463
+      1189590435,
+      1919828518
     ],
     "settingsCheck:limitsPlan": [
-      833715082,
-      1279590426
+      866662099,
+      1343777016
     ],
     "sourceEvents:longRun": [
-      285238804,
-      538664219
+      283037284,
+      534553726
     ],
     "sourceIcsRequest:longRun": [
-      1216931049,
-      2151251323
+      1195054341,
+      2118077049
     ],
     "templateEdit:add": [
-      410029622,
-      781395123
+      408530831,
+      779027857
     ],
     "templateImage:encode": [
-      423620485,
-      795063355
+      424140691,
+      795928127
     ],
     "templateLoad:large": [
-      142707610,
-      253263589
+      142024892,
+      252529459
     ],
     "typstData:longRun": [
-      804852958,
-      1253462279
+      792176658,
+      1188305079
     ],
     "typstWrite:images": [
-      236711341,
-      380191174
+      236465183,
+      380796821
     ],
     "typstWrite:longRun": [
-      734649541,
-      1269588393
+      730182809,
+      1260675136
     ],
     "write:compactPlan": [
-      1176349183,
-      2316120931
+      1213359354,
+      2390219874
     ],
     "write:limitsPlan": [
-      56336863,
-      85899873
+      69095461,
+      108225343
     ]
   }
 }

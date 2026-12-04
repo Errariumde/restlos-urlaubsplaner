@@ -76,7 +76,7 @@
 }
 
 // `body`, which shows `value`, the text at `path` of the data, with a metadata labelled `<rl-text>`
-// that holds both, for the tests: `typst query file.typ "<rl-text>"`.
+// that holds both, for the tests: `typst eval "query(<rl-text>)" --in file.typ` (Typst 0.15 or later).
 #let _rl-shown(path, value, body) = [#body#metadata((path: path, text: value)) <rl-text>]
 
 // The image `key` of the data: its file in the project zip, or its Base64 in the single file,
@@ -110,7 +110,7 @@
 // word. Other words break only at spaces. For a heading or a name that stands alone: inside a line
 // of text, use rl-text. A metadata labelled `<rl-wrap>` holds the text, the room in mm, the text's
 // width on one line, the width of its widest piece that can't break, and whether a word was
-// broken, for the tests: `typst query file.typ "<rl-wrap>"`.
+// broken, for the tests: `typst eval "query(<rl-wrap>)" --in file.typ` (Typst 0.15 or later).
 #let rl-wrap(value) = layout(size => {
   let words = value.split(" ")
   let wide = words.map(word => measure(word).width > size.width)
@@ -135,7 +135,7 @@
   fill: tiling(size: (10mm, 10mm), place(rect(width: 10mm, height: 10mm, stroke: 0.2pt + red.transparentize(50%)))),
 )
 
-// The page's size in mm and its number, for the tests: `typst query file.typ "<rl-page>"`.
+// The page's size in mm and its number, for the tests: `typst eval "query(<rl-page>)" --in file.typ` (Typst 0.15 or later).
 #let _rl-page-size() = context {
   let (width, height) = if page.flipped { (page.height, page.width) } else { (page.width, page.height) }
   [#metadata((width: calc.round(width.mm()), height: calc.round(height.mm()), page: here().page())) <rl-page>]

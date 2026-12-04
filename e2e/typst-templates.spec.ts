@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { checkRawJson } from "../src/export/typst/json.ts";
 import { readZip } from "../tests/export/typst/zip-reader.ts";
-import { emptyFolder, removeFolders, typst, writeFiles } from "../tests/typst/typst.ts";
+import { emptyFolder, evaluate, removeFolders, typst, writeFiles } from "../tests/typst/typst.ts";
 import { expectNoPageProblems, forceClose, openApp, openEditedExample, openExampleFromStart } from "./helpers.ts";
 
 test.use({ locale: "en-GB", colorScheme: "light", viewport: { width: 1280, height: 800 } });
@@ -69,7 +69,7 @@ test("loads a template and a PNG, exports the project, and Typst compiles it wit
   const waiting = page.waitForEvent("download");
   await rows(page).getByRole("button", { name: "Export as project", exact: true }).click();
   const download = await waiting;
-  expect(download.suggestedFilename()).toBe(browserName === "webkit" ? "Leave_overview_2027.zip" : "Leave overview_2027.zip");
+  expect(download.suggestedFilename()).toBe("Leave overview_2027.zip");
   const files = readZip(readFileSync(await download.path()));
   const template = files.find((file) => /^template-[0-9a-f-]+\.typ$/.test(file.name));
   expect(template).toBeDefined();
@@ -79,10 +79,10 @@ test("loads a template and a PNG, exports the project, and Typst compiles it wit
   if (browserName === "chromium") {
     const folder = emptyFolder();
     writeFiles(folder, files);
-    const run = typst("compile", folder, "plan.typ", [join(folder, "plan.pdf")], null);
+    const run = typst(folder, "plan.typ", [join(folder, "plan.pdf")], null);
     expect(run.stderr).toBe("");
     expect(run.status).toBe(0);
-    const query = typst("query", folder, "plan.typ", ["<rl-wrap>", "--field", "value"], null);
+    const query = evaluate(folder, "plan.typ", "query(<rl-wrap>).map((element) => element.value)", null);
     expect((JSON.parse(query.stdout) as { text: string }[]).map((wrap) => wrap.text)).toContain("Leave overview 2027");
   }
   // Back: the focus on Templates…, the choices as they were.
@@ -120,7 +120,7 @@ test("the Vorlage select downloads the single file with the loaded template, wit
     const waiting = page.waitForEvent("download");
     await download.click();
     const file = await waiting;
-    expect(file.suggestedFilename()).toBe(browserName === "webkit" ? "Leave_overview_2027.typ" : "Leave overview_2027.typ");
+    expect(file.suggestedFilename()).toBe("Leave overview_2027.typ");
     const bytes = readFileSync(await file.path());
     const text = new TextDecoder().decode(bytes);
     expect(text.startsWith("// restlos-file: api=1 typst=0.14 sheet=overview name=Leave overview\n")).toBe(true);
@@ -131,7 +131,7 @@ test("the Vorlage select downloads the single file with the loaded template, wit
     if (browserName === "chromium") {
       const folder = emptyFolder();
       writeFiles(folder, [{ name: "plan.typ", bytes }]);
-      const run = typst("compile", folder, "plan.typ", [join(folder, "plan.pdf")], images ? undefined : null);
+      const run = typst(folder, "plan.typ", [join(folder, "plan.pdf")], images ? undefined : null);
       expect(run.stderr).toBe("");
       expect(run.status).toBe(0);
     }

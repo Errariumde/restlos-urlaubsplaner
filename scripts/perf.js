@@ -2,13 +2,16 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 // The performance gate: counts the instructions of every scenario in tests/perf/scenarios.ts with Cachegrind
-// (V8 --predictable, no garbage collection) at 8× and 16× its base size, and fails on super-linear growth, on a
-// count more than 5 % over tests/perf/baseline.json, on a scenario list or baseline whose names don't match
-// (scripts/perf-verdict.ts), and on a run that collected garbage. Part of npm run check.
+// (V8 --predictable, no garbage collection) at 4×, 8× and 16× its base size, and fails on super-linear growth by
+// either rule (the work at 16× more than GROWTH_LIMIT times the work at 8×, or the increment ratio
+// (work16 − work8) / (work8 − work4) over INCREMENT_LIMIT, scripts/perf-verdict.ts), on a count at 8× or 16× more
+// than 5 % over tests/perf/baseline.json, on a scenario list or baseline whose names don't match
+// (scripts/perf-verdict.ts), and on a run that collected garbage. The count at 4× serves the increment ratio only and
+// is never baselined. Part of npm run check.
 // Usage: npm run perf                            the gate
 //        npm run perf -- --no-cache              the gate, even when nothing it measures changed since its last pass
 //        npm run perf -- --update                writes tests/perf/baseline.json (lowering or raising a value
-//                                                needs the maintainer's approval); refuses when growth fails
+//                                                needs the maintainer's approval); refuses when growth or the increment ratio fails
 //        npm run perf -- --largest-file <path>   writes the worst crafted plan file within the limits (no Valgrind)
 /* global console, process */
 import { spawn, spawnSync } from "node:child_process";
@@ -18,7 +21,7 @@ import { dirname, join } from "node:path";
 import { earlyEasterRangesOffWeekday, entriesPlan, fillToLimits } from "../tests/engine/file/shapes.ts";
 import { SCENARIOS } from "../tests/perf/scenarios.ts";
 import { PERF_PASS_FILE, perfInputHash, perfInputs } from "./perf-cache.ts";
-import { BUDGET_TOLERANCE, GROWTH_LIMIT, SIZES, checkScenarios, verdict } from "./perf-verdict.ts";
+import { BUDGET_TOLERANCE, GROWTH_LIMIT, INCREMENT_LIMIT, RATIO_SIZE, SIZES, baselineJson, checkScenarios, updateBlockers, verdict } from "./perf-verdict.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const BASELINE = "tests/perf/baseline.json";
@@ -113,7 +116,8 @@ if (!noCache && !process.env.CI && hash !== undefined && storedHash() === hash) 
   process.exit(0);
 }
 
-const millions = (count) => `${(count / 1e6).toFixed(1)} M`;
+/** A count in millions, or "no count" for a count that is missing. */
+const millions = (count) => (Number.isFinite(count) ? `${(count / 1e6).toFixed(1)} M` : "no count");
 const percent = (change) => {
   const text = (change * 100).toFixed(1);
   return `${text.startsWith("-") ? "" : "+"}${text} %`;
@@ -185,13 +189,32 @@ function sentence(finding) {
   switch (finding.kind) {
     case "growth":
       return `FAIL ${finding.scenario}: twice the input costs ${finding.growth.toFixed(2)}× the work (limit ${String(GROWTH_LIMIT)}×), so the work grows faster than the input.`;
+    case "increment":
+      return (
+        `FAIL ${finding.scenario}: the work added from 8× to 16× is ${finding.ratio.toFixed(2)}× the work added from ${String(RATIO_SIZE)}× to 8× ` +
+        `(limit ${String(INCREMENT_LIMIT)}×; linear work gives 2), so the work grows faster than the input, or a compile step of V8 falls into ` +
+        'one increment; docs/dev/en/reference/test-strategy.md, "A tripped increment ratio", says how to tell them apart.'
+      );
+    case "incrementInvalid": {
+      const [small, middle, large] = finding.work.map(millions);
+      if (finding.work.some((work) => Number.isNaN(work))) {
+        return (
+          `FAIL ${finding.scenario}: its work at ${String(RATIO_SIZE)}×, 8× and 16× (${small}, ${middle}, ${large}) lacks a count, ` +
+          "so the increment ratio can't be computed. Check that the scenario runs at every size the gate measures."
+        );
+      }
+      return (
+        `FAIL ${finding.scenario}: its work at ${String(RATIO_SIZE)}×, 8× and 16× (${small}, ${middle}, ${large}) doesn't grow with the input, ` +
+        "so the increment ratio measures nothing. Make the scenario's work grow with n."
+      );
+    }
     case "overBudget":
       return `FAIL ${finding.scenario} at ${String(finding.size)}×: ${percent(finding.change)} against the baseline (limit +${String(BUDGET_TOLERANCE * 100)} %).`;
     case "otherEnvironment": {
       const { baseline, measured } = finding;
       return (
         `FAIL otherEnvironment: ${BASELINE} was counted with Node ${baseline.node} and ${baseline.valgrind}, this run with Node ${measured.node} and ${measured.valgrind}. ` +
-        "The counts are not comparable, so only growth was checked. Run `npm run perf -- --update`, review the changed counts and record the maintainer's approval in the commit message."
+        "The counts are not comparable, so only growth and the increment ratio were checked. Run `npm run perf -- --update`, review the changed counts and record the maintainer's approval in the commit message."
       );
     }
     case "cheaper":
@@ -219,15 +242,16 @@ async function gate(dir) {
     return 1;
   }
   const jobs = [{ label: "startup", args: [] }];
+  const MEASURED = [RATIO_SIZE, ...SIZES];
   SCENARIOS.forEach((scenario, s) => {
-    for (const size of SIZES) {
+    for (const size of MEASURED) {
       const path = join(dir, `${String(s)}-${String(size)}.json`);
       writeFileSync(path, scenario.input(scenario.base * size));
       jobs.push({ label: `${scenario.name} at ${String(size)}×`, args: [scenario.name, path] });
     }
   });
 
-  // 3. and 4. The counts: startup and imports alone, then each scenario at each size.
+  // 3. and 4. The counts: startup and imports alone, then each scenario at each size, 4× first.
   const results = await countAll(jobs, Math.min(4, availableParallelism()));
   const broken = results.filter((result) => result.count === undefined);
   for (const { job, stderr, collected } of broken) {
@@ -244,11 +268,15 @@ async function gate(dir) {
   }
   if (broken.length > 0) return 1;
 
-  // 5. The work of a scenario: its count minus that of startup and imports.
+  // 5. The work of a scenario: its count minus that of startup and imports. The counts at 8× and 16× go into
+  //    `measured` (the baseline's shape), the count at 4× into `atRatioSize` alone.
   const startup = results[0].count;
   const work = {};
+  const atRatioSize = {};
   SCENARIOS.forEach((scenario, s) => {
-    work[scenario.name] = SIZES.map((_, i) => results[1 + s * SIZES.length + i].count - startup);
+    const [small, ...pair] = MEASURED.map((_, i) => results[1 + s * MEASURED.length + i].count - startup);
+    atRatioSize[scenario.name] = small;
+    work[scenario.name] = pair;
   });
   const measured = { node: process.version, valgrind, work };
 
@@ -260,7 +288,7 @@ async function gate(dir) {
     console.log(`FAIL cannot read ${BASELINE}: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
-  const { failed, findings } = verdict(measured, baseline);
+  const { failed, findings } = verdict(measured, baseline, atRatioSize);
 
   // 7. One line per scenario, then the findings.
   const comparable = baseline !== undefined && baseline.node === measured.node && baseline.valgrind === measured.valgrind;
@@ -273,19 +301,26 @@ async function gate(dir) {
           ? "no baseline"
           : "baseline not comparable"
         : `${percent((small - before[0]) / before[0])} / ${percent((large - before[1]) / before[1])} against the baseline`;
-    console.log(`perf: ${name}  8×: ${millions(small)}  16×: ${millions(large)}  growth ${(large / small).toFixed(2)}  ${change}`);
+    // Without growth from 4× to 8× or with a shrink from 8× to 16×, the ratio is no number worth printing (infinite or
+    // negative): the line shows a dash, and the incrementInvalid sentence below says why.
+    const first = small - atRatioSize[name];
+    const second = large - small;
+    const increment = first > 0 && second >= 0 ? (second / first).toFixed(2) : "—";
+    console.log(
+      `perf: ${name}  ${String(RATIO_SIZE)}×: ${millions(atRatioSize[name])}  8×: ${millions(small)}  16×: ${millions(large)}  growth ${(large / small).toFixed(2)}  increment ${increment}  ${change}`,
+    );
   }
 
   if (update) {
-    // The baseline follows the counts, unless a scenario grows faster than its input.
-    const growth = findings.filter((finding) => finding.kind === "growth");
-    for (const finding of growth) console.log(sentence(finding));
-    if (growth.length > 0) {
+    // The baseline follows the counts at 8× and 16×, unless a scenario grows faster than its input (growth or the
+    // increment ratio) or its increments measure nothing.
+    const blockers = updateBlockers(findings);
+    for (const finding of blockers) console.log(sentence(finding));
+    if (blockers.length > 0) {
       console.log(`perf: ${BASELINE} not updated`);
       return 1;
     }
-    const sorted = Object.fromEntries(Object.entries(work).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
-    writeFileSync(join(ROOT, BASELINE), `${JSON.stringify({ node: measured.node, valgrind, work: sorted }, null, 2)}\n`);
+    writeFileSync(join(ROOT, BASELINE), baselineJson(measured));
     console.log(`perf: wrote ${BASELINE}; a raised value needs the maintainer's approval in the commit message`);
     return 0;
   }

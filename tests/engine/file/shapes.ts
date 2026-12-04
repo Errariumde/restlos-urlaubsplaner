@@ -82,16 +82,12 @@ export function entriesPlan(entries: readonly Record<string, unknown>[]): string
 }
 
 /**
- * A plan file at the limits, scaled by n <= 2000: n leave days and n notes from 2026-10-01, floor(n / 2) rules,
- * 50 sources x 2 ranges of floor(n / 4) days. limitsPlan(2000) has 50,000 source days, the limit.
+ * A plan file at the limits, scaled by n <= 2000: n leave days and n notes from 2026-10-01, n overrides on every
+ * second day from 2026-10-01 on, floor(n / 2) rules, 50 sources x 2 ranges of floor(n / 4) days. limitsPlan(2000) has
+ * 50,000 source days, the limit.
  */
 export function limitsPlan(n: number): string {
-  return limitsPlanWith(n, () => "n", false);
-}
-
-/** `limitsPlan(n)` with n overrides on every second day from 2026-10-01 on. */
-export function overridesPlan(n: number): string {
-  return limitsPlanWith(n, () => "n", true);
+  return limitsPlanWith(n, () => "n");
 }
 
 /**
@@ -108,14 +104,14 @@ export function fullNote(i: number): string {
 }
 
 /**
- * `overridesPlan(n)` with each of its n notes 2000 code points long, mixing multi-byte characters and line breaks
+ * `limitsPlan(n)` with each of its n notes 2000 code points long, mixing multi-byte characters and line breaks
  * (`fullNote`): at n = 2000 still under the reader's limit of 10 MiB.
  */
 export function fullNotesPlan(n: number): string {
-  return limitsPlanWith(n, fullNote, true);
+  return limitsPlanWith(n, fullNote);
 }
 
-function limitsPlanWith(n: number, note: (i: number) => string, withOverrides: boolean): string {
+function limitsPlanWith(n: number, note: (i: number) => string): string {
   const rules = Array.from({ length: Math.floor(n / 2) }, (_, i) => ({
     id: `r${String(i)}`, match: { type: "fixed", month: (i % 12) + 1, day: (i % 28) + 1 }, requiredAtMost: "1",
   }));
@@ -135,7 +131,7 @@ function limitsPlanWith(n: number, note: (i: number) => string, withOverrides: b
   }));
   // Overrides on every second day from 2026-10-01 on, so that the leave on the days between follows the rules: no,
   // half and full required work, the half with the free time at the start.
-  const overrides = Array.from({ length: withOverrides ? n : 0 }, (_, i) => ({
+  const overrides = Array.from({ length: n }, (_, i) => ({
     date: isoFromDay(first + 2 * i),
     required: ["0", "1/2", "1"][i % 3],
     ...(i % 3 === 1 ? { part: "start" } : {}),

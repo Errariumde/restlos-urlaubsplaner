@@ -231,7 +231,7 @@ test.describe("firefox-saving", () => {
     // The button follows the sentence, and Tab goes from it to the close button.
     expect(
       await sentence.evaluate((p, button) => {
-        const position = p.compareDocumentPosition(button!);
+        const position = p.compareDocumentPosition(button);
         return (position & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 && !(position & Node.DOCUMENT_POSITION_CONTAINED_BY);
       }, await more.elementHandle()),
     ).toBe(true);

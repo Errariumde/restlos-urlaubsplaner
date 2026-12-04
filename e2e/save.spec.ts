@@ -35,11 +35,7 @@ interface PlanText {
   readonly plan: { readonly days: readonly { readonly date: string; readonly take: string }[] };
 }
 
-/**
- * The example's text with the contract name `name` and revision 1. The default has no space: WebKit turns the
- * spaces of a download's name into underscores, which the app doesn't do. The tests where no browser rewrites the
- * name use a name with a space, the common case.
- */
+/** The example's text with the contract name `name` and revision 1. */
 async function musterAg(page: Page, name = "Muster-AG"): Promise<string> {
   return editedPlan(await exampleText(page), (file) => {
     file.contract.name = name;
@@ -117,9 +113,8 @@ test.describe("in English", () => {
       await expectNoPageProblems(page);
     });
 
-    test("Save as suggests ContractName_2027 with a new id and revision 1", async ({ page, browserName }) => {
-      // Firefox keeps the space of the suggested name; WebKit would turn it into an underscore.
-      const name = browserName === "firefox" ? "Test AG" : "Muster-AG";
+    test("Save as suggests ContractName_2027 with a new id and revision 1", async ({ page }) => {
+      const name = "Test AG";
       await openApp(page);
       const text = await musterAg(page, name);
       await openThroughInput(page, jsonFile("Plan.rev1.urlaub.json", editedPlan(text, (file) => (file.revision = 4))));

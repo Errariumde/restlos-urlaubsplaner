@@ -73,9 +73,6 @@ function downloads(page: Page): Download[] {
 
 const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
 
-/** The name a download arrives with: Playwright's WebKit writes a space of the page's name as "_". */
-const arrived = (name: string, browserName: string): string => (browserName === "webkit" ? name.replaceAll(" ", "_") : name);
-
 /** The JSON on the single file's data line. */
 const blockOf = (file: string): string => /^#let data = json\(bytes\(```json\n(.*)\n```\.text\)\)$/m.exec(file)?.[1] ?? "";
 
@@ -156,7 +153,7 @@ for (const sheet of ["overview", "band", "tiles"] as const) {
     await openDetails(page);
     const heading = await dialog(page).getByRole("textbox", { name: "Heading" }).inputValue();
     const one = await downloaded(page, () => downloadButton(page).click());
-    expect(one.name).toBe(arrived(`${NAMES[sheet]}_2027.typ`, browserName));
+    expect(one.name).toBe(`${NAMES[sheet]}_2027.typ`);
     const file = text(one.bytes);
     expect(file.startsWith(`// restlos-file: api=1 typst=0.14 sheet=${sheet} name=`)).toBe(true);
     const json = blockOf(file);
@@ -167,13 +164,13 @@ for (const sheet of ["overview", "band", "tiles"] as const) {
     if (browserName === "chromium") {
       const folder = emptyFolder();
       writeFiles(folder, [{ name: "plan.typ", bytes: one.bytes }]);
-      const run = typst("compile", folder, "plan.typ", [join(folder, "plan.pdf")], null);
+      const run = typst(folder, "plan.typ", [join(folder, "plan.pdf")], null);
       expect(run.stderr).toBe("");
       expect(run.status).toBe(0);
     }
     await radio(page, ZIP).check();
     const zip = await downloaded(page, () => downloadButton(page).click());
-    expect(zip.name).toBe(arrived(`${NAMES[sheet]}_2027.zip`, browserName));
+    expect(zip.name).toBe(`${NAMES[sheet]}_2027.zip`);
     const files = readZip(zip.bytes);
     expect(files.map((one) => one.name)).toEqual(["plan.typ", `template-${sheet}.typ`, "restlos.typ", "data.json", "README.txt"]);
     expect(JSON.parse(text(files[3]!.bytes))).toMatchObject({ api: 1, sheet, language: "en", heading });
@@ -226,7 +223,7 @@ test("with no row ticked, Download gives the alert on the rows and downloads not
 test.describe("at 375 px with a 32 px root", () => {
   test.use({ viewport: { width: 375, height: 700 } });
 
-  test("the keyboard alone opens the details, chooses the zip and downloads it, and nothing scrolls sideways", async ({ page, browserName }) => {
+  test("the keyboard alone opens the details, chooses the zip and downloads it, and nothing scrolls sideways", async ({ page }) => {
     await openApp(page);
     await openExampleFromStart(page);
     await page.getByRole("button", { name: "More", exact: true }).click();
@@ -249,7 +246,7 @@ test.describe("at 375 px with a 32 px root", () => {
     await expect(downloadButton(page)).toBeFocused();
     const zip = await downloaded(page, () => page.keyboard.press("Enter"));
     const sheet = (await radio(page, SHEETS.band).isChecked()) ? "band" : "tiles";
-    expect(zip.name).toBe(arrived(`${NAMES[sheet]}_2027.zip`, browserName));
+    expect(zip.name).toBe(`${NAMES[sheet]}_2027.zip`);
     await expect(live(page)).toHaveText(`Downloaded as ${NAMES[sheet]}_2027.zip.`);
     await expect(downloadButton(page)).toBeFocused();
     await expect(downloadButton(page)).toBeInViewport();

@@ -2,12 +2,22 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 import { describe, expect, it } from "vitest";
-import { checkScenarios, verdict, type Counts } from "../../scripts/perf-verdict";
+import { baselineJson, checkScenarios, INCREMENT_LIMIT, RATIO_SIZE, SIZES, updateBlockers, verdict as verdictAt, type Counts, type Finding } from "../../scripts/perf-verdict";
 
 const env = { node: "v24.21.0", valgrind: "valgrind-3.26.0" };
 
 /** Counts in `env` with the instructions of each scenario at 8× and 16×. */
 const counts = (work: Record<string, readonly [number, number]>, environment = env): Counts => ({ ...environment, work });
+
+/** The work at 4× of each measured scenario that makes its increment ratio exactly 2, as linear work with a fixed cost gives. */
+const linearAt4 = (measured: Counts): Record<string, number> =>
+  Object.fromEntries(Object.entries(measured.work).map(([scenario, [w8, w16]]) => [scenario, w8 - (w16 - w8) / 2]));
+
+/** The verdict with linear work at 4× unless `atRatioSize` is given. */
+const verdict = (measured: Counts, baseline: Counts | undefined, atRatioSize = linearAt4(measured)) => verdictAt(measured, baseline, atRatioSize);
+
+/** The verdict without a baseline on one scenario "a" measured at 4×, 8× and 16×. */
+const atThreeSizes = ([w4, w8, w16]: readonly [number, number, number]) => verdictAt(counts({ a: [w8, w16] }), undefined, { a: w4 });
 
 describe("verdict", () => {
   it("passes when the work grows at most 2.2× and stays within 5 %", () => {
@@ -120,6 +130,112 @@ describe("verdict", () => {
         findings: [{ kind: "baselineOnly", scenario: "a" }],
       });
     });
+  });
+});
+
+describe("the increment ratio", () => {
+  it("runs the extra size below the baselined pair", () => {
+    expect(RATIO_SIZE).toBe(4);
+    expect(SIZES).toEqual([8, 16]);
+  });
+
+  it("passes linear work", () => {
+    expect(atThreeSizes([100, 200, 400])).toEqual({ failed: false, findings: [{ kind: "noBaseline", scenario: "a" }] });
+  });
+
+  it("passes linear work with a large fixed cost, ratio 2", () => {
+    expect(atThreeSizes([1040, 1080, 1160])).toEqual({ failed: false, findings: [{ kind: "noBaseline", scenario: "a" }] });
+  });
+
+  it("fails quadratic work, ratio 4", () => {
+    expect(atThreeSizes([16, 64, 256])).toEqual({
+      failed: true,
+      findings: [
+        { kind: "growth", scenario: "a", growth: 4 },
+        { kind: "increment", scenario: "a", ratio: 4 },
+        { kind: "noBaseline", scenario: "a" },
+      ],
+    });
+  });
+
+  it("fails a quadratic step under a large fixed cost that growth lets pass", () => {
+    // Fixed cost 10,000, linear work 100 per base and a quadratic step 50 per base², at 4×, 8× and 16×: growth 1.74,
+    // increment ratio 3.71.
+    const work = (k: number) => 10_000 + 100 * k + 50 * k * k;
+    const result = atThreeSizes([work(4), work(8), work(16)]);
+    expect(result.failed).toBe(true);
+    expect(result.findings.map((finding) => finding.kind)).toEqual(["increment", "noBaseline"]);
+  });
+
+  it("allows exactly the limit", () => {
+    expect(atThreeSizes([100, 200, 200 + 100 * INCREMENT_LIMIT]).findings.map((finding) => finding.kind)).not.toContain("increment");
+  });
+
+  it.each([
+    ["no more work at 8× than at 4×", [200, 200, 400]],
+    ["less work at 8× than at 4×", [300, 200, 400]],
+    ["less work at 16× than at 8×", [100, 200, 150]],
+  ] as const)("fails work that doesn't grow with the input: %s", (_name, work) => {
+    expect(atThreeSizes(work)).toEqual({
+      failed: true,
+      findings: [{ kind: "incrementInvalid", scenario: "a", work }, { kind: "noBaseline", scenario: "a" }],
+    });
+  });
+
+  it("fails a measured scenario without a count at 4×", () => {
+    const result = verdictAt(counts({ a: [200, 400], b: [200, 400] }), undefined, { b: 100 });
+    expect(result.failed).toBe(true);
+    expect(result.findings).toEqual([
+      { kind: "incrementInvalid", scenario: "a", work: [Number.NaN, 200, 400] },
+      { kind: "noBaseline", scenario: "a" },
+      { kind: "noBaseline", scenario: "b" },
+    ]);
+  });
+
+  it("is checked against a baseline from another Node or Valgrind too", () => {
+    const other = { node: "v24.20.0", valgrind: "valgrind-3.26.0" };
+    expect(verdictAt(counts({ a: [64, 256] }), counts({ a: [64, 256] }, other), { a: 16 }).findings.map((finding) => finding.kind)).toEqual([
+      "otherEnvironment",
+      "growth",
+      "increment",
+    ]);
+  });
+
+  it("is checked beside the budget of a scenario with a baseline", () => {
+    expect(verdictAt(counts({ a: [1080, 1160] }), counts({ a: [1080, 1160] }), { a: 1060 })).toEqual({
+      failed: true,
+      findings: [{ kind: "increment", scenario: "a", ratio: 4 }],
+    });
+  });
+});
+
+describe("--update", () => {
+  const finding = (kind: Finding["kind"]): Finding =>
+    kind === "growth"
+      ? { kind, scenario: "a", growth: 3 }
+      : kind === "increment"
+        ? { kind, scenario: "a", ratio: 4 }
+        : kind === "incrementInvalid"
+          ? { kind, scenario: "a", work: [200, 200, 400] }
+          : kind === "cheaper"
+            ? { kind, scenario: "a", size: 8, change: -0.1 }
+            : { kind: "noBaseline", scenario: "a" };
+
+  it("is refused on growth and on either increment finding", () => {
+    for (const kind of ["growth", "increment", "incrementInvalid"] as const) expect(updateBlockers([finding(kind)])).toEqual([finding(kind)]);
+  });
+
+  it("is not refused on findings the update resolves", () => {
+    expect(updateBlockers([finding("cheaper"), finding("noBaseline")])).toEqual([]);
+  });
+
+  it("writes only node, valgrind and the counts at 8× and 16×, sorted by scenario", () => {
+    const text = baselineJson(counts({ b: [300, 600], a: [100, 200] }));
+    expect(text.endsWith("}\n")).toBe(true);
+    const written = JSON.parse(text) as Record<string, unknown>;
+    expect(Object.keys(written)).toEqual(["node", "valgrind", "work"]);
+    expect(written).toEqual({ ...env, work: { a: [100, 200], b: [300, 600] } });
+    expect(Object.keys(written.work as object)).toEqual(["a", "b"]);
   });
 });
 

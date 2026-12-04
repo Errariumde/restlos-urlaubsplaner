@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 import { svelte } from "@sveltejs/vite-plugin-svelte";
-import { defineConfig } from "vite";
+import { configDefaults, defineConfig } from "vitest/config";
 import { viteSingleFile } from "vite-plugin-singlefile";
 import { restlos, restlosGallery } from "./scripts/build/vite-restlos.ts";
 
@@ -13,6 +13,8 @@ export default defineConfig(({ mode }) => {
   const gallery = mode === "gallery";
   return {
     plugins: [svelte(), viteSingleFile(), ...(gallery ? restlosGallery() : restlos())],
+    // Plain `vitest run`: the defaults plus the Nix flake inputs in .direnv/ and the Playwright specs in e2e/.
+    test: { exclude: [...configDefaults.exclude, ".direnv/**", "e2e/**"] },
     build: {
       target: "firefox153",
       // Everything is inlined, so the modulepreload polyfill (which calls fetch) has nothing to do.
