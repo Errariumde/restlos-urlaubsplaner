@@ -287,7 +287,9 @@ test.describe("on a phone", () => {
     await more.click();
     await page.getByRole("dialog", { name: "Weitere Optionen" }).getByRole("button", { name: "Kalenderquellen…" }).click();
     await expect(title(page)).toBeFocused();
-    // The add buttons come first, then each collapsed row: its checkbox, then "Bearbeiten".
+    // The title row's "?" comes first, then the add buttons, then each collapsed row: its checkbox, then "Bearbeiten".
+    await page.keyboard.press("Tab");
+    await expect(button(page, "Hilfe zu „Kalenderquellen“")).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(button(page, "Aus iCal-Datei…")).toBeFocused();
     await page.keyboard.press("Tab");
@@ -891,6 +893,9 @@ test.describe("a calendar file of restlos in Urlaub aus anderem Plan…", () => 
     await expect(refusal(page)).toHaveText(NOT_OWN("kmk.ics"));
     await expect(refusal(page)).toBeFocused();
     await expect(refusalIcsButton(page)).toHaveAccessibleDescription(NOT_OWN("kmk.ics"));
+    // "Mehr dazu" comes first, then the way to the iCal import.
+    await page.keyboard.press("Tab");
+    await expect(button(page, "Mehr dazu: Abgelehnte Dateien")).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(refusalIcsButton(page)).toBeFocused();
     await page.keyboard.press("Enter");

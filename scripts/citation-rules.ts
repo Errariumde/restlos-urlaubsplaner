@@ -166,6 +166,8 @@ export function checkCitations(files: readonly TextFile[]): string[] {
         const target = hash === -1 ? link : link.slice(0, hash);
         const anchor = hash === -1 ? undefined : decode(link.slice(hash + 1));
         if (target === "") {
+          // A user page's `{#anchor}` isn't a GitHub slug; the help check resolves its same-page anchors.
+          if (path.startsWith("docs/user/")) continue;
           if (anchor !== undefined && !slugsOf(path).has(anchor)) report(match.index, `${path} has no heading with the anchor #${anchor}; cite an existing heading`);
           continue;
         }

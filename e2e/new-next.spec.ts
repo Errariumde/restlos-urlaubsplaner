@@ -107,7 +107,8 @@ test("the page has the focus on its heading, the period a year later and an empt
   await expect(allowance(page)).toHaveAccessibleDescription(
     `Im Plan Jan – Dez 2027 hattest du 30 Tage, davon sind ${remaining ?? ""} übrig. Gib dein Kontingent für den neuen Zeitraum ein: deinen Jahresurlaub, plus Resturlaub, wenn er übertragen wird.`,
   );
-  await expect(dialog(page).getByRole("button")).toHaveText(["Abbrechen", "Zurück", "Plan anlegen"]);
+  // The first button is the title row's "?", an icon button without text.
+  await expect(dialog(page).getByRole("button")).toHaveText(["", "Abbrechen", "Zurück", "Plan anlegen"]);
   // Without a shared month the box is unchecked and disabled.
   await expect(include(page)).not.toBeChecked();
   await expect(include(page)).toBeDisabled();
@@ -212,7 +213,7 @@ test("a left-out leave holds the plan back with a warning until Ohne diesen Urla
   const warning = dialog(page).getByRole("alert");
   await expect(warning).toHaveText(LEFT_SOURCE_DAYS);
   await expect(warning).toBeFocused();
-  await expect(dialog(page).getByRole("button")).toHaveText(["Abbrechen", "Zurück", "Ohne diesen Urlaub anlegen"]);
+  await expect(dialog(page).getByRole("button")).toHaveText(["", "Abbrechen", "Zurück", "Ohne diesen Urlaub anlegen"]);
   // The warning sits above the actions, after the fields.
   const [box, alertBox] = await Promise.all([include(page).boundingBox(), warning.boundingBox()]);
   expect(alertBox!.y).toBeGreaterThan(box!.y);
@@ -220,7 +221,7 @@ test("a left-out leave holds the plan back with a warning until Ohne diesen Urla
   // A change of the period drops the held plan.
   await radio(page, "Kalenderjahr").check();
   await expect(warning).toHaveCount(0);
-  await expect(dialog(page).getByRole("button")).toHaveText(["Abbrechen", "Zurück", "Plan anlegen"]);
+  await expect(dialog(page).getByRole("button")).toHaveText(["", "Abbrechen", "Zurück", "Plan anlegen"]);
   await radio(page, "Kalenderjahr mit Januar danach").check();
   await button(page, "Plan anlegen").click();
   await expect(warning).toBeFocused();
@@ -235,7 +236,7 @@ test("a left-out leave holds the plan back with a warning until Ohne diesen Urla
   expect(await sent()).toBe(3);
   await allowance(page).fill("25");
   await expect(warning).toHaveCount(0);
-  await expect(dialog(page).getByRole("button")).toHaveText(["Abbrechen", "Zurück", "Plan anlegen"]);
+  await expect(dialog(page).getByRole("button")).toHaveText(["", "Abbrechen", "Zurück", "Plan anlegen"]);
   await button(page, "Plan anlegen").click();
   await expect(warning).toBeFocused();
   expect(await sent()).toBe(4);

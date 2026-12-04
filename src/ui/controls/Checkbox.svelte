@@ -14,13 +14,17 @@ SPDX-License-Identifier: EUPL-1.2
     ariaDisabled?: boolean;
     /** The ids of the texts that describe the box, such as an explanation below it, for `aria-describedby`. */
     describedby?: string | undefined;
+    /** The keys that switch it, for `aria-keyshortcuts` (`ariaKeyshortcuts` in src/ui/state/shortcut-table.ts). */
+    keyshortcuts?: string | undefined;
+    /** The hover title of the whole label, apart from the name, such as the key that switches it ("K"). */
+    title?: string | undefined;
     /** The `<input>`, for the owner's focus. */
     element?: HTMLInputElement | undefined;
     /** An id for the label's text, so another control's name can name it (`aria-labelledby`). */
     labelId?: string | undefined;
   }
 
-  let { label, checked, mixed = false, onchange, disabled = false, ariaDisabled = false, describedby, element = $bindable(), labelId }: Props = $props();
+  let { label, checked, mixed = false, onchange, disabled = false, ariaDisabled = false, describedby, keyshortcuts, title, element = $bindable(), labelId }: Props = $props();
 
   /**
    * Fully controlled: a click only asks the owner. The box then shows `checked` as the owner left it (a
@@ -41,8 +45,8 @@ SPDX-License-Identifier: EUPL-1.2
 </script>
 
 <!-- A native checkbox (docs/dev/en/reference/controls.md, "Settings switches"): the browser draws the check mark, the label makes the whole text clickable. -->
-<label class="checkbox">
-  <input bind:this={element} type="checkbox" {checked} indeterminate={mixed} {disabled} aria-disabled={ariaDisabled ? "true" : undefined} aria-describedby={describedby} onclick={click} onchange={change} />
+<label class="checkbox" {title}>
+  <input bind:this={element} type="checkbox" {checked} indeterminate={mixed} {disabled} aria-disabled={ariaDisabled ? "true" : undefined} aria-describedby={describedby} aria-keyshortcuts={keyshortcuts} onclick={click} onchange={change} />
   <span id={labelId}>{label}</span>
 </label>
 

@@ -26,6 +26,7 @@ SPDX-License-Identifier: EUPL-1.2
   import { app } from "../state/app.svelte.ts";
   import { shortcut } from "../state/keys.ts";
   import { settings } from "../state/settings.svelte.ts";
+  import { takesText } from "../state/text-input.ts";
   import { today as todayNow } from "../state/today.ts";
   import { belowRem } from "../state/width.ts";
   import Toolbar from "./Toolbar.svelte";
@@ -245,15 +246,6 @@ SPDX-License-Identifier: EUPL-1.2
   /** Only the request that is shown closes it: a popover replaced by the next one reports its close late. */
   function closeDetail(request: DetailRequest): void {
     if (detail === request) detail = undefined;
-  }
-
-  /** Text fields keep their letters; checkboxes and radio buttons are not text input. */
-  const NOT_TEXT = new Set(["button", "submit", "reset", "range", "color", "file", "image", "checkbox", "radio"]);
-
-  function takesText(target: EventTarget | null): boolean {
-    if (!(target instanceof HTMLElement)) return false;
-    if (target.isContentEditable || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
-    return target instanceof HTMLInputElement && !NOT_TEXT.has(target.type);
   }
 
   function onkeydown(event: KeyboardEvent): void {

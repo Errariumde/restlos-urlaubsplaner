@@ -43,3 +43,18 @@ class Modals {
 }
 
 export const modals = new Modals();
+
+/**
+ * Hides the open popovers before `dialog` opens with `showModal()`, which hides them too: WebKit then fires no
+ * `beforetoggle` or `toggle`, so a `Popover` would keep its layer for the key `?` and its owner would not hear of the
+ * close. `hidePopover()` fires both in every browser, and gives the focus back to the element that had it before the
+ * popover opened, so call it before reading the focus to return to. A popover that holds the dialog stays open, as
+ * `showModal()` keeps it.
+ */
+export function hidePopoversBefore(dialog: HTMLDialogElement): void {
+  for (const popover of document.querySelectorAll<HTMLElement>(":popover-open")) {
+    // Hiding a popover hides the popovers it holds or opened, so each one is checked again.
+    if (popover.contains(dialog) || !popover.matches(":popover-open")) continue;
+    popover.hidePopover();
+  }
+}

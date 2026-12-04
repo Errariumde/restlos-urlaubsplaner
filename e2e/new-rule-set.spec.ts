@@ -98,7 +98,7 @@ test.describe("plain Open of a rule set", () => {
     await openApp(page);
     await openThroughInput(page, RULE_SET);
     await expect(openDialog(page)).toContainText(NOTICE);
-    await expect(openDialog(page).getByRole("button")).toHaveText(["Abbrechen", "Plan damit anlegen"]);
+    await expect(openDialog(page).getByRole("button")).toHaveText(["", "Abbrechen", "Plan damit anlegen"]);
     await expect(button(page, "Plan damit anlegen")).toBeFocused();
     await button(page, "Abbrechen").click();
     await expect(openDialog(page)).toBeHidden();
@@ -135,7 +135,7 @@ test.describe("plain Open of a rule set", () => {
     await openThroughInput(page, RULE_SET_WITH_ERROR);
     await expect(openDialog(page).getByRole("heading", { name: "Fehler (1)" })).toBeVisible();
     await expect(openDialog(page)).toContainText(`Die Teile mit einem Fehler werden nicht übernommen. ${NOTICE}`);
-    await expect(openDialog(page).getByRole("button")).toHaveText(["Abbrechen", "Plan ohne diese Teile anlegen"]);
+    await expect(openDialog(page).getByRole("button")).toHaveText(["", "Abbrechen", "Plan ohne diese Teile anlegen"]);
     await expect(button(page, "Abbrechen")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(openDialog(page)).toBeHidden();
@@ -156,13 +156,13 @@ test.describe("plain Open of a rule set", () => {
       await openApp(page);
       await openThroughInput(page, RULE_SET);
       await expect(openDialog(page)).toContainText(NOTICE_EN);
-      await expect(openDialog(page).getByRole("button")).toHaveText(["Cancel", "Create a plan from it"]);
+      await expect(openDialog(page).getByRole("button")).toHaveText(["", "Cancel", "Create a plan from it"]);
       await page.keyboard.press("Escape");
       await expect(openDialog(page)).toBeHidden();
 
       await openThroughInput(page, RULE_SET_WITH_ERROR);
       await expect(openDialog(page)).toContainText(`The parts with an Error aren't taken over. ${NOTICE_EN}`);
-      await expect(openDialog(page).getByRole("button")).toHaveText(["Cancel", "Create a plan without these parts"]);
+      await expect(openDialog(page).getByRole("button")).toHaveText(["", "Cancel", "Create a plan without these parts"]);
       await page.keyboard.press("Escape");
       await expect(openDialog(page)).toBeHidden();
 
@@ -173,7 +173,7 @@ test.describe("plain Open of a rule set", () => {
       await fromRuleSet.click();
       await (await chooser).setFiles(jsonFile("test.urlaub.json", await exampleText(page)));
       await expect(openDialog(page)).toContainText("This file is a plan file, not a rule set. To open it, choose “Open file”.");
-      await expect(openDialog(page).getByRole("button")).toHaveText(["Back", "Choose another file…"]);
+      await expect(openDialog(page).getByRole("button")).toHaveText(["", "Back", "Choose another file…"]);
       await expectNoPageProblems(page);
     });
   });
@@ -245,7 +245,7 @@ test.describe("within a New run", () => {
     let picker = await pickFromWays(page);
     await picker.setFiles(plan);
     await expect(openDialog(page)).toContainText(NOT_RULE_SET_MAIN);
-    await expect(openDialog(page).getByRole("button")).toHaveText(["Zurück", "Andere Datei wählen…"]);
+    await expect(openDialog(page).getByRole("button")).toHaveText(["", "Zurück", "Andere Datei wählen…"]);
     await expect(button(page, "Andere Datei wählen…")).toBeFocused();
     await expectChangedPlan(page);
 
@@ -424,7 +424,8 @@ test.describe("the rule set's steps", () => {
     await expect(newDialog(page)).not.toContainText("Das Regelwerk ändert die Arbeitswoche");
     await expect(weekday(page, "Freitag").getByRole("radio", { name: "ganz" })).toBeChecked();
     await expect(newDialog(page).getByRole("combobox")).toHaveCount(0);
-    await expect(newDialog(page).getByRole("button")).toHaveText(["Abbrechen", "Zurück", "Weiter"]);
+    // The first button is the title row's "?", an icon button without text.
+    await expect(newDialog(page).getByRole("button")).toHaveText(["", "Abbrechen", "Zurück", "Weiter"]);
 
     await nextStep(page).click();
     await expect(stepHeading(page, "Schritt 2 von 2: Zeitraum und Kontingent")).toBeFocused();

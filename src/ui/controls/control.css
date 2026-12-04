@@ -79,6 +79,29 @@
     padding: 0;
   }
 
+  /* A button with the look of a muted link, for a way aside from the area's buttons, such as the start screen's
+     "Neu hier? Erste Schritte" (docs/dev/en/reference/controls.md, "Buttons"). It keeps the controls' height and focus
+     outline, without their border, fill and bottom edge. */
+  .control.link,
+  .control.link:hover:not(:disabled, [aria-disabled="true"]),
+  [data-force="hover"] .control.link:not(:disabled, [aria-disabled="true"]),
+  .control.link:active:not(:disabled, [aria-disabled="true"]),
+  [data-force="active"] .control.link:not(:disabled, [aria-disabled="true"]) {
+    padding-inline: var(--space-1);
+    border-color: transparent;
+    background: none;
+    color: var(--r-text-muted);
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+    /* A long text or a large text size wraps instead of running past a narrow screen. */
+    white-space: normal;
+  }
+
+  .control.link:hover:not(:disabled, [aria-disabled="true"]),
+  [data-force="hover"] .control.link:not(:disabled, [aria-disabled="true"]) {
+    text-decoration-thickness: 2px;
+  }
+
   /* The form fields Select, TextField and RadioGroup (docs/dev/en/reference/controls.md, "Form fields"): the
      label above the field, the hint and the error below it. The field has the controls' border, radius and
      fill, without the darker bottom edge, which marks what can be pressed. */

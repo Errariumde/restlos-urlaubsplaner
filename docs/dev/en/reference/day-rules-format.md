@@ -7,6 +7,8 @@ SPDX-License-Identifier: CC-BY-4.0
 
 Reference for people who write day rules by hand, for example in the `rules` list of a plan file or a rule set (the files themselves are described in [Plan files and rule sets](file-format.md); calendar-source entries use the same `match`). A day rule says that on certain days the required work is lower, is a fixed value, or that part of the day is taken as leave automatically. The TypeScript shape is `DayRule` in `src/engine/counting/types.ts`; `ruleDays` in `src/engine/counting/match.ts` finds the days a rule matches, and `dayRuleWarnings` in `src/engine/counting/warnings.ts` reports likely mistakes. Dates are always written as ISO dates (`"2027-03-13"`) and fields have names; there is no text syntax such as `"12-31"`.
 
+In the app, only New's 24 and 31 December box makes day rules ([Working time](new-plan.md#working-time)), and a plan from a rule set or for the next period takes those of its basis. No dialog edits a day rule: Plan settings leaves them alone ([Form](plan-settings.md#form)), and rule sets can't be edited ([Rule sets](file-operations.md#rule-sets)). Every other day rule is written by hand.
+
 ## Top level
 
 The Required column means what it means in [Plan files and rule sets](file-format.md#required-and-optional).
@@ -21,7 +23,7 @@ The Required column means what it means in [Plan files and rule sets](file-forma
 | `label` | no | Name of the rule, up to 200 characters: a plain string (`"Silvester"`) or a map from language code to text (`{ "de": "Silvester", "en": "New Year's Eve" }`), see [Texts](file-format.md#texts). Only shown, never interpreted. |
 | `note` | no | Explanation shown with the rule, up to 2000 characters, a plain string or a language map like `label`: for example what the rule's basis says that the rule can't express. Only shown, never interpreted. |
 | `references` | no | List of keys of the contract's `references` that the rule is based on (`["betrvg"]`), see [References](file-format.md#references). A key the contract doesn't have is dropped when the file is read. |
-| `origin` | no | ID of the rule set the rule was copied from; exists only in plan files, never in a rule set. Set by the app; "Update rules from rule set" uses it to tell copied rules from the plan's own. Leave it out when writing a rule by hand. |
+| `origin` | no | ID of the rule set the rule was copied from; exists only in plan files, never in a rule set. Set by the app when a plan is made from a rule set; nothing in the app reads it. Leave it out when writing a rule by hand. |
 
 The app writes the keys in the order given in [Writing](file-format.md#writing). An invalid or over-long `label`, `note` or `references` is dropped when the file is read; the rule is kept.
 
@@ -61,13 +63,13 @@ If several layers give the same lowest required work on a day, the first of them
 
 ## Warnings
 
-`dayRuleWarnings(rule)` returns codes with the rule ID. The rule dialog shows them while a rule is edited; after a file is opened, `checkRules` lists them for every rule and match entry ([Checking](file-format.md#checking)). They are warnings, not errors: a rule with a warning is still valid.
+`dayRuleWarnings(rule)` returns codes with the rule ID. No dialog edits a rule, so they show after a file is opened: `checkRules` lists them for every rule and match entry ([Checking](file-format.md#checking)), in the open dialog's list and under "Hints" in the output of `npm run plan -- <file>`, which doesn't list a rule's dates. They are warnings, not errors: a rule with a warning is still valid.
 
 | Code | When | What to do |
 | --- | --- | --- |
 | `leapYearLength` | A range with `days` and a `fixed` start whose last day moves between years because of 29 February. Example: `from` 27 February, `days` 4 ends on 1 March in leap years and on 2 March otherwise. | Use `to` instead of `days`, so the end is the same calendar day every year. |
-| `mixedRangeEnds` | A range with `to` where exactly one end is a fixed date (`fixed` or `once`) and the other moves (`easter`, `orthodoxEaster`, `weekdayRelative`, `nthWeekday`), in either direction. Example: from Weiberfastnacht (`easter` offset −52) to 1 March. In some years the end can jump into the next year. | Check the dates in the preview for the years that matter, or make both ends move the same way. |
-| `neverApplies` | The rule produces no day in any year of its validity. Example: a `once` date outside `validFrom`/`validUntil`, or `weekdays: ["mon"]` on a range that only ever covers Easter Sunday. | Check the dates in the preview; remove the rule or correct the validity or filter. |
+| `mixedRangeEnds` | A range with `to` where exactly one end is a fixed date (`fixed` or `once`) and the other moves (`easter`, `orthodoxEaster`, `weekdayRelative`, `nthWeekday`), in either direction. Example: from Weiberfastnacht (`easter` offset −52) to 1 March. In some years the end can jump into the next year. | Check the dates for the years that matter in the calendar of a plan with the rule, or make both ends move the same way. |
+| `neverApplies` | The rule produces no day in any year of its validity. Example: a `once` date outside `validFrom`/`validUntil`, or `weekdays: ["mon"]` on a range that only ever covers Easter Sunday. | Check the dates in the calendar of a plan with the rule; remove the rule or correct the validity or filter. |
 
 A rule that matches nothing within the period of one plan, or one that changes nothing on a matched day ("at most ½" on a Sunday), is not reported: rule sets span many years.
 

@@ -64,6 +64,7 @@ const COMMON = [
   { role: "button", key: "toolbar.mode.auto" },
   { role: "button", key: "toolbar.language.de" },
   { role: "button", key: "toolbar.language.en" },
+  { role: "button", key: "help.name" },
 ] as const;
 
 test.describe("at 375 px in en-XA", () => {

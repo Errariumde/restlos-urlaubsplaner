@@ -302,7 +302,7 @@ Plan files only. Keys in the order the app writes them:
 | `overrides` | no, `[]` | Manual changes of the required work on single dates, at most 2000 entries. |
 | `notes` | no, `[]` | Notes, at most 2000 entries. |
 
-Each list has at most one entry per date and is sorted by date. The three lists are independent: removing leave never removes a note. Overrides are personal and therefore in the plan, never in the contract; a company-wide single date is a day rule with a `once` date.
+Each list has at most one entry per date and is sorted by date. The three lists are independent: removing leave never removes a note. Overrides are personal and therefore in the plan, never in the contract; a company-wide single date is a day rule with a `once` date. No control of the app writes an override; the day detail shows it as a reason ([Day detail](day-detail.md)).
 
 | Entry | Key | Required | Meaning |
 | --- | --- | --- | --- |

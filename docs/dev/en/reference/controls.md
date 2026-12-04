@@ -7,7 +7,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 The controls are the app's own Svelte components in `src/ui/controls/`. The app uses no component library, no icon package and no CSS framework. It has no date picker: days are chosen in the calendar. The reasons are in [UI principles](../explanation/ui-principles.md#why).
 
-The UI shows no control for a feature that isn't built: no disabled placeholder and no button that does nothing. The start screen has only the language switch, "Settings…", "New plan", "Open file" and "View example" ([Start screen](start-screen.md)), and the overdraft line has no "Change allowance" ([Overdraft](allowance-display.md#overdraft)).
+The UI shows no control for a feature that isn't built: no disabled placeholder and no button that does nothing. Apart from the controls of the recovery copies, the start screen has only the language switch, "Settings…", "Help", "New plan", "Open file", "View example" and "New here? Getting started" ([Start screen](start-screen.md)), and the overdraft line has no "Change allowance" ([Overdraft](allowance-display.md#overdraft)).
 
 ## Styles
 
@@ -63,9 +63,11 @@ The contrast of the border is under [Contrast](colors.md#contrast), the focus ou
 - **Pressing:** while a control is pressed (`:active`), its bottom edge has the border colour.
 - **Icon and text:** `Button` with `icon` shows that [icon](#icons) before its text. The text stays the button's name.
 - **Description:** `Button` with `describedby` sets `aria-describedby` to that id, such as the warnings that "Übernehmen" ("Apply") names in the [Plan settings](plan-settings.md#warnings) dialog.
+- **Keys:** `Button`, `IconButton` and `Checkbox` with `keyshortcuts` set `aria-keyshortcuts`, and `Segmented` sets it on its group. `Button` and `Checkbox` with `title` set the hover title, on the button or on the checkbox's whole label. The toolbar's values are under [Keys on the controls](keyboard-shortcuts.md#keys-on-the-controls).
 - **Name:** `Button` with `label` sets `aria-label`, for a name that says more than the text and contains it, such as "„Kita“ bearbeiten" ("Edit “Kita”") on a "Bearbeiten" ("Edit") button of the [Kalenderquellen](calendar-sources.md#rows) dialog.
 - **Submit button:** `Button` with `type="submit"` submits its form. With `form`, the id of that form, it may sit outside the form, as the primary button of the New dialog does among the dialog's buttons.
 - **Primary button:** `Button` with `variant="primary"` is filled with `--r-primary`, `--r-primary-hover` on hover, with text in `--r-on-primary` ([Primary action colour](colors.md#primary-action-colour)). It keeps the border and the bottom edge.
+- **Link look:** `Button` with `variant="link"` keeps the class `control`, its height, its tap target and its focus outline, but has no border, fill or bottom edge. Its text is muted (`--r-text-muted`) and underlined, with a 2px underline on hover. Its text wraps. It is for a way aside from the area's buttons that opens something in place, not a page: the start screen's "Neu hier? Erste Schritte" ("New here? Getting started", [Start screen](start-screen.md#start-screen)).
 - **Pressed toggle:** a control with `aria-pressed="true"` is filled with `--r-primary`, `--r-primary-hover` on hover, with text in `--r-on-primary`. It keeps the border, its bottom edge has the border colour, and a 1px ring in `--r-on-primary` lies inside the border.
 - **Disabled:** a disabled control has an opacity of 0.5, its bottom edge has the border colour, and hover and pressing do not change it. A control with `aria-disabled="true"` looks the same.
 - **Unavailable for a moment:** a button that is unavailable only for a moment, such as the add buttons of the [Kalenderquellen](calendar-sources.md#dialog) dialog while a picked file is read or "Importieren…" ("Import…") of the [settings dialog](settings.md#export-and-import), is `Button` with `ariaDisabled`: it sets `aria-disabled="true"`, ignores clicks and keeps the focus. A button that stays unavailable uses `disabled`, which takes it out of the Tab order.
@@ -75,7 +77,7 @@ The contrast of the border is under [Contrast](colors.md#contrast), the focus ou
 
 ## Wide toolbar
 
-The wide toolbar (`src/ui/screens/Toolbar.svelte`) holds its controls in four groups, in this order:
+The wide toolbar (`src/ui/screens/Toolbar.svelte`) holds its controls in five groups, in this order:
 
 | Group | Controls |
 | --- | --- |
@@ -83,6 +85,7 @@ The wide toolbar (`src/ui/screens/Toolbar.svelte`) holds its controls in four gr
 | view | the view switch, "Kalenderwochen" ("Calendar weeks"), "Nach Wochentag ausrichten" ("Align by weekday") |
 | edit | "Auswählen" ("Select") when it shows, "Rückgängig" ("Undo"), "Wiederholen" ("Redo") |
 | settings | the mode switch, the language switch |
+| help | "Hilfe" ("Help", `help.name`), a `Button` with the icon `help`, which opens the [help](help.md#entry-points) on its Contents page |
 
 - **Wrap:** the toolbar wraps only between groups. Each group is one flex item as wide as its controls, so it moves to the next row whole.
 - **A group wider than the bar** wraps inside, so no control runs out of the bar.
@@ -114,7 +117,7 @@ The compact toolbar has no groups ([More menu](#more-menu)).
 - **Form:** like the [More menu](#more-menu), a bottom sheet when the primary pointer is coarse, a popover at "Datei" otherwise. Escape closes it, and the focus goes back to "Datei".
 - **Content:** plain buttons, no menubar and no `role="menu"` ([Settings switches](#settings-switches)): "Neuer Plan…" ("New plan…", `toolbar.newPlan`), which runs [New](file-operations.md#new), "Speichern unter" ("Save as", `toolbar.saveAs`), which runs [Save as](file-operations.md#save-as), "Als Kalenderdatei exportieren…" ("Export as calendar file…", `toolbar.exportIcs`), which opens the [dialog of the calendar file](calendar-file.md#the-dialog), "Drucken…" ("Print…", `toolbar.print`), which opens the [print dialog](print.md#the-print-dialog), and "Datei schließen" ("Close file", `toolbar.close`), which runs [Close](file-operations.md#close). Last, "Einstellungen…" ("Settings…", `settings.open`) opens the [settings dialog](settings.md), set apart from them by a gap twice the menu's own.
 - **A command's click** closes the menu first, gives the focus to "Datei" and runs the command inside the same click, with "Datei" as the opener.
-- **Compact toolbar:** there is no File menu. Its file commands are at the top of the More menu, and "Einstellungen…" is its last control.
+- **Compact toolbar:** there is no File menu. Its file commands are at the top of the More menu, and "Einstellungen…" is its last control, after "Hilfe".
 - **Narrowing:** when the toolbar becomes compact, the File menu closes, and it stays closed when the toolbar is wide again.
 
 ## Plan menu
@@ -137,9 +140,9 @@ The compact toolbar changes the toolbar (`src/ui/screens/Toolbar.svelte`):
 - The [Save button](#save-button) stays on the bar as an icon button, its first control.
 - The File menu's "Neuer Plan…" ("New plan…"), the button "Öffnen" ("Open"), and the File menu's "Speichern unter" ("Save as"), "Als Kalenderdatei exportieren…" ("Export as calendar file…"), "Drucken…" ("Print…") and "Datei schließen" ("Close file") move to the top of the More menu, in this order. The Plan menu's "Planeinstellungen…" ("Plan settings…") and "Kalenderquellen…" ("Calendar sources…") follow them, in this order, set apart from them by a gap twice the menu's own. A click on "Neuer Plan…", "Speichern unter", "Als Kalenderdatei exportieren…", "Drucken…", "Datei schließen", "Planeinstellungen…" or "Kalenderquellen…" closes the menu, gives the focus to "Mehr" ("More") and runs its command with "Mehr" as the opener, as "Öffnen" does.
 - The checkboxes "Kalenderwochen" ("Calendar weeks") and "Nach Wochentag ausrichten" ("Align by weekday"), the mode switch and the language switch move into the More menu.
-- "Einstellungen…" ("Settings…"), which opens the [settings dialog](settings.md), is the last control of the More menu, set apart by the same gap. Its click closes the menu and gives the focus to "Mehr", the opener.
+- "Hilfe" ("Help", `help.name`) and "Einstellungen…" ("Settings…") are the last controls of the More menu, in this order, set apart by the same gap. "Hilfe" opens the [help](help.md#entry-points) on its Contents page, and "Einstellungen…" the [settings dialog](settings.md). A click on either closes the menu and gives the focus to "Mehr", the opener.
 - "Rückgängig" ("Undo") and "Wiederholen" ("Redo") stay on the bar, and so does "Auswählen" ("Select") when it shows ([Touch](calendar-interaction.md#touch)).
-- The icon button "Mehr" ("More") at the end of the bar opens and closes the menu. It is pressed (`aria-pressed="true"`) while the menu is open.
+- The icon button "Mehr" ("More"), showing three dots (`more`), at the end of the bar opens and closes the menu. It is pressed (`aria-pressed="true"`) while the menu is open.
 
 The More menu is a dialog named "Weitere Optionen" ("More options"). Each time it opens, it takes one of two forms:
 
@@ -208,7 +211,7 @@ The form fields are three components in `src/ui/controls/`, each around a native
 
 ## Icons
 
-The icons are 15 SVG files from Lucide in `src/ui/icons/`, copied from lucide-static 1.60.0. `ICON_FILES` in `src/ui/icons/names.ts` names the file behind each icon:
+The icons are 16 SVG files from Lucide in `src/ui/icons/`, copied from lucide-static 1.60.0. `ICON_FILES` in `src/ui/icons/names.ts` names the file behind each icon:
 
 | Icon | File |
 | --- | --- |
@@ -223,6 +226,7 @@ The icons are 15 SVG files from Lucide in `src/ui/icons/`, copied from lucide-st
 | `more` | `ellipsis.svg` |
 | `open` | `folder-open.svg` |
 | `save` | `save.svg` |
+| `help` | `circle-help.svg` |
 
 - **Build:** `src/ui/icons/index.ts` imports each file as text. `parseIcon` in `src/ui/icons/parse.ts` turns it into data when the module loads. It accepts only Lucide's root attributes and the shapes `path`, `circle`, `rect`, `line` and `polyline` with their geometry attributes, and throws on anything else. A unit test checks that the folder holds exactly the listed files (`tests/ui/icons/parse.test.ts`).
 - **Rendering:** `src/ui/controls/Icon.svelte` renders the data as SVG elements, 1.25rem square, stroked in `currentColor`. The icon is hidden from assistive technology (`aria-hidden="true"`); the control around it carries the name.
@@ -236,21 +240,29 @@ The app's dialogs are three components, each with an accessible name of its own.
 **Popover** (`src/ui/controls/Popover.svelte`): an element with `popover="auto"` and `role="dialog"` next to an anchor element.
 
 - `showPopover()` opens it, with the anchor as its source.
-- CSS anchor positioning places it below the anchor at its inline start, and flips it when there is no room. A browser without `position-area` places it below the anchor by script, inside the window.
+- CSS anchor positioning places it below the anchor at its inline start, and flips it when there is no room.
+- A script places it instead in a browser without `position-area`, and, until the popover closes, once the CSS placement leaves it partly outside the window: when neither side has room, after a scroll, and in WebKit on a page that scrolls.
+- The script puts it below the anchor, or above it when only there is room, at least `--space-1` from the window's edges. It follows scrolling, the window's size and the popover's own size.
+- A popover taller than the window keeps its top at that distance and runs past the window's bottom; its content doesn't scroll. Issue 0088 (dialogs at 200 % text on a phone's width) records this for the More menu.
 - It does not shade the page.
-- On opening, the focus goes to the first enabled control in it, else to the popover.
+- On opening, the focus goes to the first enabled control in it outside an element marked `data-help-button`, such as the day detail's "?", else to the popover.
 - Escape and a click outside close it. The focus then goes back to the anchor when it was inside the popover or nowhere.
+- While it is open, it is a layer for the key `?`, with `help` as its target, or none ([The key `?`](help.md#the-key-)). Its anchor is the layer's opener: the help's opening closes the popover, so the focus goes to the anchor when the help closes.
 
 **Sheet** (`src/ui/controls/Sheet.svelte`): a modal `<dialog>` at the bottom of the window, as wide as the window and at most 85 % of its height.
 
-- `showModal()` opens it. The page behind it is shaded and inert.
+- `showModal()` opens it. The page behind it is shaded and inert. Open popovers close first, with `hidePopover()`, which fires their toggle events in every browser; WebKit's `showModal()` closes them without these events. A popover that holds the sheet stays open.
 - It has the icon button "Schließen" ("Close"). On opening, the focus goes to its first focusable element, that button.
 - Escape, "Schließen" and a press that starts and ends on the shade close it. The focus then goes back to the element that opened it.
+- While it is open, it is a layer for the key `?`, with `help` as its target, or none ([The key `?`](help.md#the-key-)).
 
 **Dialog** (`src/ui/controls/Dialog.svelte`): a modal `<dialog>` in the middle of the window, at most 40rem wide with at least 1rem of the window on each side, and at most 85 % of the window's height. Its title is a level-2 heading and its accessible name. With `describedby`, the elements of those ids inside the dialog are its description (`aria-describedby`), read when it opens, such as the New dialog's line naming a rule set. The content scrolls between the title and the buttons at the end. With `footer`, what it renders stays in view directly above the buttons, outside the scrolling content, and takes no space while it renders nothing; the Plan settings dialog keeps its warnings there, and the settings dialog its live line and the refusal of a file.
 
-- `showModal()` opens it. The page behind it is shaded and inert.
-- On opening, the focus goes to the first enabled button at the end. With `initialFocus`, it goes to that element instead, such as the heading of the New dialog's ways-in page, which has `tabindex="-1"`. With `titleFocus`, the title gets `tabindex="-1"` and takes the focus, as in the Plan settings dialog and the settings dialog.
+- `showModal()` opens it. The page behind it is shaded and inert. Open popovers close first, as for the sheet, before the dialog notes the element that has the focus: the one the popover gave the focus back to.
+- With `help`, a topic and an optional anchor, the title row ends with the "?", an icon button that opens the help there ([Entry points](help.md#entry-points)). While the dialog is open, it is a layer for the key `?` with that target ([The key `?`](help.md#the-key-)); without `help`, a layer without one. `help` is read at the press, so an owner with several pages passes the target of the page that shows.
+- With `nameAs: "label"`, the title is a paragraph at the top of the scrolling content instead of the heading above it. It is still the dialog's name. The content brings its own level-2 heading, as in the [help dialog](help.md#the-dialog).
+- With `scroller` bound, the owner gets the box that scrolls the content, to keep and restore its scroll position, as the help dialog does for "Zurück".
+- On opening, the focus goes to the first enabled button at the end. With `initialFocus`, it goes to that element instead, such as the heading of the New dialog's ways-in page, which has `tabindex="-1"`. With `titleFocus`, the title gets `tabindex="-1"` and takes the focus, as in the Plan settings dialog and the settings dialog. The chosen element carries `autofocus` during the `showModal()` call, so the dialog's own first focus lands on it, and no other element, such as the "?", has the focus before it.
 - While the content is taller than its box, the box is a Tab stop, a `group` named by the title, so keys scroll it. A `ResizeObserver` on the box and its content keeps this up to date.
 - With `scrollCue`, a shadow at the box's top or bottom edge shows while content lies beyond that edge. It is made of backgrounds alone: covers in the dialog's colour that scroll with the content (`background-attachment: local`) hide the shadows at an edge the content reaches. Forced colours drop it.
 - With `page`, the name of the page of a dialog with several, a change scrolls the content to its top, before the owner moves the focus, and counts as a change for a [double press](calendar-interaction.md#double-press). With `pageCounts` false it doesn't count there, as in the open dialog, which names its buttons to that rule itself. The settings dialog uses it for its [import](settings.md#import-page) and [confirmation](settings.md#confirmation-page) pages, the open dialog for its steps.
@@ -272,6 +284,10 @@ The app's dialogs are three components, each with an accessible name of its own.
 | Plan settings dialog | dialog |
 | [settings dialog](settings.md) | dialog |
 | [dialog of the calendar file](calendar-file.md#the-dialog) | dialog |
+
+## More about this button
+
+`MoreButton` (`src/ui/help/MoreButton.svelte`) is a plain `Button` with the text `help.more` ("Mehr dazu", "More about this"), for a note or a refusal. `subject` names what it is about, in its accessible name `help.moreAbout` ("Mehr dazu: {subject}", "More about this: {subject}"). A click opens the help at `target`, a topic and an optional anchor, with the button as the opener ([Entry points](help.md#entry-points)).
 
 ## Fonts
 

@@ -16,6 +16,7 @@ SPDX-License-Identifier: EUPL-1.2
   import PlaceStep from "../files/new/PlaceStep.svelte";
   import WorkingTimeStep from "../files/new/WorkingTimeStep.svelte";
   import type { NewAnswers } from "../files/new-setup.ts";
+  import type { HelpTarget } from "../help/layers.svelte.ts";
   import { formatDate, formatList, formatNumber } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { app } from "../state/app.svelte.ts";
@@ -47,6 +48,8 @@ SPDX-License-Identifier: EUPL-1.2
 
   let { open, opener, onclose }: Props = $props();
 
+  /** The help topic, at its title: the dialog has one page. */
+  const help: HelpTarget = { topic: "plan-settings" };
   const uid = $props.id();
   const formId = `${uid}-form`;
   const warningsId = `${uid}-warnings`;
@@ -305,7 +308,7 @@ SPDX-License-Identifier: EUPL-1.2
   });
 </script>
 
-<Dialog {open} title={i18n.t("plan.settings.title")} onescape={cancel} {opener} titleFocus scrollCue>
+<Dialog {open} title={i18n.t("plan.settings.title")} onescape={cancel} {opener} titleFocus {help} scrollCue>
   {#if stage === "loading"}
     <p role="status">{slow ? i18n.t("new.loading") : ""}</p>
   {:else if stage === "failed"}

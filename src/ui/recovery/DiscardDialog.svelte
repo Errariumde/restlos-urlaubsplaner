@@ -5,6 +5,8 @@ SPDX-License-Identifier: EUPL-1.2
 <script lang="ts">
   import Button from "../controls/Button.svelte";
   import Dialog from "../controls/Dialog.svelte";
+  import type { HelpTarget } from "../help/layers.svelte.ts";
+  import type { HelpAnchor } from "../help/topics.ts";
   import { formatNumber } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import type { RestoreList } from "./restore-list.svelte.ts";
@@ -20,6 +22,8 @@ SPDX-License-Identifier: EUPL-1.2
   let { list, opener }: Props = $props();
 
   const uid = $props.id();
+
+  const help: HelpTarget = { topic: "recovery", anchor: "discard" satisfies HelpAnchor<"recovery"> };
 
   const question = $derived(list.question);
   const all = $derived(question?.kind === "all");
@@ -41,6 +45,7 @@ SPDX-License-Identifier: EUPL-1.2
   onescape={() => list.cancel()}
   {opener}
   returnFocus={list.focus === undefined}
+  {help}
 >
   <p id="{uid}-text">{text}</p>
   {#snippet actions()}

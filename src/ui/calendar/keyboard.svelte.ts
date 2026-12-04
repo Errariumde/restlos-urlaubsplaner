@@ -14,6 +14,7 @@ import type { DayNumber } from "../../engine/days.ts";
 import { i18n } from "../i18n/i18n.svelte.ts";
 import type { app as appState } from "../state/app.svelte.ts";
 import type { LeaveChange } from "../worker/protocol.ts";
+import { calendarKeyOf } from "./action-keys.ts";
 import { navKeyOf, nextDay } from "./grid-nav.ts";
 import { halfDayFits, rangeChanges, toggleDay, type RangeAction } from "./range.ts";
 
@@ -28,14 +29,6 @@ export interface KeyboardOptions {
 function cellOf(node: HTMLElement, target: EventTarget | null): HTMLElement | undefined {
   const cell = target instanceof Element ? target.closest<HTMLElement>("[data-day]") : null;
   return cell !== null && node.contains(cell) ? cell : undefined;
-}
-
-/** The action a key stands for, or undefined. H is matched by the typed letter or, on other layouts, the physical key. */
-function actionKey(event: KeyboardEvent): RangeAction | "toggle" | undefined {
-  if (event.key === " " || event.key === "Spacebar") return "toggle";
-  if (event.key === "Delete" || event.key === "Backspace") return "remove";
-  if (/^[hH]$/.test(event.key) || (!/^[A-Za-z]$/.test(event.key) && event.code === "KeyH")) return "half";
-  return undefined;
 }
 
 /** A Svelte action on the calendar grid. */
@@ -101,9 +94,11 @@ export function calendarKeyboard(node: HTMLElement, initial: KeyboardOptions): {
       focusCell(to);
       return;
     }
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    // Shift means nothing here: it is often still held from growing the selection.
+    const action = calendarKeyOf(event);
+    if (action === undefined) return;
 
-    if (event.key === "Escape") {
+    if (action === "endSelection") {
       if (options.app.selection === undefined) return;
       event.preventDefault();
       event.stopPropagation();
@@ -111,16 +106,13 @@ export function calendarKeyboard(node: HTMLElement, initial: KeyboardOptions): {
       return;
     }
 
-    if (event.key === "Enter" || event.key === "ContextMenu") {
+    if (action === "detail") {
       event.preventDefault();
       event.stopPropagation();
       if (!event.repeat) options.openDetail(from, cell);
       return;
     }
 
-    // Shift means nothing here: it is often still held from growing the selection.
-    const action = actionKey(event);
-    if (action === undefined) return;
     // No page scroll on Space, no letter shortcut on H (MainScreen skips handled keys).
     event.preventDefault();
     event.stopPropagation();

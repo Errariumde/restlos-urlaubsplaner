@@ -74,7 +74,8 @@ test.describe("in English", () => {
     await openThroughInput(page, jsonFile("broken.urlaub.json", INVALID_CORE));
     await expect(dialog(page)).toContainText("A required part of this file is missing or invalid.");
     await expect(dialog(page).getByRole("listitem")).toHaveCount(INVALID_CORE_ERRORS);
-    await dialog(page).getByRole("button", { name: "OK" }).click();
+    // Exact: the title row's "?" is named after the title, which holds "broken".
+    await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
     await expect(dialog(page)).toBeHidden();
     await expect(title(page)).toHaveText("restlos");
     await expectNoPageProblems(page);
@@ -126,7 +127,8 @@ test.describe("in English", () => {
     await expect(dialog(page).getByRole("listitem")).toHaveCount(1);
     await expect(dialog(page)).toContainText("Old closure");
     await expect(dialog(page)).toContainText("This file is a rule set.");
-    await expect(dialog(page).getByRole("button")).toHaveText(["Cancel", "Create a plan from it"]);
+    // The first button is the title row's "?", an icon button without text.
+    await expect(dialog(page).getByRole("button")).toHaveText(["", "Cancel", "Create a plan from it"]);
     await dialog(page).getByRole("button", { name: "Cancel" }).click();
     await expect(dialog(page)).toBeHidden();
     await expect(title(page)).toHaveText("restlos");

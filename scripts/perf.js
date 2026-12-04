@@ -6,16 +6,18 @@
 // count more than 5 % over tests/perf/baseline.json, on a scenario list or baseline whose names don't match
 // (scripts/perf-verdict.ts), and on a run that collected garbage. Part of npm run check.
 // Usage: npm run perf                            the gate
+//        npm run perf -- --no-cache              the gate, even when nothing it measures changed since its last pass
 //        npm run perf -- --update                writes tests/perf/baseline.json (lowering or raising a value
 //                                                needs the maintainer's approval); refuses when growth fails
 //        npm run perf -- --largest-file <path>   writes the worst crafted plan file within the limits (no Valgrind)
 /* global console, process */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { earlyEasterRangesOffWeekday, entriesPlan, fillToLimits } from "../tests/engine/file/shapes.ts";
 import { SCENARIOS } from "../tests/perf/scenarios.ts";
+import { PERF_PASS_FILE, perfInputHash, perfInputs } from "./perf-cache.ts";
 import { BUDGET_TOLERANCE, GROWTH_LIMIT, SIZES, checkScenarios, verdict } from "./perf-verdict.ts";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -42,7 +44,7 @@ const CHILD = [
   "./scripts/ts-hooks.js",
   "scripts/perf-run.js",
 ];
-const USAGE = "Usage: npm run perf [-- --update | -- --largest-file <path>]";
+const USAGE = "Usage: npm run perf [-- --no-cache | -- --update | -- --largest-file <path>]";
 
 const args = process.argv.slice(2);
 
@@ -58,8 +60,9 @@ if (args[0] === "--largest-file") {
   console.log(`perf: wrote ${path} (${String(text.length)} bytes)`);
   process.exit(0);
 }
-const update = args[0] === "--update";
-if (args.length > (update ? 1 : 0)) {
+const update = args.includes("--update");
+const noCache = args.includes("--no-cache");
+if (args.length > Number(update) + Number(noCache)) {
   console.error(USAGE);
   process.exit(1);
 }
@@ -76,6 +79,39 @@ if (version.error !== undefined) {
   process.exit(0);
 }
 const valgrind = version.stdout.split("\n")[0].trim();
+
+// 1a. The record of the last pass: when none of the files the gate loads, nor Node or Valgrind, changed since
+//     then, the counts would be the same, so the gate is skipped. Not with --update or --no-cache, and never in CI.
+//     The inputs are the files the gate's entries import, directly or through other modules, and a fixed list
+//     (scripts/perf-cache.ts). The hash is taken here, before any scenario runs, so a file edited during the run
+//     makes the next run count.
+/** The text of a repository path, or undefined when it is no readable file. */
+function readText(path) {
+  try {
+    return readFileSync(join(ROOT, path), "utf8");
+  } catch {
+    return undefined;
+  }
+}
+/** The hash of the gate's inputs. */
+function inputHash() {
+  const files = perfInputs(readText).map((path) => ({ path, bytes: readFileSync(join(ROOT, path)) }));
+  return perfInputHash(files, { node: process.version, valgrind });
+}
+/** The hash of the last pass, or undefined without a readable record. */
+function storedHash() {
+  try {
+    const record = JSON.parse(readFileSync(join(ROOT, PERF_PASS_FILE), "utf8"));
+    return typeof record?.hash === "string" ? record.hash : undefined;
+  } catch {
+    return undefined;
+  }
+}
+const hash = update ? undefined : inputHash();
+if (!noCache && !process.env.CI && hash !== undefined && storedHash() === hash) {
+  console.log(`perf: nothing it measures changed since its last pass (${hash.slice(0, 12)}), skipped; \`npm run perf -- --no-cache\` runs it`);
+  process.exit(0);
+}
 
 const millions = (count) => `${(count / 1e6).toFixed(1)} M`;
 const percent = (change) => {
@@ -263,6 +299,12 @@ async function gate(dir) {
 const dir = mkdtempSync(join(tmpdir(), "restlos-perf-"));
 try {
   process.exitCode = await gate(dir);
+  // 8a. A pass is recorded with the hash taken before the run; a failing run or --update writes nothing.
+  if (process.exitCode === 0 && hash !== undefined) {
+    const path = join(ROOT, PERF_PASS_FILE);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, `${JSON.stringify({ hash })}\n`);
+  }
 } finally {
   // 9. The inputs are removed.
   rmSync(dir, { recursive: true, force: true });

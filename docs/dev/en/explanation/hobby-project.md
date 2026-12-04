@@ -15,6 +15,7 @@ restlos is a hobby project without commitments. Its expectations are stated visi
 - **Issues on and pull requests open to everyone:** contributions are welcome.
 - **Squash merging only:** it keeps the history on `main` linear.
 - **Moderation by hand:** the project is a hobby project without commitments. Issues are closed by hand, and interaction limits for new accounts are set only if needed.
+- **No yearly review of the holiday data:** a project without commitments can't promise one. The help says openly that the data can become outdated and how day rules and calendar sources make up for it, and the [release checklist](../howto/release.md) checks the data status of the rules.
 - **A short code of conduct:** it gives a basis for closing unfriendly contributions.
 
 ## Rejected alternatives

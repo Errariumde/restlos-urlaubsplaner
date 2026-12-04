@@ -18,6 +18,7 @@ export const ICON_FILES = {
   more: "ellipsis",
   open: "folder-open",
   save: "save",
+  help: "circle-help",
 } as const;
 
 export type IconName = keyof typeof ICON_FILES;

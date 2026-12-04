@@ -13,11 +13,16 @@ SPDX-License-Identifier: EUPL-1.2
   import Sheet from "../controls/Sheet.svelte";
   import { exportCommands } from "../export/commands.svelte.ts";
   import { fileCommands } from "../files/commands.svelte.ts";
+  import { help } from "../help/help.svelte.ts";
   import { formatTime } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { planCommands } from "../plan/commands.svelte.ts";
   import { settingsCommands } from "../settings/commands.svelte.ts";
   import { app } from "../state/app.svelte.ts";
+  import { controlKeys } from "../state/key-labels.ts";
+  import { isMac } from "../state/platform.ts";
+  import { settings } from "../state/settings.svelte.ts";
+  import type { ShortcutAction } from "../state/shortcut-table.ts";
   import LanguageSwitch from "./LanguageSwitch.svelte";
   import { planPeriodText } from "./period.ts";
 
@@ -131,6 +136,13 @@ SPDX-License-Identifier: EUPL-1.2
   const planSettingsFromMenu = (): void => fromMenu((opener) => planCommands.openSettings(opener), planButton);
   const sourcesFromMenu = (): void => fromMenu((opener) => planCommands.openSources(opener), planButton);
   const settingsFromMenu = (): void => fromMenu((opener) => settingsCommands.show(opener));
+  const helpFromMenu = (): void => fromMenu((opener) => help.show({}, opener));
+
+  const mac = isMac();
+
+  /** The keys a control names (docs/dev/en/reference/keyboard-shortcuts.md, "Keys on the controls"). */
+  const keys = (action: ShortcutAction): ReturnType<typeof controlKeys> =>
+    controlKeys(action, settings.values.shortcuts, (key) => i18n.t(key), mac);
 
   /** Save; in the example, Save as own file (docs/dev/en/reference/file-operations.md, "Save"). */
   const saveLabel = $derived(meta?.example ? i18n.t("toolbar.saveExample") : i18n.t("toolbar.save"));
@@ -164,15 +176,18 @@ SPDX-License-Identifier: EUPL-1.2
 </script>
 
 {#snippet weeksAndAlign()}
-  <Checkbox label={i18n.t("toolbar.weeks")} checked={app.weeks} onchange={(checked: boolean) => (app.weeks = checked)} />
+  <Checkbox label={i18n.t("toolbar.weeks")} {...keys("weeks")} checked={app.weeks} onchange={(checked: boolean) => (app.weeks = checked)} />
   {#if app.view === "columns"}
-    <Checkbox label={i18n.t("toolbar.align")} checked={app.align} onchange={(checked: boolean) => (app.align = checked)} />
+    <Checkbox label={i18n.t("toolbar.align")} {...keys("align")} checked={app.align} onchange={(checked: boolean) => (app.align = checked)} />
   {/if}
 {/snippet}
 
-<!-- The device's settings, apart from what stands above them. -->
-{#snippet settingsEntry()}
+<!-- The device's settings, apart from what stands above them; in the More menu, the help before them. -->
+{#snippet settingsEntry(withHelp: boolean)}
   <div class="apart">
+    {#if withHelp}
+      <Button onclick={helpFromMenu}>{i18n.t("help.name")}</Button>
+    {/if}
     <Button onclick={settingsFromMenu}>{i18n.t("settings.open")}</Button>
   </div>
 {/snippet}
@@ -192,7 +207,7 @@ SPDX-License-Identifier: EUPL-1.2
     </div>
     {@render weeksAndAlign()}
     {@render modeAndLanguage()}
-    {@render settingsEntry()}
+    {@render settingsEntry(true)}
   </div>
 {/snippet}
 
@@ -203,7 +218,7 @@ SPDX-License-Identifier: EUPL-1.2
     <Button onclick={exportIcsFromMenu}>{i18n.t("toolbar.exportIcs")}</Button>
     <Button onclick={printFromMenu}>{i18n.t("toolbar.print")}</Button>
     <Button onclick={closeFromMenu}>{i18n.t("toolbar.close")}</Button>
-    {@render settingsEntry()}
+    {@render settingsEntry(false)}
   </div>
 {/snippet}
 
@@ -219,8 +234,8 @@ SPDX-License-Identifier: EUPL-1.2
   {#if selectable || app.selectMode}
     <IconButton icon="select" label={i18n.t("toolbar.select")} pressed={app.selectMode} onclick={() => (app.selectMode = !app.selectMode)} />
   {/if}
-  <IconButton icon="undo" label={i18n.t("toolbar.undo")} disabled={!app.state?.canUndo} onclick={() => app.undo()} />
-  <IconButton icon="redo" label={i18n.t("toolbar.redo")} disabled={!app.state?.canRedo} onclick={() => app.redo()} />
+  <IconButton icon="undo" label={i18n.t("toolbar.undo")} keyshortcuts={keys("undo").keyshortcuts} disabled={!app.state?.canUndo} onclick={() => app.undo()} />
+  <IconButton icon="redo" label={i18n.t("toolbar.redo")} keyshortcuts={keys("redo").keyshortcuts} disabled={!app.state?.canRedo} onclick={() => app.redo()} />
 {/snippet}
 
 {#snippet modeAndLanguage()}
@@ -243,20 +258,20 @@ SPDX-License-Identifier: EUPL-1.2
   </div>
   <div class="tools" role="toolbar" aria-label={i18n.t("toolbar.label")}>
     {#if compact}
-      <IconButton icon="save" label={saveLabel} onclick={save} />
-      <Segmented label={i18n.t("toolbar.view")} options={viewOptions} value={app.view} iconOnly={true} onchange={setView} />
+      <IconButton icon="save" label={saveLabel} keyshortcuts={keys("save").keyshortcuts} onclick={save} />
+      <Segmented label={i18n.t("toolbar.view")} keyshortcuts={keys("view").keyshortcuts} options={viewOptions} value={app.view} iconOnly={true} onchange={setView} />
       {@render editing()}
       <IconButton bind:element={moreButton} icon="more" label={i18n.t("toolbar.more")} pressed={menuOpen} onclick={openMore} />
     {:else}
       <!-- The wide bar wraps between these groups (see the styles). -->
       <div class="group">
         <Button icon="open" onclick={(event: MouseEvent) => fileCommands.openButton(event.currentTarget as HTMLElement)}>{i18n.t("toolbar.open")}</Button>
-        <Button bind:element={saveButton} icon="save" onclick={save}>{saveLabel}</Button>
+        <Button bind:element={saveButton} icon="save" {...keys("save")} onclick={save}>{saveLabel}</Button>
         <Button bind:element={fileButton} pressed={fileMenuOpen} onclick={openFile}>{i18n.t("toolbar.file")}</Button>
         <Button bind:element={planButton} pressed={planMenuOpen} onclick={openPlan}>{i18n.t("toolbar.plan")}</Button>
       </div>
       <div class="group">
-        <Segmented label={i18n.t("toolbar.view")} options={viewOptions} value={app.view} onchange={setView} />
+        <Segmented label={i18n.t("toolbar.view")} keyshortcuts={keys("view").keyshortcuts} options={viewOptions} value={app.view} onchange={setView} />
         {@render weeksAndAlign()}
       </div>
       <div class="group">
@@ -264,6 +279,9 @@ SPDX-License-Identifier: EUPL-1.2
       </div>
       <div class="group">
         {@render modeAndLanguage()}
+      </div>
+      <div class="group">
+        <Button icon="help" {...keys("help")} onclick={(event: MouseEvent) => help.show({}, event.currentTarget as HTMLElement)}>{i18n.t("help.name")}</Button>
       </div>
     {/if}
   </div>

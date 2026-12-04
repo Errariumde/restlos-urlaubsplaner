@@ -5,12 +5,12 @@ SPDX-License-Identifier: CC-BY-4.0
 
 # PDF with Typst
 
-The standard HTML has a browser print view and the Typst export; the Pro HTML is planned for version 2 ([Roadmap](roadmap.md)). restlos generates the .ics itself. Typst is the only template language for the PDF. The standard HTML exports a standalone `.typ` file, or a Typst project as a zip, for the user to compile with Typst outside the app, and offers the browser print view. The Pro HTML is planned to contain Typst as WebAssembly and to create the PDF with one click. Templates are planned to be made outside the app with Typst's own tools, such as `typst watch`, and loaded ready-made, with no template editor in the app.
+The standard HTML has a browser print view and the Typst export; the Pro HTML is planned for version 2 ([Roadmap](roadmap.md)). restlos generates the .ics itself. Typst is the only template language for the PDF. The standard HTML exports a standalone `.typ` file, or a Typst project as a zip, for the user to compile with Typst outside the app, and offers the browser print view. The Pro HTML is planned to contain Typst as WebAssembly and to create the PDF with one click. Templates are made outside the app with Typst's own tools, such as `typst watch`, and loaded ready-made, with no template editor in the app.
 
 ## Why
 
 - **One template language:** it serves both outputs, the `.typ` export compiled with Typst outside the app and the planned Pro HTML's one-click PDF. A template the user writes works in both.
-- **A `.typ` file and a print view in the standard HTML:** the reason is size. The standard HTML has a size budget of 2.5 MB ([Single-file build](../reference/architecture.md#single-file-build)), which holds the bundled Typst templates and is planned to hold the help and one font as well. The size of Typst as WebAssembly is still to be measured in the feasibility test before version 2, and the [roadmap's risks](roadmap.md#risks) name it: "Typst WASM large or not runnable offline". The print view gives a PDF to users without Typst.
+- **A `.typ` file and a print view in the standard HTML:** the reason is size. The standard HTML has a size budget of 2.5 MB ([Single-file build](../reference/architecture.md#single-file-build)), which holds the bundled Typst templates and the help, and is planned to hold one font as well. The size of Typst as WebAssembly is still to be measured in the feasibility test before version 2, and the [roadmap's risks](roadmap.md#risks) name it: "Typst WASM large or not runnable offline". The print view gives a PDF to users without Typst.
 - **A separate Pro HTML:** the standard HTML stays small and complete while the Pro HTML waits for its feasibility test.
 
 ## Why the export has this form

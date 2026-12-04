@@ -4,6 +4,7 @@ SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { pushLayer, type HelpTarget } from "../help/layers.svelte.ts";
 
   interface Props {
     /**
@@ -21,24 +22,43 @@ SPDX-License-Identifier: EUPL-1.2
     onclose: () => void;
     /** The dialog's accessible name. */
     label: string;
+    /**
+     * Where the key `?` leads while the popover is the top layer, read at the press; unset: the key does nothing. The
+     * help it opens gives the focus to the anchor when it closes.
+     */
+    help?: HelpTarget | undefined;
     children: Snippet;
   }
 
-  let { id, anchor, open, onclose, label, children }: Props = $props();
+  let { id, anchor, open, onclose, label, help, children }: Props = $props();
 
   /** What `id` must look like to be used in `anchor-name` (ASCII only, which is all the app needs). */
   const IDENT = /^-?[A-Za-z_][\w-]*$/;
 
   /**
-   * Browsers without CSS anchor positioning get a best-effort JS placement below the anchor instead. Firefox
-   * ESR 153, current Firefox and Chromium take the CSS path; the fallback is for older browsers only.
+   * Browsers without CSS anchor positioning get a best-effort JS placement next to the anchor instead. Firefox
+   * ESR 153, current Firefox, Chromium and WebKit take the CSS path; every browser falls back to the script while
+   * its CSS placement leaves the popover partly outside the window (`scripted`).
    */
   const anchorPositioning = typeof CSS !== "undefined" && CSS.supports("position-area: block-end");
-  /** The space between the anchor and the popover, and the least space to the window's edges, in px (--space-1). */
-  const GAP = 4;
+
+  /**
+   * The space between the anchor and the popover, and the least space to the window's edges, in px: `--space-1`
+   * (0.25rem, as the CSS margin), so it grows with the text size.
+   */
+  function gap(): number {
+    return Number.parseFloat(getComputedStyle(document.documentElement).fontSize) / 4;
+  }
 
   let element = $state<HTMLDivElement>();
   let fallback = $state<{ block: number; inline: number }>();
+  /**
+   * The CSS placement left the popover partly outside the window, so the script places it until it closes. That
+   * happens in every browser when neither side of the anchor has room, or when a scroll moves the popover partly
+   * out of the window. WebKit also doesn't flip a popover on a page that scrolls: it measures the room against the
+   * page, not the window.
+   */
+  let scripted = $state(false);
   const anchorName = $derived(`--popover-${id}`);
 
   $effect(() => {
@@ -53,20 +73,44 @@ SPDX-License-Identifier: EUPL-1.2
   });
 
   /**
-   * The fallback: below the anchor, starting at its inline start (its right edge in right-to-left text),
-   * kept inside the window. The popover is position: fixed, so the values are viewport coordinates.
+   * The fallback: below the anchor, or above it when only there is room for it, starting at its inline start (its
+   * right edge in right-to-left text), kept inside the window. The popover is position: fixed, so the values are
+   * viewport coordinates. With CSS anchor positioning it first checks the CSS placement and takes over when that
+   * leaves the popover partly outside the window.
    */
   function place(): void {
-    if (anchorPositioning || !anchor || !element) return;
-    const box = anchor.getBoundingClientRect();
-    const size = element.getBoundingClientRect();
+    if (!anchor || !element) return;
     const width = document.documentElement.clientWidth;
     const height = document.documentElement.clientHeight;
+    if (anchorPositioning && !scripted) {
+      const shown = element.getBoundingClientRect();
+      // Half a pixel for rounding.
+      if (shown.top >= -0.5 && shown.left >= -0.5 && shown.bottom <= height + 0.5 && shown.right <= width + 0.5) return;
+      scripted = true;
+    }
+    const box = anchor.getBoundingClientRect();
+    const size = element.getBoundingClientRect();
     const rtl = getComputedStyle(anchor).direction === "rtl";
     const inline = rtl ? width - box.right : box.left;
-    const clamp = (value: number, room: number) => Math.max(GAP, Math.min(value, room - GAP));
-    fallback = { block: clamp(box.bottom + GAP, height - size.height), inline: clamp(inline, width - size.width) };
+    const space = gap();
+    // A popover taller than the window keeps its start at the gap and runs past the window's end.
+    const clamp = (value: number, room: number) => Math.max(space, Math.min(value, room - space));
+    const below = box.bottom + space;
+    const above = box.top - space - size.height;
+    const block = below + size.height > height - space && above >= space ? above : below;
+    fallback = { block: clamp(block, height - size.height), inline: clamp(inline, width - size.width) };
   }
+
+  /** Takes the popover's layer off the stack the key `?` reads; set while it is open. */
+  let removeLayer: (() => void) | undefined;
+
+  function leaveLayers(): void {
+    removeLayer?.();
+    removeLayer = undefined;
+  }
+
+  // A popover removed from the page while open fires no toggle event.
+  $effect(() => leaveLayers);
 
   $effect(() => {
     if (!element) return;
@@ -74,27 +118,44 @@ SPDX-License-Identifier: EUPL-1.2
     if (open && !shown) {
       // `source` keeps a click on the anchor from closing and reopening the popover (where supported).
       element.showPopover(anchor ? { source: anchor } : undefined);
-      // A disabled control can't take the focus; the popover itself does when nothing else can.
-      const first = element.querySelector<HTMLElement>(
-        "button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])",
+      leaveLayers();
+      // The help that the key opens closes the popover, so the focus goes to the anchor when the help closes.
+      removeLayer = pushLayer(
+        () => help,
+        () => anchor,
       );
-      (first ?? element).focus();
-    } else if (!open && shown) {
+      // A disabled control can't take the focus, nor does a help button (`data-help-button`) in the content; the
+      // popover itself does when nothing else can.
+      const first = [
+        ...element.querySelectorAll<HTMLElement>(
+          "button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])",
+        ),
+      ].find((control) => control.closest("[data-help-button]") === null);
+      // Placed after showing, when the popover has a size, and before the focus moves in. The script's insets come
+      // with the next update, so the focus doesn't scroll the page: the popover is fixed.
+      place();
+      (first ?? element).focus({ preventScroll: true });
+    } else if (open) {
+      // Again when the anchor arrives after the popover opened.
+      place();
+    } else if (shown) {
       element.hidePopover();
     }
-    // Placed after showing, when the popover has a size; again when the anchor arrives after the popover opened.
-    if (open) place();
   });
 
-  // The fallback follows the anchor while the popover is open: scrolling anywhere (capture) and resizing.
+  // While the popover is open, the placement follows the anchor and the popover's size: scrolling anywhere
+  // (capture), resizing the window and a change of the content. With CSS anchor positioning, `place()` only checks it.
   $effect(() => {
-    if (anchorPositioning || !open) return;
+    if (!open || !element) return;
     const update = () => place();
     window.addEventListener("scroll", update, { capture: true, passive: true });
     window.addEventListener("resize", update, { passive: true });
+    const resized = new ResizeObserver(update);
+    resized.observe(element);
     return () => {
       window.removeEventListener("scroll", update, { capture: true });
       window.removeEventListener("resize", update);
+      resized.disconnect();
     };
   });
 
@@ -106,12 +167,17 @@ SPDX-License-Identifier: EUPL-1.2
 
   function onbeforetoggle(event: ToggleEvent): void {
     if (event.newState !== "closed" || !element) return;
+    // At once, also when a modal dialog's opening closes the popover: the dialog's layer comes on top.
+    leaveLayers();
     const active = document.activeElement;
     returnFocus = active === null || active === document.body || element.contains(active);
   }
 
   function ontoggle(event: ToggleEvent): void {
     if (event.newState !== "closed") return;
+    // The next opening tries the CSS placement again.
+    scripted = false;
+    fallback = undefined;
     onclose();
     // A popover removed from the page (its owner went away) leaves the focus to whatever comes next.
     if (returnFocus && element?.isConnected) {
@@ -130,7 +196,7 @@ SPDX-License-Identifier: EUPL-1.2
   aria-label={label}
   tabindex="-1"
   class="popover"
-  data-placement={anchorPositioning ? "anchor" : "fallback"}
+  data-placement={anchorPositioning && !scripted ? "anchor" : "fallback"}
   style:position-anchor={anchorName}
   style:inset-block-start={fallback ? `${fallback.block}px` : undefined}
   style:inset-inline-start={fallback ? `${fallback.inline}px` : undefined}
@@ -157,8 +223,13 @@ SPDX-License-Identifier: EUPL-1.2
       color: var(--r-text);
     }
 
-    /* Without anchor positioning the inline style sets the start corner; the margin would add to it. */
+    /*
+     * Placed by script, the inline style sets the start corner; the margin would add to it, and the position area
+     * would place it relative to the anchor.
+     */
     .popover[data-placement="fallback"] {
+      position-area: none;
+      position-try-fallbacks: none;
       margin: 0;
     }
   }

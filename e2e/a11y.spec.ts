@@ -5,8 +5,9 @@
 // the selection bar, the settings dialog and its confirmation page, the dialog of the calendar file, the print dialog
 // with a wall sheet, with the leave overview and its alert, with its Typst part open after a download, and its Vorlagen
 // page with a loaded template and a refused file, a source's export page, a calendar file of restlos with a changed
-// event and another calendar refused in "Urlaub aus anderem Plan…", a revision note, the note on another tab, and the
-// start screen without and with recovery copies, at 1280 and 375 px, in light and dark. The gallery checks every section in every locale
+// event and another calendar refused in "Urlaub aus anderem Plan…", a revision note, the note on another tab, the
+// start screen without and with recovery copies, and the help dialog on its Contents page and on the topic
+// keyboard-shortcuts, at 1280 and 375 px, in light and dark. The gallery checks every section in every locale
 // (gallery.spec.ts); this checks the screens as they are put together. Chromium and Firefox only.
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
@@ -250,6 +251,18 @@ for (const width of [1280, 375]) {
         });
         await openThroughInput(page, jsonFile("Urlaub.urlaub.json", text));
         await expect(page.getByRole("button", { name: "Änderungen wiederherstellen" })).toBeFocused();
+        expect(await axeViolations(page)).toEqual([]);
+        await expectNoPageProblems(page);
+      });
+
+      test("the help dialog passes axe", async ({ page }) => {
+        await openApp(page);
+        await page.getByRole("button", { name: "Hilfe", exact: true }).click();
+        const help = page.getByRole("dialog", { name: "Hilfe", exact: true });
+        await expect(help.getByRole("heading", { level: 2, name: "Inhalt", exact: true })).toBeFocused();
+        expect(await axeViolations(page)).toEqual([]);
+        await help.getByRole("link", { name: "Tastenkürzel", exact: true }).click();
+        await expect(help.getByRole("heading", { level: 2, name: "Tastenkürzel", exact: true })).toBeFocused();
         expect(await axeViolations(page)).toEqual([]);
         await expectNoPageProblems(page);
       });

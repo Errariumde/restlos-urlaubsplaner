@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// The Vite plugins of the restlos build: the engine worker as a string module, the example plan as a data
-// block, the Content Security Policy
+// The Vite plugins of the restlos build: the engine worker as a string module, the example plan and the help as
+// data blocks (the help's plugin: scripts/build/help/plugin.ts), the Content Security Policy
 // with the hashes of the inline scripts, the output file name and the size limit of the single HTML file
 // (the worker and the size limit: docs/dev/en/reference/architecture.md;
 // the CSP: docs/dev/en/reference/security.md, "Content Security Policy").
 import { build, type Logger, type Plugin, type ResolvedConfig } from "vite";
 import { readFile } from "node:fs/promises";
+import { helpBlocks } from "./help/plugin.ts";
 import { insertCsp, insertDataBlock, scriptHashes, standardPolicy, utf8Length } from "./html.ts";
 
 /** The name of the built app. */
@@ -173,14 +174,14 @@ function exampleData(): Plugin {
 
 /** The restlos plugins, to be listed after `svelte()` and `viteSingleFile()`. */
 export function restlos(): Plugin[] {
-  return [engineWorker(), exampleData(), contentSecurityPolicy({ fileName: OUTPUT_FILE, maxBytes: MAX_BYTES })];
+  return [engineWorker(), exampleData(), helpBlocks(), contentSecurityPolicy({ fileName: OUTPUT_FILE, maxBytes: MAX_BYTES })];
 }
 
 /**
  * The plugins of the component gallery (dev only, not the app): the worker and the example, so gallery
- * sections can run the real engine, and the app's exact CSP, so the components run under the real policy.
+ * sections can run the real engine, the help data, and the app's exact CSP, so the components run under the real policy.
  * No file name and no size limit.
  */
 export function restlosGallery(): Plugin[] {
-  return [engineWorker(), exampleData(), contentSecurityPolicy({})];
+  return [engineWorker(), exampleData(), helpBlocks(), contentSecurityPolicy({})];
 }

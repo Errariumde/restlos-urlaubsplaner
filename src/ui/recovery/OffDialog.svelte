@@ -8,6 +8,8 @@ SPDX-License-Identifier: EUPL-1.2
   import Button from "../controls/Button.svelte";
   import Dialog from "../controls/Dialog.svelte";
   import Icon from "../controls/Icon.svelte";
+  import type { HelpTarget } from "../help/layers.svelte.ts";
+  import type { HelpAnchor } from "../help/topics.ts";
   import { formatNumber } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { copiesState, settingsDialogState } from "../settings/page.svelte.ts";
@@ -26,6 +28,8 @@ SPDX-License-Identifier: EUPL-1.2
   let { list, opener }: Props = $props();
 
   const uid = $props.id();
+
+  const help: HelpTarget = { topic: "recovery", anchor: "off" satisfies HelpAnchor<"recovery"> };
 
   let confirmButton = $state<HTMLButtonElement>();
   let refusal = $state<HTMLParagraphElement>();
@@ -110,6 +114,7 @@ SPDX-License-Identifier: EUPL-1.2
   onescape={() => page.back()}
   {opener}
   returnFocus={list.focus === undefined}
+  {help}
 >
   <p id="{uid}-text">{text}</p>
   {#snippet footer()}

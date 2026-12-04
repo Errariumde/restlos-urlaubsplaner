@@ -17,6 +17,7 @@ SPDX-License-Identifier: EUPL-1.2
   import "../controls/control.css";
   import { fileCommands } from "../files/commands.svelte.ts";
   import { fileBrowser } from "../files/file-browser.ts";
+  import { help } from "../help/help.svelte.ts";
   import { formatNumber } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import DiscardDialog from "../recovery/DiscardDialog.svelte";
@@ -28,6 +29,9 @@ SPDX-License-Identifier: EUPL-1.2
   import { restoreList as list } from "../recovery/start-list.ts";
   import { settingsCommands } from "../settings/commands.svelte.ts";
   import { app } from "../state/app.svelte.ts";
+  import { controlKeys } from "../state/key-labels.ts";
+  import { isMac } from "../state/platform.ts";
+  import { settings } from "../state/settings.svelte.ts";
   import LanguageSwitch from "./LanguageSwitch.svelte";
 
   // The start screen (docs/dev/en/reference/start-screen.md), with the recovery copies around its buttons.
@@ -45,6 +49,9 @@ SPDX-License-Identifier: EUPL-1.2
   let opener = $state.raw<HTMLElement>();
 
   const browser = fileBrowser(window);
+  const mac = isMac();
+  /** The keys "Hilfe" names (docs/dev/en/reference/keyboard-shortcuts.md, "Keys on the controls"). */
+  const helpKeys = $derived(controlKeys("help", settings.values.shortcuts, (key) => i18n.t(key), mac));
   const hasCopies = $derived(list.section.length + list.downloads.length > 0);
   const canTurnOff = $derived(hasCopies && app.recovery?.switchState === "on");
   /** The status line shows something; the message of unsaved changes says what the section shows. */
@@ -177,10 +184,11 @@ SPDX-License-Identifier: EUPL-1.2
 <svelte:document onvisibilitychange={() => document.hidden || void list.read()} />
 
 <main bind:this={main} class="start stack">
-  <!-- The language is chosen before anything else is read: at the top, at the inline end, with the settings after it. -->
+  <!-- The language is chosen before anything else is read: at the top, at the inline end, with the settings and the help after it. -->
   <div class="top">
     <LanguageSwitch labelled={true} />
     <Button onclick={(event: MouseEvent) => settingsCommands.show(event.currentTarget as HTMLElement)}>{i18n.t("settings.open")}</Button>
+    <Button {...helpKeys} onclick={(event: MouseEvent) => help.show({}, event.currentTarget as HTMLElement)}>{i18n.t("help.name")}</Button>
   </div>
   <div class="content stack">
     <hgroup class="stack">
@@ -199,6 +207,8 @@ SPDX-License-Identifier: EUPL-1.2
         <Button onclick={(event: MouseEvent) => fileCommands.openButton(event.currentTarget as HTMLElement)}>{i18n.t("start.openFile")}</Button>
         <Button onclick={() => app.openExample()}>{i18n.t("start.viewExample")}</Button>
       </div>
+      <!-- After the ways in the Tab order, never the first focus: it opens the tutorial (docs/dev/en/reference/start-screen.md). -->
+      <Button variant="link" onclick={(event: MouseEvent) => help.show({ topic: "first-plan" }, event.currentTarget as HTMLElement)}>{i18n.t("start.firstSteps")}</Button>
       <p class="hint">{i18n.t("start.openHint")}</p>
     </div>
     {#if app.openFailed}

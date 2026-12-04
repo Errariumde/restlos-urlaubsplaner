@@ -5,7 +5,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 # Calendar file
 
-What a calendar file (`.ics`) of a plan's leave holds: its events, the options that change them, the leave it leaves out, the text of the file, its names, the dialog that exports it, and how the app reads it back. A calendar source has a file of its own, as [A source's file](#a-sources-file) says. The reasons for its ids are in [Calendar file choices](../explanation/calendar-file-choices.md).
+What a calendar file (`.ics`) of a plan's leave holds: its events, the options that change them, the leave it leaves out, the text of the file, its names, the dialog that exports it, how the app reads it back, and what calendar apps are known to do with it. A calendar source has a file of its own, as [A source's file](#a-sources-file) says. The reasons for its ids are in [Calendar file choices](../explanation/calendar-file-choices.md).
 
 ## Interface
 
@@ -145,6 +145,7 @@ An event's `key` is the text its id is the hash of, a JSON array without spaces:
 - **Not in the key:** the title with its share, the language, the plan's revision and its period. A whole half day with times and a ½ event on a full day thus have the same key when their spans and times agree.
 - **Other keys:** a moved day, other spans, other times of a timed event and another plan `id` give another key. Plan ids that differ only in lone surrogates give the same keys.
 - **The first save:** the example and a plan never saved, one created in the app or restored from a copy of one, get a new `id` at their first save, by download or through the save picker ([Save](file-operations.md#save)). All their events then get other keys. Later saves keep the `id`.
+- **A copy of a plan file:** a plan file copied outside the app, or handed to another person who saves it, keeps its `id` ([Top level](file-format.md#top-level)). Its events then get the same keys as the original's, so two people's leave can share `UID`s in one calendar. A plan made from a rule set gets an `id` of its own.
 - **`UID`:** `uidFromHex` takes the first 32 hexadecimal digits of the SHA-256 of the key in UTF-8 and writes them as 8-4-4-4-12.
 - **Without WebCrypto:** `uidsOf` in `src/ui/export/ids.ts` hashes all keys of a file with `crypto.subtle`. Where `crypto.subtle` is missing or a digest fails, every event of the file gets a random id of the same form from `crypto.getRandomValues`. `fixed` is then false. A file never has ids of both kinds.
 
@@ -154,6 +155,7 @@ An event's `key` is the text its id is the hash of, a JSON array without spaces:
 
 - **Opening:** the title takes the focus, and the intro (`ics.intro`) is the description.
 - **Closing:** "Schließen" ("Close") and Escape. The focus goes back to the menu's button. An answer or an export that comes after the close changes nothing.
+- **Help:** the dialog has the help target `calendar-file` ([Help, Entry points](help.md#entry-points)), without an anchor: its one page opens the topic at its title.
 
 The parts, in this order:
 
@@ -169,7 +171,7 @@ The parts, in this order:
 | notes | that the file doesn't tell approved leave from planned leave, and that a title can say so (`ics.plannedNote`), and how to import (`ics.note`) |
 | the ids | for the example and a plan never saved, that the first save gives its events other ids (`ics.unsaved`); without `crypto.subtle`, that each export has new ids (`ics.noHash`) |
 
-- **The choices** live while their plan is on screen, the title and the zone among them. A save keeps them, also under another `id`. Another plan, also one that comes while the dialog is open, Close and a reload reset them. Only the half-day times are stored.
+- **The choices** live while their plan is on screen, the title and the zone among them. A save keeps them, also under another `id`. Another plan, also one that comes while the dialog is open, "Datei schließen" ("Close file", `toolbar.close`) and a reload reset them. Closing the dialog keeps them. Only the half-day times are stored.
 - **Answers:** each change of a choice, the zone, the times or the plan asks the worker again (`app.icsEvents`). Only the answer to the last request counts.
 - **A failed request:** an alert says that the events couldn't be computed (`ics.failed`), with an empty preview. The choices and the focus stay. The next change and the next press ask again. When the worker died, the alert has the text of the main screen's [engine error](accessibility.md#live-regions) (`main.engineDead`, with the same arguments), and a press only says it again.
 
@@ -272,3 +274,32 @@ Every text of the file that a person or another file gave goes through the funct
 1. `safeText`: each lone surrogate becomes U+FFFD. Control and bidirectional control characters go; each run of line breaks and tabs becomes one space. The text is trimmed and cut to 100 code points. A title is cut with its share, so the caller must keep the composed title within 100 code points. The caller must also check that `safeText(title)` and the ids aren't empty.
 2. `escapeText`: the RFC 5545 escapes of backslashes, semicolons, commas and line breaks.
 3. `foldLine`: folds every line of the file.
+
+## Calendar apps
+
+What calendar apps are known to do when they import or subscribe to a calendar file. Nothing of it was tested with the app's files: the calendar check of `docs/feasibility.md` ("Calendar re-import") was not run. Each fact names its source and the day it was read. The research of 24 October 2026 read source code, bug trackers, specifications and vendor documentation; the research of 29 November 2026 read vendor documentation, release tags and source code.
+
+- **Thunderbird:**
+  - It never updates an existing event on import. It refuses an event whose `UID` the calendar already holds, and according to its code (`CalendarFileImporter.sys.mjs`) the import stops at the first refused event. `SEQUENCE` makes no difference (24 October 2026).
+  - Bug 325449 at Mozilla, "Handle import of existing events intelligently", is open, with the status NEW and no change in 2026 (29 November 2026).
+  - A subscription is added by hand (24 October 2026).
+- **Nextcloud:**
+  - Its web import refuses existing `UID`s and adds only new ones (24 October 2026).
+  - Nextcloud Calendar 6.7.0, tagged on 18 November 2026, has a switch "Overwrite existing events" (German: "Bestehende Termine überschreiben") for each file of an import, with the description "Replace events in the calendar that match the imported ones instead of skipping them." It is off by default and shows only with Nextcloud 34.0.5 or newer, which has the import endpoint it needs. The source is the app's code at the tag `v6.7.0`, which holds calendar pull request 8483, merged on 3 November 2026 (29 November 2026).
+  - Deleted events and calendars go to a trash bin and are purged after 30 days by default, which the administrator can change (`calendarRetentionObligation`); the Nextcloud 35 manuals say so (29 November 2026). Whether events in the trash bin block a re-import of their `UID`s is untested.
+  - A subscription to a share link (the link with `/download` at its end) is read-only (24 October 2026). The Nextcloud 35 administration manual gives a default refresh of one day, unless the subscribed server gives its own interval; the Nextcloud 35 user manual says every week (29 November 2026). The calendar file has no `REFRESH-INTERVAL`.
+  - Subscriptions from hosts in the local network are refused unless the administrator sets `webcalAllowLocalAccess` (24 October 2026; the Nextcloud 35 administration manual, 29 November 2026).
+  - On Android, DAVx5 hands subscriptions to ICSx5 (24 October 2026).
+- **Google Calendar:**
+  - It reportedly updates events by `UID` on a re-import, but keeps the days that the file no longer has. It reportedly skips a re-imported `UID` whose event was deleted before. Both come from documentation only (24 October 2026). Google's help pages "Import events to Google Calendar" and "Fix problems importing" say nothing about a re-import or `UID`s (29 November 2026).
+  - It imports into the primary calendar by default, or into a calendar the person chooses ("Import events to Google Calendar", 29 November 2026). It takes files of 1 MB or smaller ("Fix problems importing", 29 November 2026).
+- **Outlook:**
+  - Classic Outlook duplicates the events of an import into an existing calendar (24 October 2026).
+  - Microsoft's specification MS-STANOICAL, updated on 20 August 2024, names the Outlook versions from 2007 to LTSC 2024 and the new Outlook for Windows. When such an Outlook opens a file, it imports the file into a new calendar folder unless the file's first 32 kilobytes hold `X-MS-OLK-FORCEINSPECTOROPEN` set to `TRUE`, a `METHOD` of `REQUEST`, `REPLY` or `CANCEL`, or a single `VEVENT` without `X-WR-CALNAME` (29 November 2026). The calendar file has `X-WR-CALNAME` and `METHOD:PUBLISH` ([Format](#format)), so it opens as a new calendar folder.
+  - Microsoft's help "Import or subscribe to a calendar in Outlook.com or Outlook on the web" says that an import goes into an existing calendar the person chooses and that the calendar doesn't refresh imported events. A subscribed calendar refreshes about every 3 hours for a personal account and about every 6 hours for a work or school account; an update can take more than 24 hours (29 November 2026).
+- **Apple Calendar:**
+  - It doesn't update events on import (24 October 2026).
+  - Apple's guide for Calendar on macOS 27 says to create a new calendar for the events if needed, then choose the calendar to add them to (29 November 2026).
+- **Every app:** the one workflow that works in all of them is a separate calendar, deleted and imported again after a change (24 October 2026).
+
+The help's how-to `calendar-apps` gives the person the workflows that follow from these facts. The topic `calendar-file` links it from its sentence on the dialog's note on importing and from its ids.

@@ -9,8 +9,13 @@ import svelteConfig from "./svelte.config.js";
 
 const BROWSER_ONLY = "The engine and the app run in the browser; Node modules are for scripts and tests only.";
 const NODE_MODULES = ["fs", "path", "os", "child_process", "http", "https", "net"];
-const NODE_PATHS = NODE_MODULES.map((name) => ({ name, message: BROWSER_ONLY }));
-const NODE_PATTERNS = [{ group: ["node:*", ...NODE_MODULES.map((name) => `${name}/*`)], message: BROWSER_ONLY }];
+const BUILD_ONLY =
+  "markdown-it and scripts/ are for the build only: the help is converted at build time, and an import would pull them into the single HTML file (docs/dev/en/reference/help.md, \"Build and data\").";
+const NODE_PATHS = [...NODE_MODULES.map((name) => ({ name, message: BROWSER_ONLY })), { name: "markdown-it", message: BUILD_ONLY }];
+const NODE_PATTERNS = [
+  { group: ["node:*", ...NODE_MODULES.map((name) => `${name}/*`)], message: BROWSER_ONLY },
+  { group: ["markdown-it/*", "**/scripts/**", "**/scripts"], message: BUILD_ONLY },
+];
 const ICAL_ONLY = {
   name: "ical.js",
   message: "Only the iCal reader in src/import/ical/ imports ical.js (docs/dev/en/reference/architecture.md, \"iCal reader\").",
@@ -98,7 +103,7 @@ export default defineConfig(
       ],
     },
   },
-  // Later blocks replace the rule's options for their files, so each repeats the Node modules.
+  // Later blocks replace the rule's options for their files, so each repeats the Node modules and the build-only imports.
   {
     files: ["src/**"],
     rules: { "no-restricted-imports": ["error", { paths: [...NODE_PATHS, ICAL_ONLY], patterns: NODE_PATTERNS }] },

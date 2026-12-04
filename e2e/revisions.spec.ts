@@ -164,11 +164,12 @@ test.describe("an older revision", () => {
     expect(log.slice(log.lastIndexOf("focus H1"))).toEqual(["focus H1", "text This file holds revision 2."]);
     expect(log.filter((entry) => entry.startsWith("text"))).toEqual(["text ", "text This file holds revision 2."]);
 
-    // Under the toolbar, over the calendar, as wide as the screen.
+    // Under the toolbar, over the calendar, as wide as the screen; the text beside its buttons.
     const box = (await note(page).boundingBox())!;
     expect(box.y).toBeGreaterThan((await button(page, "Save").boundingBox())!.y);
     expect(box.y + box.height).toBeLessThanOrEqual((await page.getByTestId("hint-line").boundingBox())!.y);
-    expect(box.width).toBeGreaterThan(1100);
+    expect((await page.getByTestId("revision-note").boundingBox())!.width).toBeGreaterThan(1100);
+    expect(box.width).toBeGreaterThan(900);
     await expect(note(page).locator("svg")).toHaveAttribute("aria-hidden", "true");
     await expect(page.getByRole("note")).toHaveCount(1);
     // One copy in the accessibility tree: the region's own.
@@ -773,7 +774,7 @@ test.describe("larger text, in German", () => {
     [24, 375],
     [32, 375],
   ] as const) {
-    test(`no word breaks and the close button is within the width at ${String(width)} px with ${String(size)} px text`, async ({ page }) => {
+    test(`no word breaks and the close button and "Mehr dazu" are within the width at ${String(width)} px with ${String(size)} px text`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
       await start(page);
       await openOlder(page);
@@ -796,6 +797,10 @@ test.describe("larger text, in German", () => {
       expect(close.x).toBeGreaterThanOrEqual(0);
       expect(close.x + close.width).toBeLessThanOrEqual(width);
       expect(close.y + close.height).toBeLessThanOrEqual(box.y + box.height);
+      // "Mehr dazu" stays within the width too.
+      const more = (await page.getByTestId("revision-note").getByRole("button", { name: /^(More about this|Mehr dazu): / }).boundingBox())!;
+      expect(more.x).toBeGreaterThanOrEqual(0);
+      expect(more.x + more.width).toBeLessThanOrEqual(width);
       expect(box.height).toBeLessThan(800);
       const root = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
       expect(root[0]).toBeLessThanOrEqual(root[1]!);

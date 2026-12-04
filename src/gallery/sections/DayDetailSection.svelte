@@ -5,6 +5,7 @@ SPDX-License-Identifier: EUPL-1.2
 <script lang="ts">
   import type { DayResult } from "../../engine/counting/plan.ts";
   import DayDetail from "../../ui/calendar/DayDetail.svelte";
+  import HelpDialog from "../../ui/help/HelpDialog.svelte";
   import { i18n } from "../../ui/i18n/i18n.svelte.ts";
   import type { LeaveChange, PlanState } from "../../ui/worker/protocol.ts";
   import { Session } from "../../ui/worker/session.ts";
@@ -12,7 +13,8 @@ SPDX-License-Identifier: EUPL-1.2
 
   // Every situation of the day detail, shown inline (the content of the popover and the sheet). Three plans hold
   // them all, one of them per smallest leave unit; the real engine computes them here in the page, and the switches
-  // change them (a drag along a leave bar previews with it too), so each detail can be tried.
+  // change them (a drag along a leave bar previews with it too), so each detail can be tried. Each detail's "?" opens
+  // the help at the topic "day-detail".
   const sessions: Record<PlanName, Session> = { situations: new Session(), quarters: new Session(), sixteenths: new Session() };
   const t = (key: string): string => i18n.t(key);
 
@@ -70,6 +72,8 @@ SPDX-License-Identifier: EUPL-1.2
     {/if}
   {/each}
 </div>
+
+<HelpDialog />
 
 <style>
   @layer components {

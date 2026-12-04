@@ -13,6 +13,7 @@ SPDX-License-Identifier: EUPL-1.2
   import { exportCommands } from "./export/commands.svelte.ts";
   import IcsDialog from "./export/IcsDialog.svelte";
   import FileLayer from "./files/FileLayer.svelte";
+  import HelpDialog from "./help/HelpDialog.svelte";
   import NewDialog from "./files/NewDialog.svelte";
   import { i18n } from "./i18n/i18n.svelte.ts";
   import PlanSettingsDialog from "./plan/PlanSettingsDialog.svelte";
@@ -197,3 +198,4 @@ SPDX-License-Identifier: EUPL-1.2
 <IcsDialog open={exportCommands.icsOpen} opener={exportCommands.opener} onclose={() => exportCommands.closeIcs()} />
 <PrintDialog open={exportCommands.printOpen} opener={exportCommands.opener} onclose={() => exportCommands.closePrint()} />
 <SettingsDialog open={settingsCommands.open} opener={settingsCommands.opener} onclose={() => settingsCommands.close()} />
+<HelpDialog />

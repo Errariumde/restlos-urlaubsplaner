@@ -16,6 +16,7 @@ SPDX-License-Identifier: EUPL-1.2
   import TextField from "../controls/TextField.svelte";
   import { pageDownload } from "../files/scopes.ts";
   import { download } from "../files/writing.ts";
+  import type { HelpTarget } from "../help/layers.svelte.ts";
   import { formatNumber } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { textLanguage } from "../i18n/locale.ts";
@@ -75,6 +76,8 @@ SPDX-License-Identifier: EUPL-1.2
       },
     },
   });
+  /** The help for the page that shows: the choices open the topic `print` at its title, the Vorlagen page the how-to. */
+  const help = $derived<HelpTarget>(dialog.page === "templates" ? { topic: "typst-templates" } : { topic: "print" });
 
   /** The plan on screen and the UI language, which the Typst files are written from. */
   function typstInput(): TypstInput {
@@ -252,7 +255,7 @@ SPDX-License-Identifier: EUPL-1.2
 
 <!-- A close the browser forces, as after an Escape without a user activation since the last one, is an Escape too:
      on the Vorlagen page it shows the choices again, and the dialog stays open. -->
-<Dialog {open} id="print-dialog" title={i18n.t("print.title")} onescape={escape} {opener} titleFocus scrollCue stays>
+<Dialog {open} id="print-dialog" title={i18n.t("print.title")} onescape={escape} {opener} titleFocus {help} scrollCue stays>
   {#if open && dialog.page === "templates"}
     <TemplatesPage page={templates} />
   {:else if open}

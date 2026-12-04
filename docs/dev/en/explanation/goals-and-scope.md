@@ -17,10 +17,10 @@ restlos is for employees, initially in Germany, who plan their annual leave incl
 - **No hour accounts:** restlos has no hour accounts.
 - **No automatic carry-over of remaining leave:** restlos has no automatic carry-over. The allowance includes the previous year's remaining days, entered by hand ([Plan](../reference/file-format.md#plan)).
 - **No lunar or other non-Gregorian calendars in the rule core:** the rule core has none. Such holidays come from an iCal calendar source, which is planned for version 1. A country-neutral core costs hardly any extra effort as long as it is limited to Gregorian and Easter-based rules ([Holiday sources](holiday-sources.md)).
-- **No template editor in the app:** restlos has no template editor. Templates, planned for version 1, are written with Typst outside the app.
+- **No template editor in the app:** restlos has no template editor. Own templates are written with Typst outside the app and loaded into a plan.
 - **No desktop wrapper (.exe, Tauri, Electron):** restlos has no desktop wrapper. The reasons are in [Delivery format](delivery-format.md).
 - **No comparison of several contracts in one view:** restlos shows one plan at a time. A plan file holds exactly one plan (the "File formats" [hard rule](../../../../AGENTS.md#hard-rules)), and restlos is a personal planner for one person. Another person's leave days, for example a partner's, come as a calendar source.
 - **No formal requirements management:** restlos has none. The size budget ([Single-file build](../reference/architecture.md#single-file-build)) and the [release checklist](../howto/release.md) apply.
 - **No load-time target besides the one for the largest file:** restlos has one load-time target only. The target is in [Limits](../reference/file-format.md#limits); the release checklist measures it.
 - **No legal advice:** restlos gives no legal advice. The user maps the rules of a collective agreement or a company with [day rules](../reference/day-rules-format.md). The project can't vouch for anyone's contract or law. So the rule sets that come with restlos say that the user checks them against their own contract, with no guarantee.
-- **No tracking, no external fonts and no CDNs in the help or on the documentation website:** the help and the website have none of these. Both are planned for version 1.
+- **No tracking, no external fonts and no CDNs in the help or on the documentation website:** the help, which is part of the HTML, has none of these, and the website, planned for version 1, has none either.

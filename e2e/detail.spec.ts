@@ -113,7 +113,10 @@ test.describe("in English at 1280 px", () => {
     await expect(bar.getByText("From another plan", { exact: true })).toBeVisible();
     await expect(bar.getByText("Full day: from another plan", { exact: true })).toHaveCount(1);
     await expect(popover.getByRole("checkbox")).toHaveCount(0);
-    await expect(popover.getByRole("button")).toHaveCount(0);
+    // The heading's "?" is the only button, and the popover takes the focus.
+    await expect(popover.getByRole("button")).toHaveCount(1);
+    await expect(popover.getByRole("button")).toHaveAccessibleName(/^Help on “Details for .+”$/);
+    await expect(popover).toBeFocused();
     await expect(popover).toContainText("Leave from Leave 2026: counts there");
     await page.keyboard.press("Escape");
     await expect(popover).toBeHidden();
@@ -189,6 +192,41 @@ test.describe("in English at 1280 px", () => {
     await expect(detail(page)).toHaveAccessibleName(/^Details for Thursday,? 27 May 2027$/);
     await expect(detail(page)).toContainText("Corpus Christi (public holiday): off");
     await expect(detail(page)).toHaveCount(1);
+    await expectNoPageProblems(page);
+  });
+
+  test("the detail of a day near the window's bottom opens above the day, inside the window", async ({ page }) => {
+    // The page scrolls, which keeps WebKit from flipping the popover by CSS: the script places it instead.
+    expect(await page.evaluate(() => document.documentElement.scrollHeight > document.documentElement.clientHeight)).toBe(true);
+    const day = cell(page, 6, 14);
+    await day.click({ button: "right" });
+    await expect(detail(page)).toBeVisible();
+    const box = await detail(page).boundingBox();
+    const dayBox = await day.boundingBox();
+    if (!box || !dayBox) throw new Error("No box");
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(dayBox.y);
+    await expectNoPageProblems(page);
+  });
+});
+
+test.describe("in a window too short for the detail above or below the day", () => {
+  test.use({ locale: "en-GB", viewport: { width: 1280, height: 400 } });
+
+  test("the detail stays inside the window", async ({ page }) => {
+    await openApp(page);
+    await openExampleFromStart(page);
+    const day = cell(page, 1, 11);
+    await day.click({ button: "right" });
+    await expect(detail(page)).toBeVisible();
+    const box = await detail(page).boundingBox();
+    const dayBox = await day.boundingBox();
+    if (!box || !dayBox) throw new Error("No box");
+    // Neither above nor below the day is room for it.
+    expect(dayBox.y).toBeLessThan(box.height);
+    expect(400 - (dayBox.y + dayBox.height)).toBeLessThan(box.height);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(400);
     await expectNoPageProblems(page);
   });
 });
@@ -443,6 +481,22 @@ test.describe("the leave bar, in English at 1280 px", () => {
     await expect(bar.getByRole("button", { name: /^Afternoon/ })).toHaveCount(0);
     await expect(bar.getByText("Afternoon: off", { exact: true })).toHaveCount(1);
     await expect(bar.getByRole("button", { name: "Morning", exact: true })).toBeFocused();
+    await expectNoPageProblems(page);
+  });
+
+  test("the focus passes over the \"?\" when the leave part goes", async ({ page }) => {
+    // Own leave on Saturday 19 June, a day without work (a problem): a press takes it away, and with it the leave
+    // part and every control but the heading's "?". The focus goes to the detail, not to the "?".
+    await openEditedExample(page, { plan: { days: [{ date: "2027-06-19", take: "1" }] } });
+    const bar = await openBar(page, 6, 19);
+    const popover = detail(page);
+    await bar.getByRole("button", { name: "Morning: off", exact: true }).focus();
+    await page.keyboard.press("Space");
+    await expect(cell(page, 6, 19)).toHaveAttribute("aria-label", /no leave/);
+    await expect(bar).toHaveCount(0);
+    await expect(popover).toContainText("No leave needed");
+    await expect(popover.getByRole("button", { name: /^Help on / })).not.toBeFocused();
+    expect(await popover.evaluate((element) => document.activeElement?.classList.contains("detail") === true && element.contains(document.activeElement))).toBe(true);
     await expectNoPageProblems(page);
   });
 

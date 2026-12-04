@@ -24,6 +24,10 @@ Funktionen oder weiterer Pflege.
   Maßgeblich für deinen Urlaub sind dein Arbeitsvertrag und deine Personalabteilung.
 - Wenn du mehr brauchst: Forken ist ausdrücklich erwünscht.
 
+## Datenschutz
+
+restlos braucht kein Konto, hat kein Tracking und greift nicht auf das Netz zu. Deine Pläne bleiben im Browser und in den Dateien, die du speicherst. Der Browser speichert die Geräte-Einstellungen, Revisionsdaten und eine Wiederherstellungskopie eines Plans. Die Kopie gibt es, solange der Plan ungespeicherte Änderungen hat, und nach dem Speichern per Download. Die Kopien lassen sich in den Einstellungen ausschalten. In Chrome, Edge und anderen Chromium-Browsern können andere HTML-Dateien vom Computer lesen, was der Browser speichert. Mehr dazu steht auf der Hilfeseite [Datenschutz](docs/user/de/reference/privacy.md).
+
 ## Entwicklung
 
 Die Entwicklung ist auf Englisch dokumentiert, siehe [Development](#development).
@@ -52,6 +56,10 @@ or continued maintenance.
 - The software is provided without warranty (EUPL-1.2, Articles 7 and 8).
   Your employment contract and HR department are authoritative for your leave.
 - If you need more: forking is explicitly welcome.
+
+## Privacy
+
+restlos needs no account, has no tracking and makes no network access. Your plans stay in the browser and in the files you save. The browser keeps the device settings, a revision record and, while a plan has unsaved changes or after a save by download, a recovery copy of it. The copies can be switched off in the settings. In Chrome, Edge and other Chromium browsers, other HTML files opened from the computer can read what the browser keeps. Details are in the help page [Privacy](docs/user/en/reference/privacy.md).
 
 ## Development
 

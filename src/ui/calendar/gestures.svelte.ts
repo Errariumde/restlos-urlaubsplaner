@@ -10,6 +10,7 @@
 import type { PlanResult } from "../../engine/counting/plan.ts";
 import type { DayNumber } from "../../engine/days.ts";
 import type { app as appState } from "../state/app.svelte.ts";
+import { isMac } from "../state/platform.ts";
 import { pointerGesture } from "../state/pointer-gesture.svelte.ts";
 import type { LeaveChange } from "../worker/protocol.ts";
 import { POINTER_SLOP_PX } from "./pointer.ts";
@@ -103,13 +104,6 @@ function dayOf(node: HTMLElement, target: EventTarget | null): DayNumber | undef
   const cell = target.closest<HTMLElement>("[data-day]");
   if (cell === null || !node.contains(cell)) return undefined;
   return Number(cell.dataset.day);
-}
-
-/** Whether the page runs on a Mac, where Ctrl+click stands for the right-click. */
-function isMac(): boolean {
-  const data = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData;
-  // navigator.platform is the only source in Firefox and Safari.
-  return [data?.platform, navigator.platform].some((platform) => platform?.includes("Mac") === true);
 }
 
 /** A Svelte action on the calendar grid. */

@@ -13,6 +13,9 @@ SPDX-License-Identifier: EUPL-1.2
   import { ICS_TYPE } from "../../export/ics-file.ts";
   import { pageDownload } from "../../files/scopes.ts";
   import { download } from "../../files/writing.ts";
+  import type { HelpTarget } from "../../help/layers.svelte.ts";
+  import MoreButton from "../../help/MoreButton.svelte";
+  import type { HelpAnchor } from "../../help/topics.ts";
   import { formatNumber } from "../../i18n/format.ts";
   import { i18n } from "../../i18n/i18n.svelte.ts";
   import { deviceZone } from "../../i18n/zones.ts";
@@ -27,7 +30,7 @@ SPDX-License-Identifier: EUPL-1.2
   import OtherPlanPage from "./OtherPlanPage.svelte";
   import { sourceResultText } from "./results.ts";
   import SourceRow from "./SourceRow.svelte";
-  import { SourcesPage } from "./sources.svelte.ts";
+  import { SourcesPage, type SourcesPageName } from "./sources.svelte.ts";
 
   // The Kalenderquellen dialog (docs/dev/en/reference/calendar-sources.md): the plan's calendar sources, one row
   // each, edited row by row, each action one edit of the plan on screen, and the add buttons with the pages they
@@ -155,6 +158,12 @@ SPDX-License-Identifier: EUPL-1.2
 
   const sources = $derived(page.sources);
 
+  /** The help's section for the page that shows; the list opens the topic at its title. */
+  const HELP_ANCHORS: Record<Exclude<SourcesPageName, "list">, HelpAnchor<"calendar-sources">> = { ics: "ics", other: "other", export: "export" };
+  const help = $derived<HelpTarget>(page.page === "list" ? { topic: "calendar-sources" } : { topic: "calendar-sources", anchor: HELP_ANCHORS[page.page] });
+  /** The list's refusals in the help, for the refusal's "Mehr dazu". */
+  const refusalsHelp: HelpTarget = { topic: "calendar-sources", anchor: "refusals" };
+
   /** The add area's buttons, each with the page it opens; "Weitere Quelle aus „{file}“…" after an iCal add. */
   const adders: readonly Adder[] = $derived([
     { key: "ics", label: i18n.t("sources.ics.add"), onclick: () => icsInput?.click(), describedby: sources.length === 0 ? emptyId : undefined },
@@ -234,20 +243,29 @@ SPDX-License-Identifier: EUPL-1.2
 
   /**
    * Escape on the import pages and in the remove confirmation is their "Abbrechen", on the export page its "Zurück";
-   * otherwise it closes the dialog.
+   * otherwise it closes the dialog. When the browser closed the dialog itself, the page's "Abbrechen" or "Zurück" drops
+   * what it waits for, and the dialog closes as from the list.
    */
   function escape(): void {
+    const forced = liveElement?.closest("dialog")?.open === false;
     if (page.page === "ics") ics.cancel();
     else if (page.page === "other") other.cancel();
     else if (page.page === "export") exp.back();
     else if (page.confirming) page.cancelRemove();
-    else close();
+    else {
+      close();
+      return;
+    }
+    if (!forced) return;
+    // The focus the page asked for belongs to the closed dialog: the Dialog gives it back to the opener.
+    page.focus = undefined;
+    close();
   }
 </script>
 
 <svelte:window onkeydowncapture={(event: KeyboardEvent) => held.keydown(event)} onkeyupcapture={(event: KeyboardEvent) => held.keyup(event)} onblur={() => held.blur()} />
 
-<Dialog {open} title={i18n.t("sources.title")} describedby={createdDescribes ? createdId : undefined} onescape={escape} {opener} {initialFocus} titleFocus scrollCue>
+<Dialog {open} title={i18n.t("sources.title")} describedby={createdDescribes ? createdId : undefined} onescape={escape} {opener} {initialFocus} titleFocus {help} scrollCue>
   <p bind:this={liveElement} role="status">{page.live}</p>
   {#if page.created !== undefined}
     <p id={createdId}>{createdText(page.created, i18n)}</p>
@@ -264,11 +282,17 @@ SPDX-License-Identifier: EUPL-1.2
           </ul>
         {/if}
       </div>
-      <!-- Outside the alert, so the alert says only its sentence, which describes the button. -->
-      {#if page.refusalAction !== undefined}
+      <!-- Outside the alert, so the alert says only its sentence, which describes the action. On the list, "Mehr dazu"
+           comes first, before the action. -->
+      {#if page.page === "list" || page.refusalAction !== undefined}
         {@const action = page.refusalAction}
         <div class="action">
-          <Button ariaDisabled={page.picking} describedby={refusalId} onclick={() => action.run()}>{action.label}</Button>
+          {#if page.page === "list"}
+            <MoreButton target={refusalsHelp} subject={i18n.t("sources.refusalSubject")} />
+          {/if}
+          {#if action !== undefined}
+            <Button ariaDisabled={page.picking} describedby={refusalId} onclick={() => action.run()}>{action.label}</Button>
+          {/if}
         </div>
       {/if}
     </div>
@@ -365,6 +389,9 @@ SPDX-License-Identifier: EUPL-1.2
 
     /* Under the refusal's sentence, apart from the add area's buttons. */
     .action {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
       padding-inline-start: var(--space-5);
       padding-block-end: var(--space-2);
     }

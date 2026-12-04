@@ -7,6 +7,9 @@ SPDX-License-Identifier: EUPL-1.2
   import Button from "../controls/Button.svelte";
   import Dialog from "../controls/Dialog.svelte";
   import { HeldKey } from "../controls/held-key.ts";
+  import type { HelpTarget } from "../help/layers.svelte.ts";
+  import MoreButton from "../help/MoreButton.svelte";
+  import type { HelpAnchor } from "../help/topics.ts";
   import { formatNumber } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { whenText } from "../recovery/when.ts";
@@ -39,6 +42,13 @@ SPDX-License-Identifier: EUPL-1.2
     if (stage?.copy === undefined) return i18n.t("open.title", { hasName: stage?.name ? "yes" : "no", name: stage?.name ?? "" });
     return i18n.t("restore.open.title", { name: stage.name === "" ? i18n.t("restore.noName") : stage.name });
   });
+
+  /** The help at the step that shows: the page for a copy, a refusal, or the open. */
+  const helpAnchor = $derived<HelpAnchor<"files">>(stage?.step === "copy" ? "recovery-copy" : stage?.step === "refused" ? "refusals" : "open");
+  const help = $derived<HelpTarget>({ topic: "files", anchor: helpAnchor });
+  const REFUSALS_HELP: HelpTarget = { topic: "files", anchor: "refusals" satisfies HelpAnchor<"files"> };
+  /** The refusals whose way on the help says: a newer version of restlos, and the settings' import. */
+  const moreAbout = $derived(stage?.step === "refused" && (stage.refusal.code === "newerSchema" || stage.refusal.code === "settingsFile"));
 
   /** The page that offers a copy. */
   const offer = $derived(stage?.step === "copy" ? stage : undefined);
@@ -141,6 +151,7 @@ SPDX-License-Identifier: EUPL-1.2
   {title}
   onescape={escape}
   stays
+  {help}
   page={stage?.step}
   pageCounts={false}
 >
@@ -182,6 +193,10 @@ SPDX-License-Identifier: EUPL-1.2
       <p>{i18n.t("restore.open.refused", { place: stage.copy })}</p>
     {/if}
     <p>{refusalSentence(stage.refusal, words.t)}</p>
+    {#if moreAbout}
+      <!-- On a row of its own after the sentence; the help opens over this dialog. -->
+      <div class="more"><MoreButton target={REFUSALS_HELP} subject={i18n.t("open.refusalSubject")} /></div>
+    {/if}
     {#if "list" in stage.refusal && stage.refusal.list !== undefined}
       {@render listing(stage.refusal.list)}
     {/if}
@@ -222,6 +237,10 @@ SPDX-License-Identifier: EUPL-1.2
   @layer components {
     progress {
       inline-size: 100%;
+    }
+
+    .more {
+      display: flex;
     }
 
     /* Long words and names wrap rather than widening the dialog, at any text size. */

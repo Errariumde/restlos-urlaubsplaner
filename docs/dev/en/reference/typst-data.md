@@ -13,7 +13,7 @@ The data a Typst template reads: one JSON object for one printed sheet, with its
 - **Same numbers:** the builder formats and selects only. The overview's lines come from the worker's answer `printOverview`, the days from the plan's result. The marks, amounts and sentences come from the helpers the browser's sheets use (`paperDay`, `markParts`, `paperLegend` and `src/ui/print/overview-text.ts`), so paper and Typst agree.
 - **Interface:** `typstData(sheet, input)` in `src/ui/print/typst/data.ts` takes the sheet's options (`PrintSheet`) and the plan's result, meta and period, the language, the translator and the locale. It throws for the leave overview without the worker's answer.
 - **Files:** the [Typst export](typst-export.md) writes the data into a single `.typ` file or a project zip.
-- **Schema:** `TYPST_SCHEMA` in `src/ui/print/typst/schema.ts` holds every field with its type and description. `checkTypstData(value)` gives the paths at which a value breaks it, empty when it holds. Both modules load in Node: they import no Svelte module and use no DOM.
+- **Schema:** `TYPST_SCHEMA` in `src/ui/print/typst/schema.ts` holds every field with its type and its description in English and German. The field table below has the English ones, and the help's field table, `{typst:fields}` ([Placeholders](help.md#placeholders)), has those of the page's language. `checkTypstData(value)` gives the paths at which a value breaks it, empty when it holds. Both modules load in Node: they import no Svelte module and use no DOM.
 
 ## `api`
 
@@ -22,10 +22,10 @@ The data a Typst template reads: one JSON object for one printed sheet, with its
 
 ## Shapes
 
-- **Date:** `{iso, text}`, such as `{"iso": "2027-05-14", "text": "14.05.2027"}`. `iso` is the ISO date, `text` the date in the data's language in the sheets' numeric form.
+- **Date:** `{iso, text}`, such as `{"iso": "2027-05-14", "text": "14.05.2027"}`. `iso` is the ISO date, `text` the date in the data's language in the sheets' numeric form: "14.05.2027" in German, "14/05/2027" in English.
 - **Amount:** `{units, text}`, such as `{"units": 2160, "text": "4½"}`. `units` is an integer, 480 to a day ([Units](counting-model.md#units)); it may be negative where the field says so. `text` is the amount in the app's day format.
-- **Sentences:** a field `text` holds the sheet's sentence for its object, and `overview.stand` the sentence "Stand" with the date, resolved in the data's language, so a template needs no sentence of its own. `texts` holds no sentence filled with data.
-- **Safe text:** every text from the plan or the print dialog's fields, the heading, the name and the names of holidays and calendar sources, is made safe as in the calendar file ([Text safety](calendar-file.md#text-safety)): lone surrogates become U+FFFD, control and bidirectional control characters go, each run of line breaks and tabs becomes one space, and at most 100 code points stay.
+- **Sentences:** a field `text` holds the sheet's sentence for its object, and `overview.stand` the sentence `sheet.overview.stand` with the date in the numeric form, "Stand: 14.05.2027" or "As of 14/05/2027", resolved in the data's language, so a template needs no sentence of its own. `texts` holds no sentence filled with data.
+- **Safe text:** every text from the plan or the print dialog's fields, the heading, the name and the names of holidays and calendar sources, is made safe as in the calendar file ([Text safety](calendar-file.md#text-safety)): lone surrogates become U+FFFD, control and bidirectional control characters go, each run of line breaks and tabs becomes one space, the text is trimmed, and at most 100 code points stay.
 - **Empty:** a text without content is `""`, never missing. The allowance line of a wall sheet with its switch off is `null`.
 
 ## `texts`
@@ -34,7 +34,7 @@ The texts of the sheets in the data's language, by catalog key ([Multilingual su
 
 - **Labels:** every static label the sheets use, under its catalog key: the marks' letters (`sheet.mark.*`), `sheet.legend.off`, `sheet.overview.gap`, `sheet.overview.footnote` and `calendar.weekShort`.
 - **Select values:** a `select` message is resolved per value as `{key}.{value}`: `sheet.overview.col.from` to `.left`, `sheet.overview.kind.leave` and `.mandatory`, and `sheet.overview.sign.name`, `.substitute`, `.signature` and `.manager`.
-- **Numbers:** `sheet.week.1` to `sheet.week.53` are the calendar weeks' labels, such as "KW 23".
+- **Numbers:** `sheet.week.1` to `sheet.week.53` are the calendar weeks' labels, such as "KW 23" in German and "Wk 23" in English.
 - **Names:** `sheet.weekday.1` (Monday) to `.7` and `sheet.month.1` to `.12`, from `Intl` in the data's language. `sheet.name.overview`, `.band` and `.tiles` name the sheets without their paper.
 - **Checks:** `typ.check.sheet`, `typ.check.field` and `typ.check.api` keep their placeholders `{sheet}`, `{path}`, `{api}` and `{data}` for the library to fill. They are the only texts with placeholders, and they have no `plural` or `select`.
 
@@ -100,7 +100,7 @@ The table is generated from `TYPST_SCHEMA`: `npm run reference:typst` rewrites i
 | `wall.months[]` | object | A month. |
 | `wall.months[].year` | integer | The month's year. |
 | `wall.months[].month` | integer | The month, 1 to 12. |
-| `wall.months[].text` | string | The month's head as the browser's sheet writes it: in the year band the month's name, with its short name and its year over more than one calendar year; in the month tiles the name and the year. |
+| `wall.months[].text` | string | The month's head as the browser's sheet writes it: in the year band the month's name, or its short name and its year over more than one calendar year; in the month tiles the name and the year. |
 | `wall.months[].days` | list of objects | The month's days in order. |
 | `wall.months[].days[]` | object | A day. |
 | `wall.months[].days[].date` | date | The day. |

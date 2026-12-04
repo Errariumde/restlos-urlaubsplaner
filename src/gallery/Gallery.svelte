@@ -13,6 +13,7 @@ SPDX-License-Identifier: EUPL-1.2
   import DialogSection from "./sections/DialogSection.svelte";
   import FormSection from "./sections/FormSection.svelte";
   import FileStatusSection from "./sections/FileStatusSection.svelte";
+  import HelpSection from "./sections/HelpSection.svelte";
   import MainColumnsSection from "./sections/MainColumnsSection.svelte";
   import MainTilesSection from "./sections/MainTilesSection.svelte";
   import SelectionBarSection from "./sections/SelectionBarSection.svelte";
@@ -46,6 +47,8 @@ SPDX-License-Identifier: EUPL-1.2
         return i18n.t("gallery.section.dialog");
       case "dialog-scroll":
         return i18n.t("gallery.section.dialogScroll");
+      case "help":
+        return i18n.t("gallery.section.help");
       case "toolbar":
         return i18n.t("gallery.section.toolbar");
       case "file-status":
@@ -88,6 +91,8 @@ SPDX-License-Identifier: EUPL-1.2
       <DialogSection />
     {:else if combination.section === "dialog-scroll"}
       <DialogScrollSection />
+    {:else if combination.section === "help"}
+      <HelpSection />
     {:else if combination.section === "toolbar"}
       <ToolbarSection />
     {:else if combination.section === "file-status"}

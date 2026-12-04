@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 // The settings dialog (docs/dev/en/reference/settings.md): its three entries and the focus it gives back, its controls
-// and what they store, the half-day times, the single-letter shortcuts, the export and the import of a settings file,
+// and what they store, the half-day times, the single-key shortcuts, the export and the import of a settings file,
 // turning the recovery copies off, the app without the storage, and the narrow widths. That the stored values are in place after a reload is settings.spec.ts.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayFromYmd } from "../src/engine/days.ts";
@@ -250,7 +250,7 @@ test("each control changes the app behind at once and is stored", async ({ page 
   await expect(button(opened, "Columns")).toHaveAttribute("aria-pressed", "true");
   await box(opened, "Align by weekday").check();
   await box(opened, "Calendar weeks").uncheck();
-  await box(opened, "Single-letter shortcuts").uncheck();
+  await box(opened, "Single-key shortcuts").uncheck();
   // The toolbar behind the modal dialog.
   await expect(page.locator("header.bar button", { hasText: "Columns" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("header.bar").getByLabel("Align by weekday")).toBeChecked();
@@ -284,15 +284,17 @@ test("the parts and their controls, in order", async ({ page }) => {
   for (const name of ["Display", "Keyboard", "Half-day times", "Recovery", "Back up settings", "Sprache / Language", "Color mode", "View"]) {
     await expect(opened.getByRole("group", { name, exact: true })).toHaveCount(1);
   }
-  await expect(opened.getByRole("button")).toHaveText(["DE", "EN", "Light", "Dark", "Auto", "Tiles", "Columns", "Export", "Import…", "Close"]);
-  await expect(opened.locator("button svg")).toHaveCount(0);
+  await expect(opened.getByRole("button")).toHaveText(["", "DE", "EN", "Light", "Dark", "Auto", "Tiles", "Columns", "Export", "Import…", "Close"]);
+  // Only the "?" of the title row has an icon.
+  await expect(opened.locator("button svg")).toHaveCount(1);
+  await expect(button(opened, "Help on “Settings”").locator("svg")).toHaveCount(1);
   await expect(opened.locator("button.primary")).toHaveCount(0);
   // The tiles show: the alignment is there all the same.
   await expect(box(opened, "Align by weekday")).toBeEnabled();
   await expect(box(opened, "Align by weekday")).toHaveAccessibleDescription("Only has an effect in the “Columns” view.");
-  await expect(box(opened, "Single-letter shortcuts")).toBeChecked();
-  await expect(box(opened, "Single-letter shortcuts")).toHaveAccessibleDescription(
-    "V, W and K. Turn them off if they trigger by accident, for example with speech input. Ctrl shortcuts and the keys in the calendar (Space, H, Delete, arrows) stay.",
+  await expect(box(opened, "Single-key shortcuts")).toBeChecked();
+  await expect(box(opened, "Single-key shortcuts")).toHaveAccessibleDescription(
+    "V, W, K and ?. Turn them off if they trigger by accident, for example with speech input. Ctrl shortcuts and the keys in the calendar (Space, H, Delete, arrows) stay.",
   );
   await expect(halves(page)).toHaveAccessibleDescription("Full day: 08:00–16:30 Used for the next iCal import and for calendar files. Days already imported don't change.");
   await expectNoPageProblems(page);
@@ -316,7 +318,7 @@ test("the last paragraph of the recovery says what the browser remembers of plan
   await expectNoPageProblems(without);
 });
 
-test.describe("the single-letter shortcuts", () => {
+test.describe("the single-key shortcuts", () => {
   const columns = (page: Page): Locator => page.locator("header.bar button", { hasText: "Columns" });
   /** A working day's leave, put in and taken back by Ctrl+Z. */
   async function undoes(page: Page): Promise<void> {
@@ -334,7 +336,7 @@ test.describe("the single-letter shortcuts", () => {
     await openApp(page);
     await openExampleFromStart(page);
     await openFromMenu(page, "File");
-    await box(dialog(page), "Single-letter shortcuts").uncheck();
+    await box(dialog(page), "Single-key shortcuts").uncheck();
     await close(page);
     await undoes(page);
     await page.keyboard.press("v");
@@ -348,8 +350,8 @@ test.describe("the single-letter shortcuts", () => {
     await undoes(page);
     await expect(columns(page)).toHaveAttribute("aria-pressed", "false");
     await openFromMenu(page, "File");
-    await expect(box(dialog(page), "Single-letter shortcuts")).not.toBeChecked();
-    await box(dialog(page), "Single-letter shortcuts").check();
+    await expect(box(dialog(page), "Single-key shortcuts")).not.toBeChecked();
+    await box(dialog(page), "Single-key shortcuts").check();
     await close(page);
     await page.keyboard.press("v");
     await expect(columns(page)).toHaveAttribute("aria-pressed", "true");
@@ -366,8 +368,8 @@ test.describe("the single-letter shortcuts", () => {
     }
     await openFromMenu(other, "File");
     await openFromMenu(page, "File");
-    await box(dialog(page), "Single-letter shortcuts").uncheck();
-    await expect(box(dialog(other), "Single-letter shortcuts")).not.toBeChecked();
+    await box(dialog(page), "Single-key shortcuts").uncheck();
+    await expect(box(dialog(other), "Single-key shortcuts")).not.toBeChecked();
     await expect(live(other)).toHaveText("");
     await close(other);
     await other.keyboard.press("v");
@@ -704,7 +706,7 @@ test.describe("the export", () => {
     expect(JSON.parse(await exported(page))).toEqual(DEFAULT_EXPORT);
     await close(page);
     // The note after the plan's first download.
-    await expect(page.getByText("Always ask you where to save files")).toHaveCount(0);
+    await expect(page.getByText("Ask where to save files before downloading")).toHaveCount(0);
     await expectNoPageProblems(page);
   });
 
@@ -737,7 +739,7 @@ test.describe("the import", () => {
     await button(opened, "Tiles").click();
     await box(opened, "Calendar weeks").check();
     await box(opened, "Align by weekday").uncheck();
-    await box(opened, "Single-letter shortcuts").check();
+    await box(opened, "Single-key shortcuts").check();
     await copiesBox(page).click();
     await button(opened, "Default times").click();
     await expectStored(page, {
@@ -773,7 +775,7 @@ test.describe("the import", () => {
     for (const name of ["DE", "Dunkel", "Spalten"]) await expect(button(opened, name)).toHaveAttribute("aria-pressed", "true");
     await expect(box(opened, "Kalenderwochen")).not.toBeChecked();
     await expect(box(opened, "Nach Wochentag ausrichten")).toBeChecked();
-    await expect(box(opened, "Tastenkürzel mit einem Buchstaben")).not.toBeChecked();
+    await expect(box(opened, "Tastenkürzel mit einer Taste")).not.toBeChecked();
     await expect(field(page, "Vormittag bis")).toHaveValue("11:00");
     await expect(html(page)).toHaveCSS("color-scheme", "dark");
     await expectStored(page, CHANGED_STORED);
@@ -877,7 +879,7 @@ test.describe("the import", () => {
         "View: now Tiles, then Columns.",
         "Calendar weeks: now on, then off.",
         "Align by weekday: now off, then on.",
-        "Single-letter shortcuts: now on, then off.",
+        "Single-key shortcuts: now on, then off.",
         "Keep recovery copies: now on, then off.",
         "Half-day times: now 08:00–12:00 and 12:30–16:30, then 07:00–11:00 and 11:30–15:30.",
       ],
@@ -897,7 +899,7 @@ test.describe("the import", () => {
         "Ansicht: jetzt Kacheln, danach Spalten.",
         "Kalenderwochen: jetzt an, danach aus.",
         "Nach Wochentag ausrichten: jetzt aus, danach an.",
-        "Tastenkürzel mit einem Buchstaben: jetzt an, danach aus.",
+        "Tastenkürzel mit einer Taste: jetzt an, danach aus.",
         "Wiederherstellungskopien behalten: jetzt an, danach aus.",
         "Halbtagszeiten: jetzt 08:00–12:00 und 12:30–16:30, danach 07:00–11:00 und 11:30–15:30.",
       ],
@@ -1098,7 +1100,7 @@ test.describe("the import", () => {
   });
 
   const LEAVES = [
-    { name: "Shift+Tab from the first field", from: "Morning from", key: "Shift+Tab", to: (page: Page) => box(dialog(page), "Single-letter shortcuts") },
+    { name: "Shift+Tab from the first field", from: "Morning from", key: "Shift+Tab", to: (page: Page) => box(dialog(page), "Single-key shortcuts") },
     { name: "Tab from the last button", from: "Default times", key: "Tab", to: (page: Page) => copiesBox(page) },
     { name: "a click on a heading", from: "Morning from", key: undefined, to: undefined },
   ] as const;

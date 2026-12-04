@@ -147,7 +147,7 @@ test("the view keys store what they change", async ({ page }) => {
   await expectNoPageProblems(page);
 });
 
-test("with the single-letter shortcuts off, V, W and K do nothing and the other keys work", async ({ page }) => {
+test("with the single-key shortcuts off, V, W and K do nothing and the other keys work", async ({ page }) => {
   await waitForRead(page);
   await openApp(page);
   // In the columns, where W would work.

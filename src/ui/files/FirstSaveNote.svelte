@@ -4,6 +4,9 @@ SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
   import Button from "../controls/Button.svelte";
+  import type { HelpTarget } from "../help/layers.svelte.ts";
+  import MoreButton from "../help/MoreButton.svelte";
+  import type { HelpAnchor } from "../help/topics.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { app } from "../state/app.svelte.ts";
 
@@ -16,6 +19,8 @@ SPDX-License-Identifier: EUPL-1.2
   }
 
   let { onsave }: Props = $props();
+
+  const help: HelpTarget = { topic: "files", anchor: "first-save" satisfies HelpAnchor<"files"> };
 </script>
 
 <!--
@@ -25,7 +30,10 @@ SPDX-License-Identifier: EUPL-1.2
 -->
 <div class="first-save-note" role="note">
   <p>{i18n.t("save.firstSaveNote", { copy: app.recovery?.keepsCopies === true ? "yes" : "no" })}</p>
-  <Button icon="save" onclick={(event: MouseEvent) => onsave(event.currentTarget as HTMLElement)}>{i18n.t("save.firstSave")}</Button>
+  <div class="buttons">
+    <MoreButton target={help} subject={i18n.t("save.firstSaveSubject")} />
+    <Button icon="save" onclick={(event: MouseEvent) => onsave(event.currentTarget as HTMLElement)}>{i18n.t("save.firstSave")}</Button>
+  </div>
 </div>
 
 <style>
@@ -47,9 +55,14 @@ SPDX-License-Identifier: EUPL-1.2
       min-inline-size: 0;
     }
 
-    /* The text wraps; the button keeps its size. */
-    .first-save-note > :global(button) {
+    /* The text wraps; the buttons keep their size and stay together, at the inline end. */
+    .buttons {
+      display: flex;
+      flex-wrap: wrap;
       flex-shrink: 0;
+      justify-content: end;
+      gap: var(--space-2);
+      max-inline-size: 100%;
     }
   }
 </style>

@@ -77,10 +77,10 @@ test.describe("in German", () => {
     await expectNoPageProblems(page);
   });
 
-  test("the settings button comes after the language switch and before New plan", async ({ page }) => {
+  test("Settings… and Help come after the language switch and before New plan", async ({ page }) => {
     await openApp(page);
     const main = page.getByRole("main");
-    await expect(main.getByRole("button")).toHaveText(["DE", "EN", "Einstellungen…", "Neuer Plan", "Datei öffnen", "Beispiel ansehen"]);
+    await expect(main.getByRole("button")).toHaveText(["DE", "EN", "Einstellungen…", "Hilfe", "Neuer Plan", "Datei öffnen", "Beispiel ansehen", "Neu hier? Erste Schritte"]);
     await expect(main.locator("button.primary")).toHaveText(["Neuer Plan"]);
     await expectNoPageProblems(page);
   });

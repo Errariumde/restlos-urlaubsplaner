@@ -13,6 +13,8 @@ SPDX-License-Identifier: EUPL-1.2
   import "../controls/control.css";
   import HalfDayTimes from "../half-days/HalfDayTimes.svelte";
   import { fileBrowser } from "../files/file-browser.ts";
+  import type { HelpTarget } from "../help/layers.svelte.ts";
+  import type { HelpAnchor } from "../help/topics.ts";
   import { PICKER_ACCEPT } from "../files/picker.ts";
   import type { HalfField } from "../half-days/half-times.ts";
   import { formatClock, formatNumber } from "../i18n/format.ts";
@@ -74,6 +76,13 @@ SPDX-License-Identifier: EUPL-1.2
     if (app.recovery?.failed === true) ids.push(`${uid}-recovery-failed`);
     return ids.length > 0 ? ids.join(" ") : undefined;
   });
+
+  /** The help's section for the page that shows; the controls open the topic at its title. */
+  const IMPORT_HELP: HelpAnchor<"settings"> = "import";
+  const RECOVERY_HELP: HelpAnchor<"settings"> = "recovery";
+  const help = $derived<HelpTarget>(
+    page.page === "import" ? { topic: "settings", anchor: IMPORT_HELP } : page.page === "recoveryOff" ? { topic: "settings", anchor: RECOVERY_HELP } : { topic: "settings" },
+  );
 
   /** That the copies shown will be deleted. */
   const offText = $derived(i18n.t("settings.recoveryOff.text", { count: page.shown.size, number: formatNumber(page.shown.size, i18n.locale) }));
@@ -265,6 +274,7 @@ SPDX-License-Identifier: EUPL-1.2
   titleFocus
   scrollCue
   page={page.page}
+  {help}
 >
   <!-- Only while open: each opening has new time fields, whose typed but uncommitted digits a new value wouldn't replace. -->
   {#if open && page.imported !== undefined}

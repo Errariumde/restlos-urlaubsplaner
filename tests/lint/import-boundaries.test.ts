@@ -12,6 +12,14 @@ async function reported(path: string, code: string): Promise<(string | null)[]> 
 }
 
 describe("import boundaries", () => {
+  it("keeps markdown-it and scripts/ out of every module under src/", async () => {
+    const code = 'import MarkdownIt from "markdown-it"; import { convertPage } from "../../../scripts/build/help/convert.ts"; import { x } from "markdown-it/lib/token.mjs";';
+    for (const path of ["src/ui/help/HelpDialog.svelte", "src/ui/help/data.ts", "src/ui/worker/session.ts", "src/engine/days.ts", "src/export/text.ts", "src/import/ical/read.ts"]) {
+      expect(await reported(path, code), path).toEqual(["no-restricted-imports", "no-restricted-imports", "no-restricted-imports"]);
+    }
+    expect(await reported("src/ui/help/data.ts", 'import { x } from "./tree.ts";')).toEqual([]);
+  });
+
   it("allows ical.js only in the iCal reader", async () => {
     const code = 'import ICAL from "ical.js";';
     expect(await reported("src/import/ical/read.ts", code)).toEqual([]);

@@ -13,7 +13,8 @@ The dialog is a [Dialog](controls.md#dialogs-and-popovers) titled "Planeinstellu
 
 - **Opening:** the title takes the focus (`titleFocus`). The worker of the plan on screen sends the setup data, as for New ([Architecture](architecture.md)), and the answers start from the plan once it is in. Every opening starts afresh from the plan.
 - **Loading:** after 300 ms without the setup data, the dialog shows "Wird geladen …" ("Loading…", `new.loading`) in a `status` region. "Übernehmen" shows, disabled, so Cancel doesn't move when the form appears.
-- **A failed start:** when the setup data fails, an alert says "„Planeinstellungen“ konnte nicht starten. Lade die Seite neu und versuche es noch einmal." ("“Plan settings” couldn't start. Reload the page and try again.", `plan.settings.setupFailed`). "Abbrechen" ("Cancel") is the only button.
+- **A failed start:** when the setup data fails, an alert says "„Planeinstellungen“ konnte nicht starten. Lade die Seite neu und versuche es noch einmal." ("“Plan settings” couldn't start. Reload the page and try again.", `plan.settings.setupFailed`). "Abbrechen" ("Cancel") is the only button besides the dialog's "?".
+- **Help:** the dialog has the help target `plan-settings` ([Help, Entry points](help.md#entry-points)), without an anchor: its one page opens the topic at its title.
 - **The actions:** "Abbrechen" ("Cancel") and the primary button "Übernehmen" ("Apply", `plan.settings.apply`), which submits the form. Enter in a text field submits it too.
 
 ## Form
@@ -55,7 +56,7 @@ The dialog marks no value as coming from a rule set: a plan's terms are its own.
 - **Name:** when the trimmed text differs from the preset's; an empty name removes the contract's name. A new name is written in German and English alike.
 - **State and local rules:** both together, whenever the state or the set of local rules that are on changed. Only the rules that apply in the chosen state go in, those that are on.
 - **Week:** only when a weekday differs from the preset. The plan's week entries then become one entry from the period's first day; otherwise they stay as they are.
-- **Unit, period and allowance:** each when it changed; the period when its first or last month changed, the allowance when its number changed.
+- **Unit, period and allowance:** each when it changed; the period when its first or last month changed, the allowance when its number changed. A changed week or unit leaves the allowance as it is (`editSettings` in `src/engine/file/edit.ts`).
 
 With nothing changed, "Übernehmen" closes the dialog without an edit, and no undo step is added. Otherwise the dialog closes once the worker took the edit, and the focus goes back to the opener, "Plan" or "Mehr" ("More"). The hint line says "Planeinstellungen geändert. {tail}" ("Plan settings changed. {tail}"), with the days left ([Screen sizes](screen-sizes.md)). Undo and redo restore every field at once and name the step "Planeinstellungen" ("plan settings"). The plan then counts as changed, also the example, whose Save is "Als eigene Datei speichern" ("Save as own file").
 

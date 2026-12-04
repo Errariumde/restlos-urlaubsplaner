@@ -14,6 +14,7 @@ How the engine computes a day's required work and the cost of its leave. The uni
 - **Leave** lies at the start or the end of the day, as its `part` says; a full day covers the whole day. Leave from another plan lies at its span.
 - **Working time** is one block as long as the required work. On a day with less work, the free time lies at the end unless the layer that decides the required work says `part: "start"` ([Part](day-rules-format.md#part)).
 - **Work week:** its entries have no `part`, so on a part-time weekday the work lies at the start of the day (issue 0047, a part for work-week entries).
+- **Cost:** the overlap of own and mandatory leave with the working time. Mandatory leave is not charged where another plan's leave lies, and own leave not where charged mandatory leave lies, so the cost is never more than the working time (`DayLeave` in `src/engine/counting/leave.ts`). Leave from another plan costs nothing in this plan.
 
 | Day | Leave | Cost | Result |
 | --- | --- | --- | --- |
@@ -104,3 +105,18 @@ Examples for 2027, where Ascension Day is Thursday 6 May and 24 and 31 December 
 | ½ on Fri 7 May, `end` | Fri 7 May noon to Sun 9 May; Thursday is a separate stretch that is not listed | ½ → 2 ½ |
 | full Mon 27 to Thu 30 Dec, ½ on Fri 31 Dec, `start` | Fri 24 Dec noon to Sun 2 Jan 2028 | 4 ½ → 9 ½ |
 | as above, and ½ on Fri 24 Dec, `start` | Fri 24 Dec to Sun 2 Jan 2028 | 5 → 10 |
+
+## Leave law
+
+What the help states about German leave law, in [Counting part-time work](../../../user/en/explanation/part-time-counting.md). restlos applies none of it: the person enters the allowance, and no allowance is rounded to whole days. Each fact names its source and the day it was read.
+
+- **§ 3 BUrlG** (the Federal Leave Act, Bundesurlaubsgesetz), the law's text at gesetze-im-internet.de, which shows no date of change (29 November 2026):
+  - The leave is at least 24 Werktage a year.
+  - Werktage are all calendar days that are neither Sundays nor public holidays.
+- **§ 5 BUrlG**, the law's text at gesetze-im-internet.de, which shows no date of change (29 November 2026):
+  - Abs. 1 gives one twelfth of the yearly leave for each full month of employment in three cases: (a) for the times of a calendar year for which the employee gains no full entitlement because the waiting period isn't completed in that year; (b) when the employment ends before the waiting period is completed; (c) when it ends after the waiting period in the first half of a calendar year.
+  - Abs. 2: fractions of leave days that make at least half a day are rounded up to full days.
+- **The Federal Labour Court (Bundesarbeitsgericht), judgment of 3 December 2019, 9 AZR 33/19** (29 November 2026):
+  - Rn. 12: § 3 BUrlG assumes a duty to work on six days of the calendar week; when the work is spread over fewer or more days of the week, the leave falls or rises accordingly. The leave is 24 Werktage × the days with a duty to work in the year ÷ 312 Werktage. When the days with work change within the year, the leave is computed for each period with its own days.
+  - Rn. 13: a law, or an agreement that § 13 BUrlG allows, can lead to another calculation.
+  - Rn. 36: the calculation counts working days, not hours.

@@ -135,7 +135,8 @@ test.describe("in English", () => {
       for (const [files, text] of [[[file, file], undefined], [[], "plain text"]] as const) {
         expect(await dropFiles(page, [...files], text)).toBe(true);
         await expect(dialog(page)).toContainText("Open one file at a time.");
-        await expect(dialog(page).getByRole("button")).toHaveText(["OK"]);
+        // The first button is the title row's "?", an icon button without text.
+        await expect(dialog(page).getByRole("button")).toHaveText(["", "OK"]);
         await dialog(page).getByRole("button", { name: "OK" }).click();
         await expect(dialog(page)).toHaveCount(0);
         expect(page.url()).toBe(APP_URL);
@@ -282,8 +283,8 @@ test.describe("in German", () => {
     const prompt = page.getByRole("dialog", { name: "Ungespeicherte Änderungen" });
     await expect(prompt).toBeVisible();
     await expect(prompt.getByRole("button", { name: "Abbrechen" })).toBeFocused();
-    // Cancel first, then "Don't save", then Save in the primary look; the text names what follows.
-    await expect(prompt.getByRole("button")).toHaveText(["Abbrechen", "Nicht speichern", "Speichern"]);
+    // After the title row's "?", Cancel first, then "Don't save", then Save in the primary look; the text names what follows.
+    await expect(prompt.getByRole("button")).toHaveText(["", "Abbrechen", "Nicht speichern", "Speichern"]);
     await expect(prompt.getByRole("button", { name: "Speichern", exact: true })).toHaveClass(/\bprimary\b/);
     await expect(prompt.getByRole("button", { name: "Nicht speichern" })).not.toHaveClass(/\bprimary\b/);
     await expect(prompt).toContainText("Wenn du eine andere Datei öffnest, gehen sie verloren.");

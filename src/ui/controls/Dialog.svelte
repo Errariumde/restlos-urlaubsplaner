@@ -4,7 +4,11 @@ SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { modals } from "./modals.svelte.ts";
+  import { help as helpDialog } from "../help/help.svelte.ts";
+  import { pushLayer, type HelpTarget } from "../help/layers.svelte.ts";
+  import { i18n } from "../i18n/i18n.svelte.ts";
+  import IconButton from "./IconButton.svelte";
+  import { hidePopoversBefore, modals } from "./modals.svelte.ts";
 
   interface Props {
     open: boolean;
@@ -12,6 +16,16 @@ SPDX-License-Identifier: EUPL-1.2
     id?: string | undefined;
     /** Shown as the dialog's heading, and its accessible name. */
     title: string;
+    /**
+     * How the title shows: "heading" (the default) as a level-2 heading above the scrolling content; "label" as a
+     * paragraph at the top of the scrolling content, for content that brings its own level-2 heading, such as the help.
+     */
+    nameAs?: "heading" | "label";
+    /**
+     * The help on this dialog: the "?" at the end of the title row opens it, and so does the key `?` while the dialog
+     * is the top layer. Read at the press, so it follows the page that shows. Not with `nameAs="label"`.
+     */
+    help?: HelpTarget | undefined;
     /** The ids of the elements inside the dialog that describe it (`aria-describedby`), read when the dialog opens. */
     describedby?: string | undefined;
     /**
@@ -53,17 +67,19 @@ SPDX-License-Identifier: EUPL-1.2
     page?: unknown;
     /** False: the page names the dialog's buttons to `DoublePress` itself, so a change of `page` doesn't count there. */
     pageCounts?: boolean;
+    /** The box that scrolls the content, for an owner that keeps or restores its scroll position. */
+    scroller?: HTMLDivElement | undefined;
   }
 
-  let { open, id, title, describedby, onescape, opener, returnFocus = true, children, footer, actions, initialFocus, titleFocus = false, scrollCue = false, stays = false, page, pageCounts = true }: Props = $props();
+  let { open, id, title, describedby, onescape, opener, returnFocus = true, children, footer, actions, initialFocus, titleFocus = false, scrollCue = false, stays = false, page, pageCounts = true, nameAs = "heading", help, scroller = $bindable() }: Props = $props();
 
   const uid = $props.id();
 
   let dialog = $state<HTMLDialogElement>();
-  let titleElement = $state<HTMLHeadingElement>();
+  let titleElement = $state<HTMLElement>();
   let actionsElement = $state<HTMLDivElement>();
-  let content = $state<HTMLDivElement>();
   let contentInner = $state<HTMLDivElement>();
+  let helpButton = $state<HTMLButtonElement>();
 
   /** The element that had the focus when the dialog opened. */
   let previous: HTMLElement | undefined;
@@ -72,12 +88,12 @@ SPDX-License-Identifier: EUPL-1.2
   /** Whether this component closed the dialog, because `open` turned false: then the close is not the owner's to answer. */
   let closing = false;
   /**
-   * Lowers the count of open modal dialogs (`modals`); set until the close event gave the focus back, since focusing
-   * an element scrolls the page to it.
+   * Lowers the count of open modal dialogs (`modals`), since focusing an element scrolls the page to it, and takes
+   * the dialog's layer off the stack the key `?` reads; set until the close event gave the focus back.
    */
   let uncount: (() => void) | undefined;
 
-  /** The dialog gave the focus back, or is no longer on the page: it leaves the count of open modal dialogs. */
+  /** The dialog gave the focus back, or is no longer on the page: it leaves the count of open modal dialogs and the layers. */
   function closed(): void {
     uncount?.();
     uncount = undefined;
@@ -94,15 +110,24 @@ SPDX-License-Identifier: EUPL-1.2
   $effect(() => {
     if (!dialog) return;
     if (open && !dialog.open) {
+      hidePopoversBefore(dialog);
       previous = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
       byKey = false;
+      // The first focus belongs on the element the owner names, on the title, or on the first action. With `autofocus`
+      // set, showModal() focuses it itself, with the style brought up to date: WebKit refuses a focus() right after
+      // the content changed, and the "?", the first focusable element, never takes the focus in between.
+      const first = initialFocus ?? (titleFocus ? titleElement : undefined) ?? actionsElement?.querySelector<HTMLElement>("button:not(:disabled)");
+      if (first) first.autofocus = true;
       dialog.showModal();
+      if (first) first.autofocus = false;
       closed();
-      uncount = modals.opened();
+      const uncountModal = modals.opened();
+      const removeLayer = pushLayer(() => (nameAs === "heading" ? help : undefined));
+      uncount = () => {
+        uncountModal();
+        removeLayer();
+      };
       modals.shown();
-      // showModal() focuses the first focusable element in the content; the choice belongs on the first action, on
-      // the title, or on the element the owner names.
-      (initialFocus ?? (titleFocus ? titleElement : undefined) ?? actionsElement?.querySelector<HTMLElement>("button:not(:disabled)"))?.focus();
     } else if (!open && dialog.open) {
       closing = true;
       dialog.close();
@@ -112,7 +137,7 @@ SPDX-License-Identifier: EUPL-1.2
   let shownPage: unknown;
   // Another page's content begins at its top. An effect of the owner runs after this one, so its focus comes later.
   $effect(() => {
-    if (content) content.scrollTop = 0;
+    if (scroller) scroller.scrollTop = 0;
     if (page !== shownPage && dialog?.open && pageCounts) modals.shown();
     shownPage = page;
   });
@@ -124,8 +149,8 @@ SPDX-License-Identifier: EUPL-1.2
    * dialog reaches its greatest height while the content grows, so both are watched.
    */
   $effect(() => {
-    if (!content || !contentInner) return;
-    const box = content;
+    if (!scroller || !contentInner) return;
+    const box = scroller;
     const titleId = `${uid}-title`;
     const observer = new ResizeObserver(() => {
       if (box.scrollHeight > box.clientHeight) {
@@ -202,6 +227,7 @@ SPDX-License-Identifier: EUPL-1.2
       onescape();
       if (stays && open) {
         // The owner moves the focus, as after Escape.
+        if (dialog) hidePopoversBefore(dialog);
         dialog?.showModal();
         return;
       }
@@ -222,8 +248,25 @@ SPDX-License-Identifier: EUPL-1.2
   onkeydown={() => (byKey = true)}
   onpointerdown={() => (byKey = false)}
 >
-  <h2 bind:this={titleElement} id="{uid}-title">{title}</h2>
-  <div bind:this={content} class={["content", scrollCue && "scroll-cue"]}>
+  {#if nameAs === "heading"}
+    <div class="title">
+      <h2 bind:this={titleElement} id="{uid}-title">{title}</h2>
+      {#if help}
+        <IconButton
+          icon="help"
+          label={i18n.t("help.about", { title })}
+          bind:element={helpButton}
+          onclick={() => {
+            if (help) helpDialog.show(help, helpButton);
+          }}
+        />
+      {/if}
+    </div>
+  {/if}
+  <div bind:this={scroller} class={["content", scrollCue && "scroll-cue"]}>
+    {#if nameAs === "label"}
+      <p bind:this={titleElement} id="{uid}-title" class="label">{title}</p>
+    {/if}
     <div class="inner" bind:this={contentInner}>
       {@render children()}
     </div>
@@ -263,9 +306,18 @@ SPDX-License-Identifier: EUPL-1.2
       background: var(--r-backdrop);
     }
 
-    h2 {
-      margin: 0;
+    /* The heading, and the "?" at the row's end when the dialog has help. */
+    .title {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
       padding: var(--space-4) var(--space-4) var(--space-3);
+    }
+
+    h2 {
+      flex: 1 1 auto;
+      min-inline-size: 0;
+      margin: 0;
       font-size: var(--font-size-3);
     }
 
@@ -274,6 +326,14 @@ SPDX-License-Identifier: EUPL-1.2
       min-block-size: 0;
       overflow: auto;
       padding-inline: var(--space-4);
+    }
+
+    /* The name as a label scrolls with the content; it brings the room that the heading has above it. */
+    .label {
+      margin: 0;
+      padding-block: var(--space-4) var(--space-2);
+      color: var(--r-text-muted);
+      font-size: var(--font-size-1);
     }
 
     /*

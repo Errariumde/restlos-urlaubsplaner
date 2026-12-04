@@ -24,6 +24,7 @@ The dialog is a [Dialog](controls.md#dialogs-and-popovers) titled "Einstellungen
 - **Opening:** the title takes the focus (`titleFocus`). Every opening starts afresh, on the page of the [controls](#controls), with an empty [live line](#live-line) and no [refusal](#refusals).
 - **Description:** "Gilt auf diesem Gerät, nicht in der Plandatei. Änderungen gelten sofort." ("Applies on this device, not in the plan file. Changes apply at once.", `settings.intro`). [Without the storage](#without-the-storage), that paragraph follows it. The [import page](#import-page) and the [confirmation page](#confirmation-page) have none.
 - **Closing:** "Schließen" ("Close") and Escape close the dialog. There is no primary button and no Cancel. On the [import page](#import-page) and the [confirmation page](#confirmation-page), Escape goes back, unless the browser closes the dialog itself on a repeated Escape ([Dialogs and popovers](controls.md#dialogs-and-popovers)).
+- **Help:** the dialog has the help target `settings` ([Help, Entry points](help.md#entry-points)), at the anchor of the page that shows: none on the controls, so the topic opens at its title, `import` on the [import page](#import-page) and `recovery` on the [confirmation page](#confirmation-page). Its "?" sits at the end of the title row; the actions stay "Schließen", "Zurück" and "Übernehmen", or Cancel and "Löschen und ausschalten".
 - **Focus on close:** the opener takes the focus. When the toolbar changed its form meanwhile and the opener is gone, the screen's level-1 heading takes it ([Dialogs and popovers](controls.md#dialogs-and-popovers)).
 
 ## Controls
@@ -37,19 +38,19 @@ Four fieldsets and the fieldset of the [export and import](#export-and-import), 
 | | "Ansicht" ("View", `toolbar.view`): "Kacheln", "Spalten" ("Tiles", "Columns") | `view` |
 | | the checkbox "Kalenderwochen" ("Calendar weeks", `toolbar.weeks`) | `weeks` |
 | | the checkbox "Nach Wochentag ausrichten" ("Align by weekday", `toolbar.align`) | `align` |
-| "Tastatur" ("Keyboard", `settings.keyboard`) | the checkbox "Tastenkürzel mit einem Buchstaben" ("Single-letter shortcuts", `settings.shortcuts`) | `shortcuts` |
+| "Tastatur" ("Keyboard", `settings.keyboard`) | the checkbox "Tastenkürzel mit einer Taste" ("Single-key shortcuts", `settings.shortcuts`) | `shortcuts` |
 | "Halbtagszeiten" ("Half-day times", `sources.ics.halves`) | the [half-day times](#half-day-times) | `halves` |
 | "Wiederherstellung" ("Recovery", `settings.recovery`) | the checkbox "Wiederherstellungskopien behalten" ("Keep recovery copies", `settings.recoveryCopies`) and what the browser keeps of plans ([Recovery](#recovery)) | `recovery` |
 
 - **Switches:** the mode and view switches have no icons. Each switch has its visible label above it, which names its group (`aria-labelledby`). The segments of a switch wrap in this dialog only.
 - **Alignment:** its checkbox shows in both views. The hint "Wirkt nur in der Ansicht „Spalten“." ("Only has an effect in the “Columns” view.", `settings.alignHint`) describes it.
-- **Shortcuts:** a text below the checkbox describes it. It names the keys V, W and K, when to turn them off, and the keys that stay (`settings.shortcutsHint`; [Views](keyboard-shortcuts.md#views)).
+- **Shortcuts:** a text below the checkbox describes it. It names the keys V, W, K and `?`, when to turn them off, and the keys that stay (`settings.shortcutsHint`; [Views](keyboard-shortcuts.md#views), [Help](keyboard-shortcuts.md#help)).
 
 ## Changes
 
 - **At once:** a change applies to the app behind the dialog and is stored at once. The focus stays where it is. Only the [recovery copies' switch](#recovery) is stored first, and turning it off asks first when there are copies.
 - **Language:** the dialog's texts follow a change of the language, and the title isn't focused again.
-- **Other tabs:** the controls show the settings as they are. A change that [another tab](files.md#what-is-stored-where) makes therefore shows in the open dialog, unannounced.
+- **Other tabs:** the controls show the settings as they are. A change that [another tab](files.md#what-is-stored-where) makes to the language, the mode, the single-key shortcuts, the recovery copies' switch or the half-day times therefore shows in the open dialog, unannounced; the other settings reach it at the next start (`isFollowed` in `src/ui/state/settings.svelte.ts`).
 
 ## Half-day times
 
@@ -166,7 +167,7 @@ Every change of a control, pick of a file, [refusal](#refusals), change of the p
 
 ## Without the storage
 
-While `settings.storage` is `"none"`, and when the [recovery copies' switch](#recovery) couldn't be read, a paragraph with the icon `warning` follows the intro, without a role (`settings.noStorage`). All controls but the recovery copies' checkbox, the export and the import work. Its text depends on `settings.unavailable` and on whether there is storage for recovery copies (`"missing"` while `settings.unavailable` is `undefined`; the English texts are in `src/ui/i18n/en.json`):
+While `settings.storage` is `"none"`, and when the [recovery copies' switch](#recovery) couldn't be read, a paragraph with the icon `warning` follows the intro, without a role (`settings.noStorage`). All controls but the recovery copies' checkbox work, also the export and the import. Its text depends on `settings.unavailable` and on whether there is storage for recovery copies (`"missing"` while `settings.unavailable` is `undefined`; the English texts are in `src/ui/i18n/en.json`):
 
 | Reason | Storage for copies | Text |
 | --- | --- | --- |

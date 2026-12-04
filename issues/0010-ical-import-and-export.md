@@ -80,7 +80,7 @@ Fine as designed: several events on one day, since their kind and content differ
 **Calendar research** (24 October 2026; source code, bug trackers, specs and vendor documentation read, nothing run):
 
 - **Thunderbird** never updates an existing event on import. The import refuses an existing `UID`, and according to its code (`CalendarFileImporter.sys.mjs`) it stops at the first refused event. `SEQUENCE` makes no difference. [Bug 325449](https://bugzilla.mozilla.org/show_bug.cgi?id=325449) has been open since 2006.
-- **Nextcloud's web import** refuses existing `UID`s and adds only new ones. A "replace existing events" option (`supersede`) was approved on 2026-10-22 (calendar PR #8483) but isn't released. See also [calendar #1508](https://github.com/nextcloud/calendar/issues/1508).
+- **Nextcloud's web import** refuses existing `UID`s and adds only new ones. A "replace existing events" option (`supersede`) was approved on 2026-10-22 (calendar PR #8483) but isn't released (released since, see "Calendar research, 2026-11-29" below). See also [calendar #1508](https://github.com/nextcloud/calendar/issues/1508).
 - **Nextcloud subscriptions** to a share link (`/download`): read-only, refreshed daily by default. On Android, DAVx5 hands them to ICSx5; in Thunderbird the user adds them by hand. Private addresses are blocked unless `webcalAllowLocalAccess` is set.
 - **Google** reportedly updates by `UID` on re-import (documentation only) but doesn't remove deleted days; import limit 1 MB ([Google Calendar import](https://support.google.com/calendar/answer/37118)).
 - **Outlook:** classic Outlook duplicates on import into an existing calendar and opens a file with `X-WR-CALNAME` as a new calendar ([MS-STANOICAL](https://learn.microsoft.com/en-us/openspecs/exchange_standards/ms-stanoical/2637212b-2ddc-4706-8202-c796fb3f748b)). Outlook.com refreshes subscriptions about every 3 hours.
@@ -94,6 +94,10 @@ Fine as designed: several events on one day, since their kind and content differ
 - The calendar test (T4 in Thunderbird and Nextcloud) was dropped by the maintainer; nothing about calendars was tested. So whether `UID`s in Nextcloud's trash bin block a re-import is still open.
 - Until that is checked, the spec's help text recommends workflow 1 in its safe form: **delete the restlos calendar and create it again** before importing a new export, instead of emptying it. If the trash bin turns out not to block re-imports, emptying is enough again.
 - `crypto.subtle` exists on `file://` in Firefox ESR 153, Firefox 159 and Chromium 147 (a SHA-256 digest works), so the random-`UID` fallback isn't needed in these browsers; it stays for browsers without a secure context.
+
+### Calendar research, 2026-11-29
+
+Read again for the help's how-to `calendar-apps` (getting the leave into a calendar app): Nextcloud Calendar 6.7.0 released the "replace existing events" import as the switch "Overwrite existing events", off by default and only with Nextcloud 34.0.5 or newer; Thunderbird's bug 325449 is still open; Google's help still says nothing about a re-import. `docs/dev/en/reference/calendar-file.md`, "Calendar apps", has each fact with its source. Decision 6 and the recommendation of the feasibility results above stay: a changed day has a new `UID`, so an import that replaces matching events still keeps the old day.
 
 ### The calendar check, for when this issue runs it
 

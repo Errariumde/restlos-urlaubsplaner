@@ -24,7 +24,8 @@ The local dev shells and commands, and the GitHub Actions workflows that run the
 | Command | Effect |
 | --- | --- |
 | `npm ci` | installs the packages from `package-lock.json` |
-| `npm run check` | `npm run lint`, `npm run typecheck`, `npm test`, `npm run perf`, then the catalog, CSS, reference (citations, spec status and the inlined script text) and docs style checks, then `reuse lint` |
+| `npm run check:fast` | `npm run lint`, `npm run typecheck`, `npm test`, then the catalog, CSS, reference (citations, spec status and the inlined script text), docs style and help (`scripts/check-help.js`) checks, then `reuse lint` |
+| `npm run check` | `npm run check:fast`, then `npm run perf` |
 | `npm run build` | writes the app as one HTML file ([single-file build](architecture.md#single-file-build)) |
 | `npm run build:gallery` | writes the component gallery |
 | `npm run gallery` | serves the component gallery from Vite's dev server |
@@ -32,6 +33,8 @@ The local dev shells and commands, and the GitHub Actions workflows that run the
 | `npm run orca` | prints the steps of the screen reader check |
 | `npm run orca -- <log>` | checks what Orca said, from its debug log |
 | `npm run nixos-release` | the [NixOS release check](#nixos-release-check) |
+| `npm run help:topics` | writes the help's topic ID module ([Help, Commands](help.md#commands)) |
+| `npm run help:sync -- <language> <page>…` | records the hash of a checked translation of a help page ([Help, Commands](help.md#commands)) |
 
 The test commands, `npm run perf` and `npm run reference:python` are in [Test strategy](test-strategy.md). `npm run reference:typst` rewrites the field table of [Typst data](typst-data.md#fields) from its schema and the starter template's data in both languages from the example plan ([Typst export, The templates](typst-export.md#the-templates)). The README's "Development" section lists `nix develop`, `npm ci`, `npm run check` and `npm run build`.
 

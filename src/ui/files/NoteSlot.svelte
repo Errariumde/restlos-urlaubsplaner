@@ -7,6 +7,8 @@ SPDX-License-Identifier: EUPL-1.2
   import { announced } from "../calendar/status.ts";
   import { modals } from "../controls/modals.svelte.ts";
   import { HeldKey } from "../controls/held-key.ts";
+  import type { HelpTarget } from "../help/layers.svelte.ts";
+  import type { HelpAnchor } from "../help/topics.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { app } from "../state/app.svelte.ts";
   import { pointerGesture } from "../state/pointer-gesture.svelte.ts";
@@ -62,6 +64,16 @@ SPDX-License-Identifier: EUPL-1.2
   const warningText = (warning: Warning): string =>
     "revision" in warning ? revisionText(warning.revision, (key, args) => i18n.t(key, args), i18n.locale) : i18n.t("note.otherTab");
   const text = $derived(shown === undefined ? "" : announced(warningText(shown), count));
+
+  const REVISION_HELP: HelpTarget = { topic: "files", anchor: "revision" satisfies HelpAnchor<"files"> };
+  const OTHER_TAB_HELP: HelpTarget = { topic: "files", anchor: "other-tab" satisfies HelpAnchor<"files"> };
+  /** The note's "Mehr dazu": the revision note's or the other-tab note's section of the topic `files`. */
+  const more = $derived.by(() => {
+    if (shown === undefined) return undefined;
+    return "revision" in shown
+      ? { target: REVISION_HELP, subject: i18n.t("revision.subject") }
+      : { target: OTHER_TAB_HELP, subject: i18n.t("note.otherTabSubject") };
+  });
 
   /**
    * The note whose turn it is. A lower one shows until one of the live region takes its place, but not for the frame
@@ -138,7 +150,7 @@ SPDX-License-Identifier: EUPL-1.2
 
 <div bind:this={slot}>
   <!-- Always here, for its live region. -->
-  <RevisionNote {text} onclose={closeWarning} />
+  <RevisionNote {text} {more} onclose={closeWarning} />
   {#if due === "download"}
     <DownloadNote onclose={closeDownload} />
   {:else if due === "firstSave"}

@@ -4,9 +4,10 @@ SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { pushLayer, type HelpTarget } from "../help/layers.svelte.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import IconButton from "./IconButton.svelte";
-  import { modals } from "./modals.svelte.ts";
+  import { hidePopoversBefore, modals } from "./modals.svelte.ts";
 
   interface Props {
     id: string;
@@ -17,20 +18,25 @@ SPDX-License-Identifier: EUPL-1.2
     onclose: () => void;
     /** The dialog's accessible name. */
     label: string;
+    /** Where the key `?` leads while the sheet is the top layer, read at the press; unset: the key does nothing. */
+    help?: HelpTarget | undefined;
     children: Snippet;
   }
 
-  let { id, anchor, open, onclose, label, children }: Props = $props();
+  let { id, anchor, open, onclose, label, help, children }: Props = $props();
 
   let dialog = $state<HTMLDialogElement>();
 
   /** Whether a key was the last input in the sheet: then the focus that goes back to the anchor shows its ring. */
   let byKey = false;
 
-  /** Lowers the count of open modal dialogs (`modals`) once the sheet closes; set while it is open. */
+  /**
+   * Lowers the count of open modal dialogs (`modals`) and takes the sheet's layer off the stack the key `?` reads,
+   * once the sheet closes; set while it is open.
+   */
   let uncount: (() => void) | undefined;
 
-  /** The sheet is no longer open, or no longer on the page: it leaves the count of open modal dialogs. */
+  /** The sheet is no longer open, or no longer on the page: it leaves the count of open modal dialogs and the layers. */
   function closed(): void {
     uncount?.();
     uncount = undefined;
@@ -40,9 +46,15 @@ SPDX-License-Identifier: EUPL-1.2
     if (!dialog) return;
     if (open && !dialog.open) {
       byKey = false;
+      hidePopoversBefore(dialog);
       dialog.showModal();
       closed();
-      uncount = modals.opened();
+      const uncountModal = modals.opened();
+      const removeLayer = pushLayer(() => help);
+      uncount = () => {
+        uncountModal();
+        removeLayer();
+      };
     } else if (!open && dialog.open) {
       dialog.close();
       closed();

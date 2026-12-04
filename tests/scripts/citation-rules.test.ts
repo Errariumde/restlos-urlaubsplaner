@@ -111,6 +111,13 @@ describe("checkCitations", () => {
     ]);
   });
 
+  it("leaves a user page's same-page anchors to the help check", () => {
+    expect(checkCitations([spec, { path: "docs/user/en/reference/x.md", text: "## Where the plan is {#plan}\n[here](#plan)\n" }])).toEqual([]);
+    expect(checkCitations([spec, { path: "docs/dev/en/reference/x.md", text: "## Where the plan is {#plan}\n[here](#plan)\n" }])).toEqual([
+      expect.stringMatching(/^docs\/dev\/en\/reference\/x\.md:2: /),
+    ]);
+  });
+
   it("resolves relative Markdown links from the file's folder and skips topic-ID links", () => {
     const files = [spec, fmt, { path: "docs/dev/en/howto/x.md", text: "[f](../../../file-format.md) [t](day-rules) [u](https://a.b/c)\n" }];
     expect(checkCitations(files)).toEqual([]);

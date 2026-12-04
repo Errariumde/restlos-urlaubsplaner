@@ -13,7 +13,7 @@ Status: moved to `docs/dev/en/explanation/goals-and-scope.md`.
 
 ## Delivery format
 
-Status: partly implemented; the downloadable HTML file is built, the GitHub Pages version (the landing page, the app with manifest and service worker, the documentation website and their layout), the help's note on the Firefox download setting, saving through the phone's share menu, the message for a missing browser feature, the help's pointers for Safari and iPhone users and the embedded font are not, planned for version 1; WASM with the Pro HTML, planned for version 2.
+Status: partly implemented; the downloadable HTML file and the help's how-to on the Firefox download setting (`docs/user/en/howto/firefox-saving.md`) are built, the GitHub Pages version (the landing page, the app with manifest and service worker, the documentation website and their layout), saving through the phone's share menu, the message for a missing browser feature, the help's pointers for Safari and iPhone users and the embedded font are not, planned for version 1; WASM with the Pro HTML, planned for version 2.
 
 | Variant | Size | Role |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ Status: partly implemented; the downloadable HTML file is built, the GitHub Page
 **Consequences of `file://` for the design**
 
 - No `fetch()` on local files: fonts and WASM are embedded inline.
-- Saving: for Firefox, the help explains the setting "Always ask you where to save files": a save dialog then appears in which the original file can be overwritten, instead of collecting copies like "(1)" in the download folder. On the phone via download or the share menu.
+- Saving on the phone: by download or through the share menu.
 - **Where storage is kept:** the GitHub Pages version has its own, stable storage (its own origin), separate from the downloaded file.
 - The service worker of the Pages version only loads the app's own files.
 
@@ -103,9 +103,7 @@ Dismissing a time-off need for one day adds the date to the entry's exceptions.
 
 ### Work week with validity
 
-Status: planned for version 1.
-
-The help explains the two common counting methods for part-time ("day off has required work 0, allowance reduced" vs. "required work ½") and that partial entitlements can be rounded according to § 5 BUrlG (Federal Leave Act); the user enters the allowance themselves.
+Status: moved to `docs/user/en/explanation/part-time-counting.md`.
 
 ### Date arithmetic
 
@@ -139,7 +137,7 @@ Status: partly implemented; the rule set commands (also opening a rule set for e
 
 ### What is stored where
 
-Status: partly implemented; the stored language, mode, view, alignment, calendar weeks, single-letter shortcuts, recovery copies switch with its control and half-day times with their export and import, the revision record and the recovery copy are built, the rest of this section is not, planned for version 1.
+Status: partly implemented; the stored language, mode, view, alignment, calendar weeks, single-key shortcuts, recovery copies switch with its control and half-day times with their export and import, the revision record and the recovery copy are built, the rest of this section is not, planned for version 1.
 
 | Content | Location |
 | --- | --- |
@@ -223,11 +221,7 @@ Status: partly implemented; the schemes besides "Standard", user schemes, their 
 
 ### Multilingual support (from the start)
 
-Status: planned for version 1.
-
-- Names from iCal stay unchanged (`docs/dev/en/reference/multilingual-support.md`, "Catalogs").
-- Help and built-in PDF templates bilingual.
-- `Intl.Collator` for sorted lists; the locale's decimal separator is accepted in number fields.
+Status: moved to `docs/dev/en/reference/multilingual-support.md`.
 
 ### Accessibility
 
@@ -237,39 +231,18 @@ Forced colours for the day types and the allowance bar are not built yet: issue 
 
 ### Built-in help
 
-Status: planned for version 1.
+Status: partly implemented; the help with its topics is built and moved to `docs/dev/en/reference/help.md`, the chapters "Colors", installing the web app with file association and "About/Licenses" are not, planned for version 1.
 
-Offline, bilingual, context-sensitive ("?" on every dialog). Chapters: Getting started, Work week and part-time, Day rules, Calendar sources (incl. showing the previous year), Plan and allowance, Plan file, rule set and saving (incl. the Firefox setting for overwriting and installing the web app with file association), Colors, Keyboard shortcuts, Privacy (incl. what the browser stores: device settings, recovery copies and the revision record, and that in Chrome and Edge other local HTML files can read them), **Own PDF templates** (see Output), About/Licenses.
-
-**Sources:** one Markdown file per topic. English is the source and is written first, under `docs/user/en/`; German is required and current, under the same path in `docs/user/de/`, changed in the same commit. A sync file records, per translation, a hash of the English text it matches: a German file whose recorded hash differs from the current English fails the check, a German-only fix such as a typo passes, and one command re-records the hash after someone has checked the German. The hashes are of content, not of git commits, because `main` has only squash merges. Further languages are optional: a mismatch or a missing file only warns, the website marks an outdated page, and a missing page falls back to English. The style rules for the help sources are on `docs/dev/en/reference/documentation-style.md`.
-
-**Build:** a build-only Vite plugin parses both languages with markdown-it, imported from the package root, with `html: true`, so raw HTML fails the build loudly. A converter turns the tokens into the project's own closed, typed help tree of about ten node kinds; the checks run on that tree and report file and line from markdown-it's block ranges, and a link allowlist is the real defence. The build embeds one JSON data block per language with `insertDataBlock`, which escapes every `<`. `HelpTopic.svelte` renders the tree with two recursive snippets and no `{@html}`. Estimated size: about 90–150 KB for both languages, or 40–70 KB stored compressed with `DecompressionStream`; measured against the size budget.
-
-**Help syntax:** `{ui:catalog.key}` for UI labels, resolved per language at build time; `{shortcut:action}` for keys, from one shortcut table in code that both the key handling and the help read, so the help's overview of the keyboard shortcuts is generated from it (on macOS the help shows Cmd); `{#id}` for anchors.
-
-**Topic IDs:** generated `HelpTopicId` types, checked in both directions. An alias list maps old IDs to new ones and also feeds the website's redirects.
-
-**Help dialog:** the WAI-ARIA dialog pattern: on open the topic heading has focus, Escape closes only the help, focus returns to the "?" that opened it, and a Back action leads between topics.
-
-**Keyboard shortcuts** (in the help as an overview, in menus next to the entries):
-
-| Key | Action |
-| --- | --- |
-| ? | help |
-
-New is only available in the menu, like Save as and Close.
+Chapters still to write: Colors; in "Plan file, rule set and saving", installing the web app with file association; About/Licenses.
 
 ### Controls, icons and fonts
 
-Status: planned for version 1.
-
-- **File commands:** the "File" menu also holds New, like Save as and Close.
+Status: partly implemented; New in the "File" menu and the order of calendar sources are built and moved to `docs/dev/en/reference/controls.md` and `docs/dev/en/reference/calendar-sources.md`, the icons' license notice, the color picker and the embedded font for print are not, planned for version 1.
 
 | Need | Solution |
 | --- | --- |
 | Icons | license notice on the license page |
 | Color picking | `<input type="color">` |
-| Order of calendar sources | up/down buttons instead of dragging (reliable by touch and keyboard) |
 | Font for print/PDF | one embedded OFL font, only for Typst or the print view |
 
 ## Output: .ics and PDF
@@ -278,9 +251,7 @@ Status: moved to `docs/dev/en/explanation/pdf-with-typst.md`.
 
 ### .ics export (RFC 5545)
 
-Status: partly implemented; built are the export of a plan's leave with its dialog, reading that file back as leave from another plan, and the export of calendar sources with its own machine-readable fields and the `UID`s of their events (`docs/dev/en/reference/calendar-file.md`, and `docs/dev/en/reference/calendar-sources.md`, "Export"); the help is not built, planned for version 1.
-
-- The help says openly: import is not synchronization; deleted days must be removed from the calendar by hand, and some programs create duplicates on re-import. From documentation (not tested): Thunderbird refuses an event whose `UID` already exists and stops the import there; Nextcloud's web import refuses existing `UID`s; Google probably updates by `UID` but keeps deleted days; classic Outlook duplicates; Apple doesn't update. The workflow that works everywhere: a separate calendar for restlos, which is deleted and created again before importing a new export. The help doesn't recommend just emptying the calendar, because deleted events may still block their `UID`s (Nextcloud's trash bin; untested). The workflows themselves are issue 0010's.
+Status: moved to `docs/dev/en/reference/calendar-file.md`.
 
 ### PDF: variants
 
@@ -294,17 +265,13 @@ Status: partly implemented; the browser print, the `.typ` export with its downlo
 
 ### Own templates: workflow and help
 
-Status: partly implemented; items 1, 2, 4, 5 and 6 are built and moved to `docs/dev/en/reference/typst-export.md`, "The library" and "Own templates", except the compile of a loaded template in the Pro HTML of item 5, which is planned for version 2; the help page and the data interface reference of item 3 in it are not built, planned for version 1.
+Status: partly implemented; items 1 to 4, 6 and the loading of item 5, the help page "Create your own PDF template" with the data interface reference of item 3, are built and moved to `docs/dev/en/reference/typst-export.md` and the help pages `docs/user/en/howto/typst-templates.md` and `docs/user/en/reference/typst-data.md`, the compile of a loaded template in the Pro HTML of item 5 is not, planned for version 2.
 
-Own templates are created outside the app. The help page "Create your own PDF template" (offline, bilingual) provides everything needed:
-
-3. **Data interface**: reference of all fields (period, days with required work, selection, sources with colors, holiday names in the current language, stretches, totals, print colors, language, translations), generated from the schema at build time.
-4. **Helper functions** in the bundled library: built as `rl-t(data, key, ..args)` for translations, with dates and amounts as texts in the data's language; moved to `docs/dev/en/reference/typst-export.md`, "The library".
 5. **Load a finished template** in the Pro HTML: it is compiled once with example data; errors appear with line numbers.
 
 ## Architecture, technology and tests
 
-Status: partly implemented; the outputs `.ics`, print CSS, `.typ` and the plan file's JSON are built, the About / Licenses page, help and a font in the size budget, the test of the iCal import with real exported files and the other planned parts of the test strategy are not, planned for version 1; the Pro HTML with its PDF made in the page, planned for version 2; the HTML copy, planned for version 3.
+Status: partly implemented; the outputs `.ics`, print CSS, `.typ` and the plan file's JSON and the help in the size budget are built, the About / Licenses page, a font in the size budget, the test of the iCal import with real exported files and the other planned parts of the test strategy are not, planned for version 1; the Pro HTML with its PDF made in the page, planned for version 2; the HTML copy, planned for version 3.
 
 ```text
 Architecture: one engine calculates, all outputs read the same state
@@ -475,15 +442,13 @@ Status: planned for version 1.
 
 ### Maintaining holiday data
 
-Status: planned for version 1.
-
-- No obligation to review annually; the help says openly that data can become outdated and that own day rules or iCal files take precedence.
+Status: moved to `docs/user/en/reference/day-rules.md`.
 
 ### Privacy
 
-Status: planned for version 1.
+Status: partly implemented; the notes for the help and README moved to `README.md` and the help page `docs/user/en/reference/privacy.md`, the sentence on the Pages version is not built, planned for version 1.
 
-In the help and README: no accounts, no tracking, no network access; all data stays in the browser or in the files you save yourself. The browser keeps the device settings, the revision record and, while a plan has unsaved changes and after it was saved by download, a recovery copy of it (the copies can be switched off in the settings). In Chrome and Edge, other HTML files opened from the computer can read them. The Pages version is served by GitHub; GitHub's terms apply to retrieving the page, but planning data doesn't leave the device.
+The Pages version is served by GitHub; GitHub's terms apply to retrieving the page, but planning data doesn't leave the device.
 
 ## Stages, risks, decisions
 

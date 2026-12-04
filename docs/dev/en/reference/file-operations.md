@@ -24,6 +24,7 @@ A file comes in three ways: through the browser's file picker, which the start s
 - **"Datei wählen…"** closes the dialog, gives the focus back to the element that had it when Ctrl+O was pressed, and then opens the picker ([Open](#open)) inside its click.
 - **Cancel and Escape** close it. The focus goes back to the element that had it when Ctrl+O was pressed.
 - **A drop** during the dialog closes it and opens the dropped file ([Drop](#drop)). The `<dialog>` element has the id `open-choose`, which tells it from the other modal dialogs.
+- **Help:** the dialog has the help target `files` at the anchor `choose` ([Help, Entry points](help.md#entry-points)). Its "?" sits at the end of the title row; the buttons stay "Datei wählen…" and Cancel.
 
 ## Drop
 
@@ -53,6 +54,7 @@ With unsaved changes (`changed` in the plan state), Open, [New](#new) and [Close
   After Open the Open dialog comes, not the picker. The dialog's "Datei wählen…" gets a click of its own. A cancel in the save picker or a failed save goes nowhere: the plan stays, with its changes.
 - **Cancel and Escape** close the prompt. Nothing opens or closes, the changes stay, and the focus goes back.
 - **While the prompt shows,** Ctrl+O and drops do nothing. While a file opens, no prompt comes and nothing else starts ([Opening](#opening), "One open at a time").
+- **Help:** the prompt has the help target `files` at the anchor `unsaved` ([Help, Entry points](help.md#entry-points)). Its "?" sits at the end of the title row; the buttons stay Cancel, "Nicht speichern" and "Speichern".
 
 ## New
 
@@ -106,7 +108,7 @@ Save as writes the plan as a new file: a new `id` from `crypto.randomUUID()` and
 
 The window title and the toolbar show whether the plan has unsaved changes: `changed` in the plan state, which compares the plan with the file as opened or last saved ([Save](#save), "The handshake"). Every change makes the plan changed: its leave, and every edit of its terms (the contract's name, region, week, smallest leave unit, the period and the allowance) and of its calendar sources. Returning to the saved values, by undo or by editing a value back, makes it unchanged again, and so clears the marker.
 
-- **The window title:** "restlos" on the start screen. On the main screen "{Name} – restlos", and "• {Name} – restlos" with unsaved changes (`app.title`, `src/ui/App.svelte`). Name is the file's name, `app.file.name`, with its extension. The example has no file until it is saved, so its Name is the contract name in the UI language. A plan created in the app has no file until its first save either; its Name is "Neuer Plan" ("New plan", `plan.newName`), so its title is "• Neuer Plan – restlos". A plan [restored from its copy](#restoring-a-copy) has the copy's name, without a revision or an extension, until its first save: "• Plan – restlos"; one that was never saved has none.
+- **The window title:** "restlos" on the start screen. On the main screen "{Name} – restlos", and "• {Name} – restlos" with unsaved changes (`app.title`, `src/ui/App.svelte`). Name is the file's name, `app.file.name`, with its extension. The example has no file until it is saved, so its Name is the contract name in the UI language. A plan created in the app has no file until its first save either; its Name is "Neuer Plan" ("New plan", `plan.newName`), so its title is "• Neuer Plan – restlos". A plan [restored from its copy](#restoring-a-copy) has the copy's name, without a revision or an extension, until its first save: "• Plan – restlos". One that was never saved has no file, as `isNew` under [Restoring a copy](#restoring-a-copy) says, so its Name is "Neuer Plan", as for a plan created in the app.
 - **The status line:** beside the plan's title and period on the toolbar, a line in muted text (`plan.fileStatus` in `src/ui/screens/Toolbar.svelte`):
 
   | State | German | English |
@@ -130,7 +132,7 @@ The window title and the toolbar show whether the plan has unsaved changes: `cha
 
 ## Download note
 
-After the first download of a page session ([Save](#save), "The download"), a note under the toolbar says that the file is in the downloads folder, and that Firefox can ask where to save, so the old file can be overwritten, once its setting `Always ask you where to save files` (German Firefox: `Immer nachfragen, wo Dateien gespeichert werden sollen`) is on (`save.downloadNote`, `src/ui/files/DownloadNote.svelte`). The reason is under [Delivery format](../explanation/delivery-format.md#why).
+After the first download of a page session ([Save](#save), "The download"), a note under the toolbar says that the file is in the downloads folder, and that Firefox can ask where to save, so the old file can be overwritten, once its setting `Ask where to save files before downloading` (German Firefox: `Jedes Mal nachfragen, wo eine Datei gespeichert werden soll`) is on (`save.downloadNote`, `src/ui/files/DownloadNote.svelte`). Firefox 153 ESR and Firefox 161 name the setting so. The way to it, which the help's how-to `firefox-saving` follows: the application menu button `Open application menu` (German Firefox: `Anwendungsmenü öffnen`), `Settings` (`Einstellungen`), the category `Downloads` in the settings' sidebar (`Downloads`), the section `Save files to` (`Alle Dateien in folgendem Ordner abspeichern:`), and the checkbox. The redesigned settings of these versions show no category `General`. This was read on 29 November 2026 in Firefox 153.5.1esr, in its English strings and its rendered settings page, with Mozilla's German language pack for the German strings, and in the release branch of Firefox 161, which has the same strings and turns the redesigned settings on and locks them. Older versions such as Firefox 115 ESR have an older label for the setting and its place under General, Files and Applications, Downloads. The reason is under [Delivery format](../explanation/delivery-format.md#why).
 
 - **Only downloads:** it shows once `app.downloads` is above 0. A save through a File System Access handle shows no note; a download after a failed write in Chromium shows it.
 - **The close button:** an icon button "Hinweis schließen" ("Close note", `note.close`). After it, the note doesn't come back in this page session: not after the next download, Close or another file (`app.downloadNoteClosed`). Until then it stays.
@@ -138,6 +140,8 @@ After the first download of a page session ([Save](#save), "The download"), a no
 - **Not a live region:** it has the role `note`. The [hint line](screen-sizes.md#hint-line) has already named the download.
 - **With another note:** it waits while a [revision note](#revision-notes) or the [other-tab note](#other-tab-note) shows, and shows after it.
 - **Its place:** [Download note](screen-sizes.md#download-note) under Screen sizes.
+- **"Mehr dazu":** a [More about this button](controls.md#more-about-this-button) between the text and the close button, with the subject `save.downloadNoteSubject` ("In Firefox die alte Datei überschreiben", "Overwrite the old file in Firefox"), opens the help at the how-to `firefox-saving` over the main screen. When the help closes, the focus is on the button again, and the note stays until its close button.
+- **A cancelled save dialog:** the app doesn't learn whether the browser saved a download. When the browser asks where to save and the user cancels, no file is written, and the plan counts as saved all the same ([Save](#save), "The download").
 
 ## First-save note
 
@@ -153,6 +157,7 @@ While `app.isNew` is true ([Unsaved state](#unsaved-state)), a note under the to
 - **Not a live region:** it has the role `note`. The status line says the same, and the hint line names the save.
 - **With a revision or other-tab note:** a plan never saved has no revision note. A [restored](#restoring-a-copy) one whose plan another tab shows has the other-tab note first.
 - **Its place:** [First-save note](screen-sizes.md#first-save-note) under Screen sizes.
+- **"Mehr dazu":** a [More about this button](controls.md#more-about-this-button) between the text and "Speichern…", with the subject `save.firstSaveSubject` ("Erstes Speichern", "The first save"), opens the help at `files#first-save` over the main screen. When the help closes, the focus is on the button again.
 
 ## Revision notes
 
@@ -183,6 +188,7 @@ Each text names the plan's revision, the record's date as a long date, and wheth
 - **A huge revision:** a hostile or damaged file with one raises the record for good. Every other file of that plan is then older, until Save as gives it a new `id`.
 - **The new `id` of Save as:** leave from another plan, in plans that imported the file before, still names the old `id`.
 - **Its place:** [Revision note](screen-sizes.md#revision-note) under Screen sizes.
+- **"Mehr dazu":** a [More about this button](controls.md#more-about-this-button) before the close button, outside the live region, so it isn't announced with the text. Its subject is `revision.subject` ("Revisionen", "Revisions"), and it opens the help at `files#revision` over the main screen. When the help closes, the focus is on the button again.
 
 ## Other-tab note
 
@@ -193,6 +199,7 @@ A note under the toolbar says that another tab showed the plan when this tab ope
 - **In view:** when it appears after an open, the window scrolls to its top. When it follows a revision note, nothing scrolls. No focus moves, also not when a clash note takes its place, which scrolls the window to its top.
 - **When it goes:** with its close button "Hinweis schließen" ("Close note", `note.close`), with a clash note that shows ([Revision notes](#revision-notes)), since both say that the plan is elsewhere too, with Save as, with another plan and with Close. It doesn't come back after the clash note. Save keeps it, and it doesn't follow the other tab. The plan's next open decides again.
 - **The focus:** as with the revision note.
+- **"Mehr dazu":** as on the revision note, with the subject `note.otherTabSubject` ("Ein Plan in zwei Tabs", "One plan in two tabs"), to `files#other-tab`.
 
 ## Open without these parts
 
@@ -245,7 +252,7 @@ An empty cell can't happen. A restored plan follows [Restoring a copy](#restorin
 "Wiederherstellen" ("Restore", `fileCommands.restore`) on the start screen opens a copy's plan (`app.restore`). It asks first as [Open](#unsaved-changes) does, and does nothing while a file or a copy opens, a save runs, the prompt or New shows, or the example opens. [The page for a copy](#the-page-for-a-copy) of the open dialog restores a copy in the same steps.
 
 1. The [open dialog](#opening) shows at once, with the title "„{name}“ wiederherstellen" ("Restore “{name}”") and "Die Kopie wird gelesen …" ("Reading the copy…").
-2. The tab takes the copy's lock without waiting, and reads its record again. Right after another restore, it first waits until that one's copy is taken, and free again if that one was cancelled. When another tab holds the lock, or the record isn't that of the row any more, the dialog closes and a status says so (`restore.gone`); over the page, the page says it. When the record can't be read, it says that it didn't work (`restore.unavailable`). The copy stays in both cases.
+2. The tab takes the copy's lock without waiting, and reads its record again. Right after another restore, it first waits until that one's copy is taken, and free again if that one was cancelled. When another tab holds the lock, or the record isn't that of the row any more, the dialog closes and a status says so (`restore.gone`); over the page, the page says it. When the record can't be read, the same holds with the status `restore.unavailable`, which says that it didn't work; over the page, the page says it. The copy stays in both cases.
 3. A fresh worker opens the text as it opens a file: with the same limits, checks and [list](#the-list). The text is never the example, and it has no handle.
 4. The plan's `id` and revision must be those of the record. Otherwise the copy is refused as damaged, as is the text of a rule set.
 5. An empty list is accepted at once, after the [revision record](files.md#revision-record)'s answer, for which it waits at most 300 ms. With Errors the buttons are Cancel and "Ohne diese Teile wiederherstellen" ("Restore without these parts"), and the text says that the copy with all parts stays.
@@ -305,6 +312,7 @@ Opening has two steps, reading and checking, both in a fresh engine worker. The 
 - **Escape:** Cancel while reading and checking.
 - **An empty list:** a plan file whose list is empty opens without showing the list; the open waits for the [revision record](files.md#revision-record) and the [look-up of the copies](#the-page-for-a-copy), at most 300 ms for both.
 - **The built-in example** opens without the dialog. Its report and its hints are empty (`tests/examples/helpers.ts`).
+- **Help:** the dialog has the help target `files` ([Help, Entry points](help.md#entry-points)), at the anchor of the step that shows: `recovery-copy` on [the page for a copy](#the-page-for-a-copy), `refusals` on a [refusal](#refusals), and `open` on every other step, also while a copy is restored and on a plan file within a [New run](#within-a-new-run). Its "?" sits at the end of the title row, and no step's buttons change.
 
 ## The page for a copy
 
@@ -353,6 +361,7 @@ A refused file opens nothing. The dialog says why in one sentence; for `invalidC
 - **`invalidCore`:** the sentence, then every Error reading found, as entries of [the list](#the-list).
 - **The page's own messages:** `notOneFile` (not exactly one file in a drop), `unreadable` (the browser couldn't read the file), `failed` (the new worker died or answered with an error) and `damagedCopy` (a recovery copy whose text is a rule set's or doesn't fit its record, `restore.row.unreadable`).
 - **The button:** OK, and Escape is OK. A refusal leaves the screen as it was; within a [New run](#within-a-new-run) OK returns to the ways-in page.
+- **"Mehr dazu":** `newerSchema` and `settingsFile`, also for a copy, have a [More about this button](controls.md#more-about-this-button) on a row of its own after the sentence, with the subject `open.refusalSubject` ("Abgelehnte Dateien", "Refused files"). It opens the help at `files#refusals` over the open dialog. The first Escape closes only the help, and the focus goes back to the button.
 
 ## Rule sets
 

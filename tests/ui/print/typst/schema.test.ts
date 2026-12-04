@@ -108,6 +108,21 @@ describe("the field reference", () => {
     expect(lines).toContain('| `wall` | object | The year band or the month tiles. Only with `sheet` "band" or "tiles". |');
   });
 
+  it("renderReference keeps the English table", () => {
+    const page = readFileSync(PAGE, "utf8");
+    expect(withReference(page)).toBe(page);
+    expect(renderReference(TYPST_SCHEMA)).toContain("| `api` | integer: 1 | The version of the data interface. |");
+  });
+
+  it("gives every field a description in English and German", () => {
+    const nodes = (node: SchemaNode): SchemaNode[] => [node, ...(node.fields ?? []).flatMap(nodes), ...(node.item ? nodes(node.item) : [])];
+    for (const node of nodes(TYPST_SCHEMA)) {
+      expect(node.description.en, node.path).not.toBe("");
+      expect(node.description.de, node.path).not.toBe("");
+      expect(node.description.de, node.path).not.toBe(node.description.en);
+    }
+  });
+
   it("is the page's generated part, which npm run reference:typst rewrites", () => {
     const page = readFileSync(PAGE, "utf8");
     expect(referencePart(page)).toBe(renderReference(TYPST_SCHEMA));

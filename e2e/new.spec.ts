@@ -188,7 +188,8 @@ test.describe("the ways-in page", () => {
     await expect(emptyWay(page)).toHaveAccessibleDescription(EMPTY_HINT);
     await expect(ruleSetWay(page)).toHaveAccessibleDescription(RULE_SET_HINT);
     // The language switch above the heading; Cancel is the only action.
-    await expect(dialog(page).getByRole("button")).toHaveText(["DE", "EN", /^Leerer Plan/, /^Aus Regelwerk…/, "Abbrechen"]);
+    // The first button is the title row's "?", an icon button without text.
+    await expect(dialog(page).getByRole("button")).toHaveText(["", "DE", "EN", /^Leerer Plan/, /^Aus Regelwerk…/, "Abbrechen"]);
     const [language, title] = await Promise.all([
       dialog(page).getByRole("group", { name: "Sprache / Language", exact: true }).boundingBox(),
       waysHeading(page).boundingBox(),
@@ -621,7 +622,7 @@ test("a failed setupData keeps the ways, and Leerer Plan shows its alert with Ba
   const question = dialog(page).getByRole("heading", { name: "Wo arbeitest du?", exact: true });
   await expect(question).toBeFocused();
   await expect(question).toHaveText("Wo arbeitest du?");
-  await expect(dialog(page).getByRole("button")).toHaveText(["DE", "EN", "Abbrechen", "Zurück"]);
+  await expect(dialog(page).getByRole("button")).toHaveText(["", "DE", "EN", "Abbrechen", "Zurück"]);
   await expect(dialog(page).getByRole("combobox")).toHaveCount(0);
   // Back returns to the ways with the focus on Leerer Plan; Cancel closes.
   await back(page).click();
@@ -1050,8 +1051,8 @@ test("a new plan lands unsaved, with the first-save note and the resting text", 
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   await expect(firstSaveNote(page)).toHaveText(/Speichere ihn als Datei; der Browser behält nur eine Kopie, die er jederzeit löschen kann\./);
   await expect(saveFromNote(page)).toBeVisible();
-  // No close button: the note holds until the first save.
-  await expect(firstSaveNote(page).getByRole("button")).toHaveCount(1);
+  // No close button: the note holds until the first save. "Mehr dazu" comes before "Speichern…".
+  await expect(firstSaveNote(page).getByRole("button")).toHaveText(["Mehr dazu", "Speichern…"]);
   // The click on Create was the last input, so the pointer variant; it is in the live region, so it is announced.
   await expect(hintLine(page)).toHaveText(RESTING.pointer);
   await expect(hintLine(page).locator("[aria-live]")).toHaveText(RESTING.pointer);
@@ -1694,7 +1695,7 @@ test("the language switch changes every text and keeps the answers", async ({ pa
   await expect(eves(page)).toBeChecked();
   const unit = dialog(page).getByRole("group", { name: "Smallest leave unit" });
   await expectNames(unit.getByRole("radio"), [/^Half days/, /^Whole days only/]);
-  await expect(dialog(page).getByRole("button")).toHaveText(["Cancel", "Back", "Continue"]);
+  await expect(dialog(page).getByRole("button")).toHaveText(["", "Cancel", "Back", "Continue"]);
   await next(page).click();
   await expect(heading(page, 3)).toHaveAccessibleName("Step 3 of 3: Period and allowance");
   await expectNames(period(page).getByRole("radio"), [

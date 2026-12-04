@@ -11,13 +11,13 @@ The day detail shows everything about one day and sets its own leave in parts of
 
 The detail shows, from top to bottom:
 
-1. **Date:** the long date as the heading. The detail's accessible name is "Details für {date}" ("Details for {date}").
+1. **Date:** the long date as the heading, with the "?" at the end of its row ([Help](#help)). The detail's accessible name is "Details für {date}" ("Details for {date}").
 2. **Required work:** a line with the label "Soll" ("Required work") and the amount, such as "Soll ½ Tag" ("Required work ½ day").
    - Screen readers hear where the work lies after the amount. On a day with ½ of work that is "vormittags" or "nachmittags" ("in the morning", "in the afternoon").
    - On a day with another share of work it is "am Anfang des Tages" or "am Ende des Tages" ("at the start of the day", "at the end of the day"). With no work or a full day of work they hear nothing more.
    - Below the line, a bar over the full width shows the work block and the free time beside it. Each block is as wide as its share of the day. The work block says "arbeiten" ("work"), the free time "frei" ("off").
    - The blocks have the colours and patterns of the [day cell's](day-cell.md#layers) background for the day's kind. The bar is hidden from screen readers.
-3. **Leave:** a line with the label "Urlaub" ("Leave"), the amount and the checkbox "Ganzer Tag" ("Full day"). The [leave bar](#leave-bar) lies below it. The amount is the share of the day that leave of any kind covers: own leave, mandatory leave and other plans' leave.
+3. **Leave:** a line with the label "Urlaub" ("Leave"), the amount and, when it shows, the checkbox "Ganzer Tag" ("Full day"). The [leave bar](#leave-bar) lies below it. The amount is the share of the day that leave of any kind covers: own leave, mandatory leave and other plans' leave.
 4. **Cost and work left:** the line "Kostet" ("Costs") with the [cost of the day](counting-model.md#cost-of-a-day). Then the line "Restarbeitszeit" ("Work left") with the work that no leave covers.
 5. **Calendar sources:** the list "Kalenderquellen" ("Calendar sources"), one item for each calendar source with an entry on the day.
    - An item names the source, then the names of its entries on the day: "Schulferien: Herbstferien" ("School holidays: Autumn break").
@@ -90,6 +90,15 @@ How the popover and the bottom sheet open, close and move the focus is under [Di
 **Bottom sheet:**
 
 - The sheet has its own live line for the result of each change ([Hint line](screen-sizes.md#hint-line)).
+
+### Help
+
+- **The "?":** an icon button with the icon `help` at the end of the heading's row, named `help.about` with the detail's accessible name: "Hilfe zu „Details für {date}“" ("Help on “Details for {date}”"). It opens the help at the topic `day-detail`, without an anchor, so at its title ([Help, Entry points](help.md#entry-points)).
+- **Not the first focus:** it sits in an element marked `data-help-button`. The popover's first focus on opening and the leave bar's last fallback for the focus pass over it ([Dialogs and popovers](controls.md#dialogs-and-popovers), [Keyboard](#keyboard)).
+- **The key `?`:** the popover and the sheet have the same target, so the key opens the topic too ([The key `?`](help.md#the-key-)).
+- **Popover:** the help's opening closes the popover ([Dialogs and popovers](controls.md#dialogs-and-popovers)). The day's cell is the help's opener, from the "?" and from the key, so the focus goes back to the day when the help closes. The detail stays closed.
+- **Bottom sheet:** the help opens over the sheet, which stays open. When the help closes, the focus goes back to the "?", or after the key to the element that had it.
+- **Inline,** in the component gallery: the focus goes back to the "?" when the help closes.
 
 ## Leave bar
 
@@ -178,7 +187,7 @@ The kinds read "frei", "Pflichturlaub" and "aus anderem Plan" ("off", "mandatory
 - Space and Enter press the focused switch.
 - Disabled switches and fixed blocks are no stops. Screen readers read the fixed blocks in browse mode.
 
-After a press, the focus stays on the pressed switch. When that switch is gone or disabled, the focus goes to the enabled switch nearest to it, else to the first enabled control of the detail.
+After a press, the focus stays on the pressed switch. When that switch is gone or disabled, the focus goes to the enabled switch nearest to it, else to the first enabled control of the detail other than its "?", else to the detail.
 
 ### Touch and mouse
 

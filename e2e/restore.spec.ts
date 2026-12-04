@@ -688,7 +688,8 @@ test.describe("the list", () => {
     await expect(row(page, "A")).toContainText("Last change: 3 November 2026, 12:00");
     await expect(row(page, "A")).toContainText("Never saved");
     expect(await label(page.getByRole("main").getByRole("button"))).toEqual([
-      "DE", "EN", "Settings…", "Restore: “A”, 3 November 2026, 12:00", "Discard…: “A”, 3 November 2026, 12:00", "New plan", "Open file", "View example",
+      "DE", "EN", "Settings…", "Help", "Restore: “A”, 3 November 2026, 12:00", "Discard…: “A”, 3 November 2026, 12:00", "New plan", "Open file", "View example",
+      "New here? Getting started",
     ]);
     const [list, ways, below] = await Promise.all([section(page).boundingBox(), button(page, "New plan").boundingBox(), box(page).boundingBox()]);
     expect(ways!.y).toBeGreaterThan(list!.y + list!.height);
@@ -1229,7 +1230,7 @@ test.describe("the list", () => {
     await expect(names(page)).toHaveText(["A", "B"]);
     const reached: string[] = [];
     const key = browserName === "webkit" ? "Alt+Tab" : "Tab";
-    for (let i = 0; i < 13; i += 1) {
+    for (let i = 0; i < 15; i += 1) {
       await page.keyboard.press(key);
       reached.push(await page.evaluate(() => {
         const active = document.activeElement;
@@ -1237,7 +1238,7 @@ test.describe("the list", () => {
       }));
     }
     expect(reached).toEqual([
-      "DE", "EN", "Settings…", "Restore: “A”", "Discard…: “A”", "Restore: “B”", "Discard…: “B”", "Show all 3", "New plan", "Open file", "View example", "Downloaded plans (1)", "checkbox",
+      "DE", "EN", "Settings…", "Help", "Restore: “A”", "Discard…: “A”", "Restore: “B”", "Discard…: “B”", "Show all 3", "New plan", "Open file", "View example", "New here? Getting started", "Downloaded plans (1)", "checkbox",
     ]);
   });
 
@@ -1359,7 +1360,7 @@ test.describe("a file of its plan", () => {
     await expect(shown).toContainText("Copy of: Plan");
     await expect(shown.getByText("If you open the file, the copy is kept.", { exact: true })).toBeVisible();
     await expect(shown).not.toContainText("same revision");
-    expect(await shown.getByRole("button").allTextContents().then((texts) => texts.map((text) => text.trim()))).toEqual(["Cancel", "Open file", "Restore changes"]);
+    expect(await shown.getByRole("button").allTextContents().then((texts) => texts.map((text) => text.trim()))).toEqual(["", "Cancel", "Open file", "Restore changes"]);
     await expect(restoreChanges(page)).toBeFocused();
     for (const name of ["Cancel", "Open file", "Restore changes"]) await expect(button(shown, name)).toHaveAccessibleDescription(/^There is a copy of this plan with changes\./);
     await page.keyboard.press("Enter");
@@ -1698,8 +1699,8 @@ test.describe("a file of its plan", () => {
         await pick(page, text, "Urlaub.urlaub.json");
         const shown = page.getByRole("dialog");
         await expect(shown.getByRole("button", { name: /^(Datei öffnen|Open file)$/ })).toBeFocused();
-        // The title is issue 0088 (dialogs at 200 % text on a phone's width).
-        const wide = await shown.locator(":not(h2)").evaluateAll((elements) =>
+        // The title, and the title row that holds it, are issue 0088 (dialogs at 200 % text on a phone's width).
+        const wide = await shown.locator(":not(h2, .title)").evaluateAll((elements) =>
           elements.filter((element) => {
             const box = element.getBoundingClientRect();
             const edge = element.closest("dialog")!.getBoundingClientRect();
@@ -1747,18 +1748,26 @@ test.describe("a double press", () => {
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   };
 
-  /** The second press changes nothing, and neither does its focus; a later one there books the day under it. */
+  /** The day under the point, if any. */
+  const dayAt = (page: Page, { x, y }: { x: number; y: number }): Promise<string | undefined> =>
+    page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("[data-day]")?.getAttribute("data-day") ?? undefined, { x, y });
+
+  /**
+   * The second press changes nothing, and neither does its focus; a later one there books the day under it.
+   * A day must lie under the point at the second press, or the press could not reach the plan anyway.
+   */
   async function expectHeld(page: Page, at: { x: number; y: number }): Promise<void> {
     await expect(title(page)).toBeFocused();
+    const day = await dayAt(page, at);
+    expect(day).toBeDefined();
     const before = await bookings(page);
     await press(page, at, 2);
     await page.waitForTimeout(300);
     expect(await bookings(page)).toBe(before);
     await expect(title(page)).toBeFocused();
     await passEventTime(page, 501);
-    // The day that was under the pointer, by a press that counts.
-    const day = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("[data-day]")?.getAttribute("data-day"), at);
-    expect(day).toBeDefined();
+    // The same day, by a press that counts.
+    expect(await dayAt(page, at)).toBe(day);
     await press(page, at);
     await expect(page.locator(`[data-day="${day!}"]`)).toBeFocused();
   }
@@ -1779,6 +1788,8 @@ test.describe("a double press", () => {
   });
 
   test("on Open file of the page for a copy doesn't reach the plan", async ({ page }) => {
+    // Wide enough for the wide toolbar to keep one row, so that a day of the plan lies under the button.
+    await page.setViewportSize({ width: 1600, height: 800 });
     await crashed(page);
     await openThroughInput(page, jsonFile("Urlaub.rev2.urlaub.json", await plan(page)));
     const at = await middle(button(page.getByRole("dialog"), "Open file"));

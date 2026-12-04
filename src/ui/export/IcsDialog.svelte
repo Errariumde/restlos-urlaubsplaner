@@ -17,6 +17,7 @@ SPDX-License-Identifier: EUPL-1.2
   import { download } from "../files/writing.ts";
   import HalfDayTimes from "../half-days/HalfDayTimes.svelte";
   import type { HalfField } from "../half-days/half-times.ts";
+  import type { HelpTarget } from "../help/layers.svelte.ts";
   import { formatClock, formatNumber } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { textLanguage } from "../i18n/locale.ts";
@@ -40,6 +41,8 @@ SPDX-License-Identifier: EUPL-1.2
 
   let { open, opener, onclose }: Props = $props();
 
+  /** The help topic, at its title: the dialog has one page. */
+  const help: HelpTarget = { topic: "calendar-file" };
   const uid = $props.id();
 
   const ics = new IcsDialogState({
@@ -159,7 +162,7 @@ SPDX-License-Identifier: EUPL-1.2
 
 <svelte:window onkeydowncapture={(event: KeyboardEvent) => held.keydown(event)} onkeyupcapture={(event: KeyboardEvent) => held.keyup(event)} onblur={() => held.blur()} />
 
-<Dialog {open} id="ics-export" title={i18n.t("ics.title")} describedby="{uid}-intro" onescape={onclose} {opener} titleFocus scrollCue>
+<Dialog {open} id="ics-export" title={i18n.t("ics.title")} describedby="{uid}-intro" onescape={onclose} {opener} titleFocus {help} scrollCue>
   <!-- Only while open: each opening has new time fields, whose typed but uncommitted digits a new value wouldn't replace. -->
   {#if open}
     <div class="page">

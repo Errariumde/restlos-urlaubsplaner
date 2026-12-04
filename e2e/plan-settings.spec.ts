@@ -489,7 +489,7 @@ test.describe("the setup data", () => {
     await expect(dialog(page).getByRole("alert")).toHaveText(
       "„Planeinstellungen“ konnte nicht starten. Lade die Seite neu und versuche es noch einmal.",
     );
-    await expect(dialog(page).getByRole("button")).toHaveText(["Abbrechen"]);
+    await expect(dialog(page).getByRole("button")).toHaveText(["", "Abbrechen"]);
     await cancel(page).click();
     await expect(dialog(page)).toBeHidden();
     await expect(planButton(page)).toBeFocused();

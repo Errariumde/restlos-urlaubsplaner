@@ -22,7 +22,7 @@ The approved packages and the measures against supply chain attacks. Exact versi
 | @eslint/js | ESLint's recommended rule set | no | yes |
 | ical.js | read iCal, verify the iCal export | yes | yes |
 | intl-messageformat (FormatJS) | ICU messages | yes | yes |
-| markdown-it 15.0.3, approved 2026-11-14 | parses the help Markdown | no | with the help |
+| markdown-it 15.0.3, approved 2026-11-14 | parses the help Markdown | no | yes |
 | mdBook 0.5.2, approved 2026-11-14 | builds the documentation website; a tool from the Nix dev shell, not an npm package | no | with the documentation website |
 | date-holidays | reference model in tests | no | yes |
 | @playwright/test | end-to-end tests; browsers from the Nix dev shell | no | yes |

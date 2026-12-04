@@ -19,15 +19,17 @@ SPDX-License-Identifier: EUPL-1.2
     onchange: (value: string) => void;
     /** Show only the icons (every option needs one); the labels stay as accessible names and titles. */
     iconOnly?: boolean;
+    /** The keys that switch the group, for its `aria-keyshortcuts` (`ariaKeyshortcuts` in src/ui/state/shortcut-table.ts). */
+    keyshortcuts?: string | undefined;
   }
 
   /** The group's name: `label` as its accessible name, or `labelledby`, the id of a visible text that names it. */
   type Props = Common & ({ label: string; labelledby?: undefined } | { label?: undefined; labelledby: string });
 
-  let { label, labelledby, options, value, onchange, iconOnly = false }: Props = $props();
+  let { label, labelledby, options, value, onchange, iconOnly = false, keyshortcuts }: Props = $props();
 </script>
 
-<div class="segmented" role="group" aria-label={label} aria-labelledby={labelledby}>
+<div class="segmented" role="group" aria-label={label} aria-labelledby={labelledby} aria-keyshortcuts={keyshortcuts}>
   {#each options as option (option.value)}
     <button
       type="button"

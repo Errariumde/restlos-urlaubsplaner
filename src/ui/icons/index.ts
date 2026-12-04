@@ -4,6 +4,7 @@
 // The icons as data for Icon.svelte. The SVG files come in as text (?raw) and are parsed once, when the
 // module loads; parseIcon refuses anything but simple shapes.
 import check from "./check.svg?raw";
+import help from "./circle-help.svg?raw";
 import columns from "./columns-3.svg?raw";
 import more from "./ellipsis.svg?raw";
 import open from "./folder-open.svg?raw";
@@ -40,6 +41,7 @@ const SOURCES: Record<IconName, string> = {
   more,
   open,
   save,
+  help,
 };
 
 export const ICONS: Record<IconName, IconData> = Object.fromEntries(

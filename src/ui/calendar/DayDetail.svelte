@@ -3,15 +3,18 @@ SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
-  // The detail of a day (docs/dev/en/reference/day-detail.md, "Detail view"): the date; the required work as a line
+  // The detail of a day (docs/dev/en/reference/day-detail.md, "Detail view"): the date and the "?"; the required work as a line
   // and a bar of work and free time; the leave as a line with the "Full day" checkbox and a bar of switches
   // (LeaveBar.svelte), its cost and the work left; the calendars as bars; the reasons; the problems. A popover next
   // to the cell; a bottom sheet on a narrow calendar or a touch screen; inline in the gallery.
   import type { DayResult, Problem } from "../../engine/counting/plan.ts";
   import { textFor } from "../../engine/file/text.ts";
   import type { Units } from "../../engine/weight.ts";
+  import IconButton from "../controls/IconButton.svelte";
   import Popover from "../controls/Popover.svelte";
   import Sheet from "../controls/Sheet.svelte";
+  import { help } from "../help/help.svelte.ts";
+  import type { HelpTarget } from "../help/layers.svelte.ts";
   import { formatDate, formatList } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { app } from "../state/app.svelte.ts";
@@ -63,6 +66,18 @@ SPDX-License-Identifier: EUPL-1.2
     }),
   );
 
+  /** The help topic of the "?" and of the key `?`, at its title. */
+  const helpTarget: HelpTarget = { topic: "day-detail" };
+  let helpButton = $state<HTMLButtonElement>();
+
+  /**
+   * The "?". The help's opening closes the popover and takes the "?" with it, so the focus goes back to the day's
+   * cell; the sheet stays open below the help, and the focus goes back to the "?", as inline.
+   */
+  function showHelp(): void {
+    help.show(helpTarget, presentation === "popover" ? anchor : helpButton);
+  }
+
   let content = $state<HTMLElement>();
   /** During a drag along the leave bar: the cost and the work left the change would give, which the lines show. */
   let preview = $state<Hint["day"]>();
@@ -82,7 +97,13 @@ SPDX-License-Identifier: EUPL-1.2
 {#snippet body()}
   {@const { required, leave, noLeave } = detail}
   <div class="detail stack" class:fixed={presentation === "popover"} bind:this={content} tabindex="-1">
-    <h2>{date}</h2>
+    <div class="heading">
+      <h2>{date}</h2>
+      <!-- Marked, so that neither the popover's first focus nor the leave bar's fallback goes to it. -->
+      <span data-help-button>
+        <IconButton icon="help" label={i18n.t("help.about", { title: label })} bind:element={helpButton} onclick={showHelp} />
+      </span>
+    </div>
     <div class="part">
       <p>
         {@render amount(i18n.t("detail.required.label"), required.value, i18n.t("detail.required.none"), required.where ? i18n.t("detail.required.where", { where: required.where }) : "")}
@@ -137,11 +158,11 @@ SPDX-License-Identifier: EUPL-1.2
 {/snippet}
 
 {#if presentation === "popover"}
-  <Popover {id} {anchor} open={true} {onclose} {label}>
+  <Popover {id} {anchor} open={true} {onclose} {label} help={helpTarget}>
     {@render body()}
   </Popover>
 {:else if presentation === "sheet"}
-  <Sheet {id} {anchor} open={true} {onclose} {label}>
+  <Sheet {id} {anchor} open={true} {onclose} {label} help={helpTarget}>
     {@render body()}
     <SheetStatus />
   </Sheet>
@@ -170,7 +191,17 @@ SPDX-License-Identifier: EUPL-1.2
       outline: none;
     }
 
+    /* The heading, and the "?" at the row's end, as in a dialog's title row. */
+    .heading {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+    }
+
     h2 {
+      flex: 1 1 auto;
+      min-inline-size: 0;
+      margin: 0;
       font-size: var(--font-size-2);
       font-weight: 700;
     }

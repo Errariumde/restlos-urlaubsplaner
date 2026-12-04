@@ -57,7 +57,7 @@ One note at a time shows under the toolbar, in the flow, not in the sticky regio
 
 ## Revision note
 
-The [revision note](file-operations.md#revision-notes) pushes the calendar down while it shows. The icon `warning` starts its text, and the text wraps, the date at its spaces too. A word that fits a line is not broken. The close button is at the inline end, beside the text while the text keeps 15rem, else below it, and the text then takes the note's whole width. The text goes below the icon when it would have less than 10rem beside it. The icon and the close button keep their size. Without a note its live region takes no space.
+The [revision note](file-operations.md#revision-notes) pushes the calendar down while it shows. The icon `warning` starts its text, and the text wraps, the date at its spaces too. A word that fits a line is not broken. Its buttons, "Mehr dazu" and the close button in this order, stay together at the inline end, beside the text while the text keeps 15rem, else below it, and the text then takes the note's whole width. The text goes below the icon when it would have less than 10rem beside it. The icon and the buttons keep their size. Without a note its live region takes no space.
 
 ## Other-tab note
 
@@ -65,11 +65,11 @@ The [other-tab note](file-operations.md#other-tab-note) has the revision note's 
 
 ## Download note
 
-The [download note](file-operations.md#download-note) sits under the toolbar at every width, in the flow, not in the sticky region of [Always in view](#always-in-view). It pushes the calendar down while it shows: from the first download of a page session until its close button, except while a note above it in the order or a new plan's first-save note shows. Its text wraps, and its close button stays at the inline end.
+The [download note](file-operations.md#download-note) sits under the toolbar at every width, in the flow, not in the sticky region of [Always in view](#always-in-view). It pushes the calendar down while it shows: from the first download of a page session until its close button, except while a note above it in the order or a new plan's first-save note shows. Its text wraps, and its buttons "Mehr dazu" and the close button, in this order, stay together at the inline end, or move below the text when the row is too narrow for both.
 
 ## First-save note
 
-The [first-save note](file-operations.md#first-save-note) takes the download note's place under the toolbar, in the flow, at every width, while a new plan was never saved. It never shows together with the download note. Its text wraps, and its button "Speichern…" stays at the inline end, or moves below the text when the row is too narrow for both.
+The [first-save note](file-operations.md#first-save-note) takes the download note's place under the toolbar, in the flow, at every width, while a new plan was never saved. It never shows together with the download note. Its text wraps, and its buttons "Mehr dazu" and "Speichern…", in this order, stay together at the inline end, or move below the text when the row is too narrow for both.
 
 ## Hint line
 

@@ -36,7 +36,7 @@ When an earlier design already covers the package, for example a later phase of 
 
 1. Give each task to a fresh agent. Name the branch and the directory, and repeat the rules under "Git" and "npm usage" in `AGENTS.md`.
 2. After each task, have a second agent review it: first against the plan, then for quality. Fix what it finds before the next task starts.
-3. Run `npm run check` after each task.
+3. Run `npm run check:fast` before each commit of a task, and `npm run check` before its last commit. The perf gate in it counts only when the task changed a file the gate loads; otherwise it skips within a second. Run one check or test suite at a time on the computer: two at once slow each other down, and a test's time limit can fail.
 4. When all tasks are done, have a fresh agent review the whole plan branch against the design and the plan. Fix what it finds.
 5. Run `npm run check`. When the plan changes the UI, also run `npm run test:e2e`.
 6. Merge the plan into the work package branch: `git switch wp-<topic>`, then `git merge --no-ff <topic>-<plan>`.

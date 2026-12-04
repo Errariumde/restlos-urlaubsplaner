@@ -4,6 +4,8 @@ SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
   import IconButton from "../controls/IconButton.svelte";
+  import type { HelpTarget } from "../help/layers.svelte.ts";
+  import MoreButton from "../help/MoreButton.svelte";
   import { i18n } from "../i18n/i18n.svelte.ts";
 
   interface Props {
@@ -12,6 +14,8 @@ SPDX-License-Identifier: EUPL-1.2
   }
 
   let { onclose }: Props = $props();
+
+  const help: HelpTarget = { topic: "firefox-saving" };
 </script>
 
 <!--
@@ -20,16 +24,20 @@ SPDX-License-Identifier: EUPL-1.2
 -->
 <div class="download-note" role="note">
   <p>{i18n.t("save.downloadNote")}</p>
-  <IconButton icon="close" label={i18n.t("note.close")} onclick={onclose} />
+  <div class="buttons">
+    <MoreButton target={help} subject={i18n.t("save.downloadNoteSubject")} />
+    <IconButton icon="close" label={i18n.t("note.close")} onclick={onclose} />
+  </div>
 </div>
 
 <style>
   @layer components {
     .download-note {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: var(--space-3);
+      gap: var(--space-2) var(--space-3);
       padding-block: var(--space-2);
       padding-inline: var(--space-4);
       border-block-end: 1px solid var(--r-border);
@@ -37,12 +45,19 @@ SPDX-License-Identifier: EUPL-1.2
     }
 
     p {
+      flex: 1 1 15rem;
       min-inline-size: 0;
     }
 
-    /* The text wraps; the close button keeps its size. */
-    .download-note > :global(button) {
+    /* The text wraps; the buttons keep their size and stay together, at the inline end. */
+    .buttons {
+      display: flex;
+      flex-wrap: wrap;
       flex-shrink: 0;
+      align-items: center;
+      justify-content: end;
+      gap: var(--space-2);
+      max-inline-size: 100%;
     }
   }
 </style>

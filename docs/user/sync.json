@@ -1,0 +1,25 @@
+{
+  "de": {
+    "explanation/counting.md": "867898b64d7616f1e09185c83671d032a4cd4c14963fcced90b53978e58e574d",
+    "explanation/part-time-counting.md": "b59c7865d4089a2c8876b95bd4a6810f045d298d9d7c009164139fc32a941a48",
+    "howto/calendar-apps.md": "2d319a1b0794ff6cb193539da35613f8876523a04d1bfd9816365a7395e42974",
+    "howto/firefox-saving.md": "57e66e7657db7b2390d9a22485ff4a38cd2a25e67295ecbf7e4a885062d4faec",
+    "howto/part-time.md": "9b8c51d904d02b75d10b3f8e7eed923c02fc8d2eaa56a0af1f5fee779195fb66",
+    "howto/typst-templates.md": "9955edbbd950d445ed231d746a85a84396865aa5d3adddc585aa876a205004d8",
+    "reference/calendar-file.md": "0af2278088e0a54942608ca3f6991b3dc215da1436fbdd2047ebf25a638f1cff",
+    "reference/calendar-sources.md": "ace93734d3aef5497dec9e95c19f4739596713c20bbe7a40b8ee7fd8d822416d",
+    "reference/calendar.md": "32857fd74d60a013d5b18418d6f37bb839778f8a2fdcb58713355829e6b789cf",
+    "reference/day-detail.md": "6aef04b6caf5d1f961624015fec2f0b0879c282495ef645f235b97013924516b",
+    "reference/day-rules.md": "40128d20961f09946df5ee3322d8b2164bbfabbfed75eeb9275fab9313bf8c55",
+    "reference/files.md": "34e1413e8977dc073fafa76dd7155a1055d0f471eb8e0c2bd7ae051d4fb2fae4",
+    "reference/keyboard-shortcuts.md": "f090892e516864757f22a6e64f3f7633f8c79ef76e455f2ee80606c4083cbf4d",
+    "reference/new-plan.md": "4dfaf1aaaa1fc96c1cd234ab0d080eb0a0a5c791db335e2f2f78164adbd42233",
+    "reference/plan-settings.md": "2554516937668d6d5e04d647534b6b804c286ee4e232cf2ca245b9456ab56e4d",
+    "reference/print.md": "a0c05abc3b4aeb56184d33ad15dc4984d228c5d19a0a228a7a031ad6babcc1c5",
+    "reference/privacy.md": "6545cf00d725ac024f346361094845eb02e020785eddff288e9ee034f5a0bbb9",
+    "reference/recovery.md": "615383b07dc8ec7bdaf61f387314f574b3e56f26bac36b332dd9accf72a55aa2",
+    "reference/settings.md": "c5808655a0ec1be51b5adb1ce87f106de8a07d1861a61787c0baf31bcd159877",
+    "reference/typst-data.md": "b0798c278a479b4ceb636b46f7a3ca4a85f5017f578dcb8cafad3d1ed94d2ee5",
+    "tutorials/first-plan.md": "db0b3c6029e745fd13a910df171bdf5a918f16939db197d37c7394396c4807a4"
+  }
+}

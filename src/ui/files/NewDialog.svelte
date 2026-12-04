@@ -11,6 +11,8 @@ SPDX-License-Identifier: EUPL-1.2
   import Dialog from "../controls/Dialog.svelte";
   import Icon from "../controls/Icon.svelte";
   import { reveal } from "../controls/reveal.ts";
+  import type { HelpTarget } from "../help/layers.svelte.ts";
+  import type { HelpAnchor } from "../help/topics.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import LanguageSwitch from "../screens/LanguageSwitch.svelte";
   import { app, type NewWay } from "../state/app.svelte.ts";
@@ -111,6 +113,13 @@ SPDX-License-Identifier: EUPL-1.2
     const { year, month } = ymdFromDay(today());
     return { year, month };
   });
+  /** The section of the help topic `new-plan` for Empty's steps. */
+  const STEP_ANCHORS: Record<NewStep, HelpAnchor<"new-plan">> = { place: "place", workingTime: "working-time", periodAndAllowance: "period" };
+  /** The help's section for the page that shows: the ways, Empty's step, any of a rule set's steps, or the next period. */
+  const helpAnchor = $derived<HelpAnchor<"new-plan">>(
+    mode === undefined ? "ways" : mode.kind === "next" ? "next-period" : mode.kind === "ruleSet" ? "rule-set" : STEP_ANCHORS[step],
+  );
+  const help = $derived<HelpTarget>({ topic: "new-plan", anchor: helpAnchor });
   const periodError = $derived(error?.step === "periodAndAllowance" && PERIOD_ERRORS.includes(error.code) ? error.code : undefined);
   const allowanceError = $derived(error?.step === "periodAndAllowance" && ALLOWANCE_ERRORS.includes(error.code) ? error.code : undefined);
 
@@ -360,6 +369,7 @@ SPDX-License-Identifier: EUPL-1.2
   {opener}
   returnFocus={!landing}
   {initialFocus}
+  {help}
   scrollCue
 >
   {#if mode === undefined || (mode.kind === "empty" && step === "place")}

@@ -16,7 +16,7 @@ export interface Settings {
   readonly weeks: boolean;
   /** Align the month columns by weekday. */
   readonly align: boolean;
-  /** The shortcuts of a single letter: V, W and K. */
+  /** The single-key shortcuts: V, W, K and `?`. */
   readonly shortcuts: boolean;
   /** Recovery copies are kept. */
   readonly recovery: boolean;

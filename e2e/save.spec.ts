@@ -560,7 +560,7 @@ test.describe("in English", () => {
         await downloadBy(page, () => button(page, "Save").click());
         await expect(note).toBeVisible();
         await expect(note).toContainText("downloads folder");
-        await expect(note).toContainText("Always ask you where to save files");
+        await expect(note).toContainText("Ask where to save files before downloading");
         await button(note, "Close note").click();
         await expect(note).toHaveCount(0);
         await expect(button(page, "Save")).toBeFocused();

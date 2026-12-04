@@ -79,6 +79,22 @@ describe("shortcut", () => {
     expect(pressWithoutLetters({ key: "s", code: "KeyS", ...modifier })).toBe("save");
   });
 
+  it("maps ? to help, with or without Shift, only with the single keys on", () => {
+    expect(press({ key: "?", code: "Minus" })).toBe("help");
+    expect(press({ key: "?", code: "Minus", shiftKey: true })).toBe("help");
+    expect(pressWithoutLetters({ key: "?", code: "Minus", shiftKey: true })).toBeUndefined();
+    expect(press({ key: "?", code: "Slash", shiftKey: true, ctrlKey: true })).toBeUndefined();
+    expect(press({ key: "?", code: "Slash", shiftKey: true, altKey: true })).toBeUndefined();
+    expect(press({ key: "?", code: "Slash", shiftKey: true, metaKey: true })).toBeUndefined();
+  });
+
+  it("allows AltGr with ?, which Windows sends as Ctrl and Alt, but never Cmd", () => {
+    const altGraph = (key: string) => key === "AltGraph";
+    expect(shortcut({ ...NONE, key: "?", code: "Minus", ctrlKey: true, altKey: true, getModifierState: altGraph }, true)).toBe("help");
+    expect(shortcut({ ...NONE, key: "?", code: "Minus", metaKey: true, getModifierState: altGraph }, true)).toBeUndefined();
+    expect(shortcut({ ...NONE, key: "?", code: "Minus", ctrlKey: true, altKey: true, getModifierState: () => false }, true)).toBeUndefined();
+  });
+
   it("ignores everything else", () => {
     expect(press({ key: "a", code: "KeyA" })).toBeUndefined();
     expect(press({ key: "z", code: "KeyZ" })).toBeUndefined();

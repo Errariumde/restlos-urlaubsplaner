@@ -26,6 +26,13 @@ The formatters are in `src/ui/i18n/format.ts`. German formats with the tag `de`.
 - **Plurals:** a message chooses its plural form with ICU `plural`, by the plural rules of German or English. The pseudo-locales use the English rules. A message gets the formatted amount as an argument of its own and never uses `#`.
 - **Plural of a day amount:** the number that chooses the form is `pluralCount`, the absolute amount rounded up to whole days. ½ and 1 day take the singular, 1½ days the plural.
 - **Week start:** where it comes from is under [Work week and week start](holiday-rules.md#work-week-and-week-start).
+- **Sorted lists:** the states of a country in the place of work's select are sorted by their names in the UI language, with `localeCompare` and the UI's locale (`stateOptions` in `src/ui/files/new-setup.ts`, [New, Place](new-plan.md#place)).
+- **Decimal numbers:** the allowance field takes a decimal comma or a decimal point in either language (`parseAllowance` in `src/ui/files/new-setup.ts`, [New, Period and allowance](new-plan.md#period-and-allowance)). Plan settings shows the plan's allowance with the UI language's decimal separator ([Plan settings](plan-settings.md)).
+
+## Help and PDF templates
+
+- **Help:** every help page is in English and German, the German page at the English page's path ([Help, Translations](help.md#translations)). The help dialog shows the pages of the UI language ([Help, The dialog](help.md#the-dialog)).
+- **PDF templates:** the built-in Typst templates take their texts from the data, which holds them in the UI language ([Typst data](typst-data.md)). The starter template comes in German and in English ([Typst export, The templates](typst-export.md#the-templates)).
 
 ## Language
 
@@ -66,9 +73,9 @@ The two pseudo-locales are made from the English catalog by `pseudoCatalog` in `
 
 `npm run check` runs the catalog check and the CSS rules of this page.
 
-- **Catalog check:** `scripts/check-catalogs.js`, with the rules in `scripts/catalog-rules.ts`. It checks the app's catalogs against the code in `src/ui/` and the keys of the holiday data. It checks the gallery's catalogs in `src/gallery/i18n/` against the code in `src/gallery/`, which may also use the app's keys. It fails on:
+- **Catalog check:** `scripts/check-catalogs.js`, with the rules in `scripts/catalog-rules.ts`. It checks the app's catalogs against the code in `src/ui/` and in `scripts/build/help/`, the keys of the holiday data and the description keys of the [shortcut table](keyboard-shortcuts.md#the-shortcut-table). It checks the gallery's catalogs in `src/gallery/i18n/` against the code in `src/gallery/`, which may also use the app's keys. It fails on:
   - a key in one language's catalog only;
-  - a key other than `meta.*` that no `t("…")` call with that literal key uses and that is no `nameKey` or `explanationKey` of the holiday data;
+  - a key other than `meta.*` that no `t("…")` call with that literal key uses and that is no `nameKey` or `explanationKey` of the holiday data and no `describe` of the shortcut table;
   - a key a `t("…")` call uses that neither catalog has;
   - a key in both the app's and the gallery's catalogs;
   - a message that is not valid ICU MessageFormat;

@@ -10,7 +10,7 @@ SPDX-License-Identifier: CC-BY-4.0
 3. Update `CHANGELOG.md` (move "Unreleased" entries, date in ISO format) and `package.json` version; check the data status of the holiday rules: the `checked` date of each rule in `src/data/holidays/`.
 4. Run in the dev shell:
    - `npm ci`
-   - `npm run check` (lint, types, tests, performance gate, catalog, CSS, reference, citation, spec status and docs style checks, `reuse lint`)
+   - `npm run check` (lint, types, tests, catalog, CSS, reference, citation, spec status, docs style and help checks, `reuse lint`, performance gate)
    - `npm run build` (fails when the HTML file is over the [size budget](../reference/architecture.md#single-file-build))
    - `npm run test:e2e` (Playwright: Firefox, Chromium, WebKit – Playwright's own browser builds, not Firefox ESR)
 5. Generate the SBOM: `reuse spdx -o dist/restlos.spdx`.

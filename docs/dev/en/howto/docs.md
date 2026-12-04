@@ -28,6 +28,6 @@ Write or change a page under `docs/user/` or `docs/dev/`. The rules behind the s
 7. In the same commit, replace the section's text with the line ``Status: moved to `<path>`.``, where `<path>` is the page's repository path. For a partly moved section, keep the planned part and update its status line instead. Tick the section's row in that issue.
 8. Rewrite the moved text in a second commit. `npm run check` must pass after each of the two commits.
 9. Hand texts for the message catalogs to the [UI texts](ui-texts.md) how-to.
-10. Write a user page in English and German, and commit both in the same commit.
+10. Write a user page in English and German, and commit both in the same commit. After someone has checked the German page against the English one, run `npm run help:sync -- de <page>`, with the page's path below the language folder, such as `reference/privacy.md`.
 11. Review what no check can see: one idea per sentence, one mode per page, and facts that match the code.
 12. Run `npm run check` last, and fix every error it reports.

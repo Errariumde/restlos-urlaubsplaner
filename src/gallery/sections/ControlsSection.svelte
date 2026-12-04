@@ -51,6 +51,7 @@ SPDX-License-Identifier: EUPL-1.2
     more: i18n.t("gallery.icon.more"),
     open: i18n.t("gallery.icon.open"),
     save: i18n.t("gallery.icon.save"),
+    help: i18n.t("help.name"),
   });
 
   const viewOptions = $derived([
@@ -90,6 +91,10 @@ SPDX-License-Identifier: EUPL-1.2
   <Button variant="primary" disabled={state === "disabled"} onclick={nothing}>{i18n.t("gallery.sample.primary")}</Button>
 {/snippet}
 
+{#snippet link(state: State)}
+  <Button variant="link" disabled={state === "disabled"} onclick={nothing}>{i18n.t("gallery.sample.link")}</Button>
+{/snippet}
+
 {#snippet iconButton(state: State)}
   {#if state === "on"}
     <IconButton icon="select" label={iconLabels.select} pressed={true} onclick={nothing} />
@@ -119,6 +124,7 @@ SPDX-License-Identifier: EUPL-1.2
 <div class="stack">
   {@render row(i18n.t("gallery.row.button"), ALL, button)}
   {@render row(i18n.t("gallery.row.primary"), ["default", "hover", "active", "focus", "disabled"], primary)}
+  {@render row(i18n.t("gallery.row.link"), ["default", "hover", "active", "focus", "disabled"], link)}
   {@render row(i18n.t("gallery.row.iconButton"), ALL, iconButton)}
   {@render row(i18n.t("gallery.row.segmented"), ["default", "hover", "active", "on", "focus"], segmented)}
   {@render row(i18n.t("gallery.row.checkbox"), ["default", "on", "focus", "disabled"], checkbox)}
