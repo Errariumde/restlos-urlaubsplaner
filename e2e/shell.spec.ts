@@ -14,6 +14,17 @@ test("the built file carries the CSP first and makes no network request", async 
   await expectNoPageProblems(page);
 });
 
+test("the page carries the icon as its favicon", async ({ page }) => {
+  await openApp(page);
+  const icons = page.locator('link[rel="icon"]');
+  await expect(icons).toHaveCount(1);
+  await expect(icons).toHaveAttribute("type", "image/svg+xml");
+  const href = (await icons.getAttribute("href")) ?? "";
+  expect(href.startsWith("data:image/svg+xml,")).toBe(true);
+  expect(decodeURIComponent(href.slice("data:image/svg+xml,".length))).toContain('viewBox="0 0 64 64"');
+  await expectNoPageProblems(page);
+});
+
 test("only WebKit's ResizeObserver loop message is ignored, and only in WebKit", async ({ page, browserName }) => {
   await openApp(page);
   const reported = page.waitForEvent("pageerror");

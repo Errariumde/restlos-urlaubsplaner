@@ -2,14 +2,16 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 // The Vite plugins of the restlos build: the engine worker as a string module, the example plan, the rule sets
-// from restlos and the help as data blocks (the help's plugin: scripts/build/help/plugin.ts), the Content
-// Security Policy with the hashes of the inline scripts, the output file name and the size limit of the single
-// HTML file (the worker and the size limit: docs/dev/en/reference/architecture.md;
-// the CSP: docs/dev/en/reference/security.md, "Content Security Policy").
+// from restlos, the About data and the help as data blocks (the About plugin: scripts/build/about/plugin.ts; the
+// help's: scripts/build/help/plugin.ts), the icon as the favicon, the Content Security Policy with the hashes of the
+// inline scripts, the output file name and the size limit of the single HTML file (the worker, the favicon and the
+// size limit: docs/dev/en/reference/architecture.md; the CSP: docs/dev/en/reference/security.md, "Content Security
+// Policy").
 import { build, type Logger, type Plugin, type ResolvedConfig } from "vite";
 import { readFile } from "node:fs/promises";
+import { aboutBlock, hasIcalNotice } from "./about/plugin.ts";
 import { helpBlocks } from "./help/plugin.ts";
-import { insertCsp, insertDataBlock, scriptHashes, standardPolicy, utf8Length } from "./html.ts";
+import { insertCsp, insertDataBlock, insertFavicon, scriptHashes, standardPolicy, utf8Length } from "./html.ts";
 
 /** The name of the built app. */
 export const OUTPUT_FILE = "restlos-urlaubsplaner.html";
@@ -85,9 +87,10 @@ const SCRIPT_BREAKER = /<(?:\/?script|!--)/i;
  * (format iife, the page's build target), for `new Worker(URL.createObjectURL(new Blob([source])))`.
  * A module worker from a `blob:` URL doesn't start from `file://` in Chromium, and Vite's own inline
  * worker falls back to a `data:` URL, which the CSP blocks (docs/dev/en/explanation/architecture-choices.md,
- * "Rejected alternatives").
+ * "Rejected alternatives"). `onModuleIds` gets the worker chunk's module IDs, for the About plugin's check against
+ * the bundles. The build fails when the worker loses the notice of ical.js (docs/dev/en/reference/about.md, "Checks").
  */
-function engineWorker(): Plugin {
+function engineWorker(options: { readonly onModuleIds?: (ids: readonly string[]) => void } = {}): Plugin {
   let root: string | undefined;
   let mode: string | undefined;
   let target: ResolvedConfig["build"]["target"] = false;
@@ -127,6 +130,8 @@ function engineWorker(): Plugin {
       const chunk = chunks[0];
       if (chunks.length !== 1 || !chunk) this.error(`Expected the engine worker as one chunk, found ${chunks.length}.`);
       if (SCRIPT_BREAKER.test(chunk.code)) this.error("The engine worker's code contains <script or <!--, which would break the page's inline script.");
+      if (!hasIcalNotice(chunk.code)) this.error("The engine worker's code lost the /*! … */ licence notice of ical.js (src/import/ical/read.ts).");
+      options.onModuleIds?.(chunk.moduleIds);
       for (const moduleId of chunk.moduleIds) {
         if (!moduleId.startsWith("\0")) this.addWatchFile(moduleId);
       }
@@ -227,16 +232,49 @@ function ruleSetData(): Plugin {
   };
 }
 
+/** The icon, relative to the project root (docs/dev/en/reference/controls.md, "Logo and icon"). */
+export const ICON_FILE = "src/ui/brand/restlos-icon.svg";
+
+/**
+ * Adds the icon as the page's SVG favicon from a `data:` URL, in the build and on the dev server. The link
+ * holds no script, so the CSP hashes stay the same.
+ */
+function favicon(): Plugin {
+  let root: string | undefined;
+  return {
+    name: "restlos:favicon",
+    configResolved(config) {
+      root = config.root;
+    },
+    transformIndexHtml: {
+      order: "post",
+      async handler(html) {
+        if (root === undefined) throw new Error("The page is transformed before the config is resolved.");
+        return insertFavicon(html, await readFile(`${root}/${ICON_FILE}`, "utf8"));
+      },
+    },
+  };
+}
+
 /** The restlos plugins, to be listed after `svelte()` and `viteSingleFile()`. */
 export function restlos(): Plugin[] {
-  return [engineWorker(), exampleData(), ruleSetData(), helpBlocks(), contentSecurityPolicy({ fileName: OUTPUT_FILE, maxBytes: MAX_BYTES })];
+  let workerModuleIds: readonly string[] | undefined;
+  return [
+    engineWorker({ onModuleIds: (ids) => (workerModuleIds = ids) }),
+    exampleData(),
+    ruleSetData(),
+    aboutBlock({ workerModuleIds: () => workerModuleIds }),
+    favicon(),
+    helpBlocks(),
+    contentSecurityPolicy({ fileName: OUTPUT_FILE, maxBytes: MAX_BYTES }),
+  ];
 }
 
 /**
  * The plugins of the component gallery (dev only, not the app): the worker, the example and the rule sets, so gallery
- * sections can run the real engine, the help data, and the app's exact CSP, so the components run under the real policy.
- * No file name and no size limit.
+ * sections can run the real engine, the About data without the check against the bundles, the help data, and the app's
+ * exact CSP, so the components run under the real policy. No file name and no size limit.
  */
 export function restlosGallery(): Plugin[] {
-  return [engineWorker(), exampleData(), ruleSetData(), helpBlocks(), contentSecurityPolicy({})];
+  return [engineWorker(), exampleData(), ruleSetData(), aboutBlock(), helpBlocks(), contentSecurityPolicy({})];
 }

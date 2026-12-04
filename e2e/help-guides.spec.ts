@@ -39,7 +39,7 @@ test.describe("part-time", () => {
     await help.click();
     await expect(contents(page)).toBeFocused();
     // The tutorial's group comes first, then the how-tos, with this one first.
-    await expect(helpDialog(page).getByRole("heading", { level: 3 })).toHaveText(["Erste Schritte", "Anleitungen", "Nachschlagen", "Hintergrund"]);
+    await expect(helpDialog(page).getByRole("heading", { level: 3 })).toHaveText(["Erste Schritte", "Anleitungen", "Nachschlagen", "Hintergrund", "Über restlos"]);
     await expect(helpDialog(page).locator("h3 + ul").nth(1).getByRole("link").first()).toHaveText(PART_TIME);
     await topicLink(page, PART_TIME).click();
     await expect(title(page, PART_TIME)).toBeFocused();
@@ -251,9 +251,9 @@ test.describe("counting", () => {
     const help = button(page, "Hilfe");
     await help.click();
     await expect(contents(page)).toBeFocused();
-    // The first explanation brings the group "Hintergrund", the last of the Contents page, with this topic in it.
-    await expect(helpDialog(page).getByRole("heading", { level: 3 }).last()).toHaveText("Hintergrund");
-    await expect(helpDialog(page).locator("h3 + ul").last().getByRole("link")).toHaveText([COUNTING, PART_TIME_COUNTING]);
+    // The first explanation brings the group "Hintergrund", the last group of the topics (the About section follows it), with this topic in it.
+    await expect(helpDialog(page).getByRole("heading", { level: 3 }).nth(-2)).toHaveText("Hintergrund");
+    await expect(helpDialog(page).locator("h3 + ul").nth(-2).getByRole("link")).toHaveText([COUNTING, PART_TIME_COUNTING]);
     await topicLink(page, COUNTING).click();
     await expect(title(page, COUNTING)).toBeFocused();
     await expect(topicLink(page, "Tagesdetail")).not.toHaveCount(0);

@@ -5,6 +5,7 @@ SPDX-License-Identifier: EUPL-1.2
 <script lang="ts">
   import { i18n } from "../ui/i18n/i18n.svelte.ts";
   import { allCombinations, SECTIONS, searchFor, type Combination, type Mode, type SectionId } from "./params.ts";
+  import AboutSection from "./sections/AboutSection.svelte";
   import AllowanceSection from "./sections/AllowanceSection.svelte";
   import ControlsSection from "./sections/ControlsSection.svelte";
   import DayCellSection from "./sections/DayCellSection.svelte";
@@ -24,7 +25,8 @@ SPDX-License-Identifier: EUPL-1.2
   /** One section in one locale and mode (from the URL), or undefined for the overview of all of them. */
   let { combination }: { combination: Combination | undefined } = $props();
 
-  $effect(() => {
+  // Before the content, as in the app: the About page reads the text colour of the mode when it mounts.
+  $effect.pre(() => {
     const root = document.documentElement;
     root.lang = i18n.lang;
     root.dir = i18n.dir;
@@ -49,6 +51,8 @@ SPDX-License-Identifier: EUPL-1.2
         return i18n.t("gallery.section.dialogScroll");
       case "help":
         return i18n.t("gallery.section.help");
+      case "about":
+        return i18n.t("gallery.section.about");
       case "toolbar":
         return i18n.t("gallery.section.toolbar");
       case "file-status":
@@ -93,6 +97,8 @@ SPDX-License-Identifier: EUPL-1.2
       <DialogScrollSection />
     {:else if combination.section === "help"}
       <HelpSection />
+    {:else if combination.section === "about"}
+      <AboutSection />
     {:else if combination.section === "toolbar"}
       <ToolbarSection />
     {:else if combination.section === "file-status"}

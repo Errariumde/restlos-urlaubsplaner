@@ -15,13 +15,14 @@ SPDX-License-Identifier: CC-BY-4.0
 
 ## Problem
 
-The built-in help's two data blocks are stored as plain JSON ([Help](../docs/dev/en/reference/help.md), "Uncompressed"). With the help's 23 topics, the build reports them at 393.7 KB in German and 363.9 KB in English, about 758 KB together, and the HTML at 1836.8 KB of its 2560 KB budget ([Single-file build](../docs/dev/en/reference/architecture.md#single-file-build)). Before the topics were written, [Help choices](../docs/dev/en/explanation/help-choices.md) estimated 90–150 KB for both languages, so the room left, about 723 KB, is much smaller than planned. Version 1 still adds parts that count against the same budget, such as the About / Licenses page with the licence texts of all components, which the spec's "Architecture, technology and tests" plans, and every new help topic adds to both blocks.
+The built-in help's two data blocks are stored as plain JSON ([Help](../docs/dev/en/reference/help.md), "Uncompressed"). With the help's 23 topics, the build reports them at 393.7 KB in German and 363.9 KB in English, about 758 KB together, and the HTML at 1836.8 KB of its 2560 KB budget ([Single-file build](../docs/dev/en/reference/architecture.md#single-file-build)). Before the topics were written, [Help choices](../docs/dev/en/explanation/help-choices.md) estimated 90–150 KB for both languages, so the room left, about 723 KB, is much smaller than planned. Version 1 still adds parts that count against the same budget, and every new help topic adds to both blocks. The About page, with the licence texts of all components, is one such part that is now built (Context).
 
 ## Context
 
 - Issue 0077 (the size budget is nearly used up) set the budget to 2.5 MB, measured uncompressed, and named compressing parts of the file as a later improvement; the budget counts every part at its uncompressed size.
 - `DecompressionStream` is available in the current Firefox ESR. The help reads its block on the first opening, so a decompression there would make that step asynchronous, which [Help choices](../docs/dev/en/explanation/help-choices.md) weighs under "Uncompressed data blocks".
 - The size lines come from the help plugin's report in `npm run build`.
+- The About page is built: its `about` data block, with the licence texts of all bundled components and the logo, measures 69.4 KB (`About data block: 69.4 KB` in `npm run build`). With it, the build reports the help's blocks at 427.9 KB in German and 395.7 KB in English and the HTML at 2105.4 KB of 2560 KB, below the 2304 KB (within 10 % of the budget) at which the acceptance criteria ask for a decision.
 
 ## Acceptance criteria
 

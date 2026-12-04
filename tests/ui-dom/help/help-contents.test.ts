@@ -25,7 +25,7 @@ const data: HelpData = {
 
 function html(continueWith: HelpTopicId | undefined, locale: Locale = "en"): string {
   i18n.override = locale;
-  return render(HelpContents, { props: { data, continueWith, onfollow: () => undefined } })
+  return render(HelpContents, { props: { data, continueWith, onfollow: () => undefined, onabout: () => undefined } })
     .body.replace(/<!--[^]*?-->/g, "")
     .replace(/ class="svelte-[a-z0-9]+"/g, "")
     .replace(/ svelte-[a-z0-9]+"/g, '"');
@@ -45,15 +45,23 @@ describe("HelpContents", () => {
     const out = html(undefined);
     expect(out).toContain('<h2 tabindex="-1" data-help-title="">Contents</h2>');
     const headings = [...out.matchAll(/<h3>([^<]*)<\/h3>/g)].map((match) => match[1]);
-    expect(headings).toEqual(["Getting started", "Reference", "Background"]);
-    expect([...html(undefined, "de").matchAll(/<h[23][^>]*>([^<]*)<\/h[23]>/g)].map((match) => match[1])).toEqual(["Inhalt", "Erste Schritte", "Nachschlagen", "Hintergrund"]);
+    expect(headings).toEqual(["Getting started", "Reference", "Background", "About restlos"]);
+    expect([...html(undefined, "de").matchAll(/<h[23][^>]*>([^<]*)<\/h[23]>/g)].map((match) => match[1])).toEqual(["Inhalt", "Erste Schritte", "Nachschlagen", "Hintergrund", "Über restlos"]);
     const links = [...out.matchAll(/<a href="#([^"]+)" data-help-link="(\d+)">([^<]*)<\/a>/g)].map((match) => match.slice(1));
     expect(links).toEqual([
       ["first-plan", "0", "Your first plan"],
       ["colors", "1", "Colors"],
       ["privacy", "2", "Privacy"],
       ["why-units", "3", "Why units"],
+      ["about", "4", "Version, holiday data and licenses"],
     ]);
+  });
+
+  it("ends with the link to the About page, numbered after the topics", () => {
+    /** The list after the last heading, which ends the page. */
+    const last = (out: string): string | undefined => out.slice(out.lastIndexOf("</h3>")).match(/^<\/h3>\s*<ul>([^]*)<\/ul>\s*<\/div>$/)?.[1];
+    expect(last(html(undefined, "de"))).toBe('<li><a href="#about" data-help-link="4">Version, Feiertagsdaten und Lizenzen</a></li>');
+    expect(last(html("colors" as HelpTopicId))).toBe('<li><a href="#about" data-help-link="5">Version, holiday data and licenses</a></li>');
   });
 
   it("shows Weiterlesen only after a topic", () => {

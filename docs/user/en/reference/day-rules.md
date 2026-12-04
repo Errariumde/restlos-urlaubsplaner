@@ -58,7 +58,7 @@ The other types of calendar sources don't change the required work ([Calendar so
 
 ## Outdated holiday data {#outdated}
 
-The holiday data can become outdated. Laws change public holidays, and the municipalities of a local holiday change too. For Assumption Day in Bavaria, the Bavarian State Office for Statistics has used the 2022 census since 2025, which changed eight municipalities according to bayern.de. restlos fetches no holiday data, since it has no network access at runtime.
+The holiday data can become outdated. Laws change public holidays, and the municipalities of a local holiday change too. For Assumption Day in Bavaria, the Bavarian State Office for Statistics has used the 2022 census since 2025, which changed eight municipalities according to bayern.de. restlos fetches no holiday data, since it has no network access at runtime. The help's page {ui:about.title} shows when the sources of the holiday data were last checked.
 
 Day rules and calendar sources, such as those from iCal files, can add a holiday that the data misses. Only a day rule with an exact value can undo a holiday of the data, and a change by hand of the single date comes last. This follows the order of the layers of the [required work](day-detail#required):
 

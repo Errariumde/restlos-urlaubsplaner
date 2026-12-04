@@ -23,7 +23,7 @@ const data: HelpData = {
 /** The Contents page as it renders for the page: each link's index and target. */
 function links(page: HelpPage): string[][] {
   if (page.kind !== "contents") throw new Error("not the Contents page");
-  const out = render(HelpContents, { props: { data, continueWith: page.continueWith, onfollow: () => undefined } }).body;
+  const out = render(HelpContents, { props: { data, continueWith: page.continueWith, onfollow: () => undefined, onabout: () => undefined } }).body;
   return [...out.matchAll(/<a href="#([^"]+)" data-help-link="(\d+)"[^>]*>([^<]*)<\/a>/g)].map((match) => [match[2]!, match[1]!, match[3]!]);
 }
 

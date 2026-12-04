@@ -22,7 +22,7 @@ The print view prints in the app's sans-serif system fonts ([Controls, icons and
 - This is version 2 scope. Version 1 embeds no font: Typst has Libertinus Serif built in, which the templates use, the print view uses the app's sans-serif font, and a font would cost size budget ([PDF with Typst](../docs/dev/en/explanation/pdf-with-typst.md)).
 - The help already takes over a quarter of the 2.5 MB budget: issue 0119 (the help takes over a quarter of the size budget).
 - The Pro HTML, planned for version 2, runs Typst as WebAssembly in the page. The browser has no system fonts for it, so it must bundle the fonts its templates use.
-- A bundled font needs its licence, for example `OFL-1.1`, in `REUSE.toml` and `LICENSES/`, and on the About / Licenses page.
+- A bundled font needs its licence, for example `OFL-1.1`, in `REUSE.toml` and `LICENSES/`, and on the About page.
 
 ## Acceptance criteria
 

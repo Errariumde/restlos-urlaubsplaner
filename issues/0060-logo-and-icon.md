@@ -1,5 +1,5 @@
 ---
-status: next
+status: open
 priority: 2
 area: design
 branch:
@@ -31,11 +31,11 @@ Decided:
 
 ## Acceptance criteria
 
-- [ ] The SVGs and the generator script are in the repository, and the script applies the four generator fixes above.
-- [ ] `reuse download CC-BY-SA-4.0` has added the licence text, the SVGs carry CC-BY-SA-4.0 in SPDX headers or `REUSE.toml`, the script carries EUPL-1.2, and `reuse lint` passes.
-- [ ] The licensing rule in `AGENTS.md` names the artwork licence in one line.
+- [x] The SVGs and the generator script are in the repository, and the script applies the four generator fixes above.
+- [x] `reuse download CC-BY-SA-4.0` has added the licence text, the SVGs carry CC-BY-SA-4.0 in SPDX headers or `REUSE.toml`, the script carries EUPL-1.2, and `reuse lint` passes.
+- [x] The licensing rule in `AGENTS.md` names the artwork licence in one line.
 - [ ] The logo or icon is used in About and Licenses (with the Lexend OFL-1.1 credit), on the landing page, in the documentation header, as the favicon and as the manifest icons.
-- [ ] The light and dark variants exist with fixed colours.
+- [x] The light and dark variants exist with fixed colours.
 - [ ] `npm run check` passes.
 
 ## Notes
@@ -52,3 +52,15 @@ Open points:
 - Whether the README shows the logo (the light and dark variants are meant for its `<picture>`).
 
 On 2026-11-21 option (b) was taken: the maintainer has handed the generator script and both SVGs to the agents, who commit them together with the four generator fixes, the licence text and the `AGENTS.md` line. The uses of the logo and icon wait for the pages they appear on (About, the landing page, the documentation, the manifest).
+
+In the About package, the SVGs and the generator came into the repository. The four files are in `src/ui/brand/` (the icon, the logo and its light and dark variants); the generator is `scripts/brand.ts` (the drawing), `scripts/brand-font.ts` (the wordmark's outlines from the font) and `scripts/make-brand.js`, run as `npm run brand -- <path to Lexend-Medium.ttf>`. It applies the four generator fixes: clip-path IDs per file, the SPDX comment in each SVG, the variants with fixed wordmark colours and numbers rounded to two decimals. Apart from these fixes the output is the same as the maintainer's files, text for text. `LICENSES/CC-BY-SA-4.0.txt`, the artwork line in `AGENTS.md` and `CONTRIBUTING.md`, the artwork row in `docs/dev/en/reference/licensing.md` and the section "Logo and icon" in `docs/dev/en/reference/controls.md` came with them.
+
+Left: the uses of the logo and the icon on the landing page, in the documentation header and as the manifest icons. They come with the GitHub Pages version.
+
+Uses so far:
+
+- [x] The favicon: in the About package, the build and the dev server add the icon as an SVG favicon from a `data:` URL, which the CSP's `img-src data:` already allows (`favicon` in `scripts/build/vite-restlos.ts`). Firefox and Chromium show it; WebKit keeps its default icon.
+- [x] About and Licenses, with the Lexend credit: in the About package, the help dialog's About page shows the logo as an image with the wordmark in the text's colour, and names the wordmark's font, Lexend, with the SIL Open Font License 1.1 ([About](../docs/dev/en/reference/about.md#the-page)).
+- [ ] The landing page.
+- [ ] The documentation header.
+- [ ] The manifest icons.

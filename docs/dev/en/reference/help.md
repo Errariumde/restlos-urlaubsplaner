@@ -176,19 +176,20 @@ German is a translation that the checks hold to the English page. A further lang
 `src/ui/help/HelpDialog.svelte`, mounted in `src/ui/App.svelte`, shows the help as a modal dialog on top of the [Dialog](controls.md#dialogs-and-popovers) control, over any dialog that is open. It follows the WAI-ARIA dialog pattern. `help` in `src/ui/help/help.svelte.ts` holds whether it shows, its history and the last topic read. `help.show` opens it on a topic, with an optional anchor, or on the Contents page.
 
 - **Name:** `help.name` ("Hilfe", "Help"), shown as a label at the top of the scrolling content (`nameAs: "label"`). The page's title is the dialog's level-2 heading.
-- **Pages:** the Contents page or a topic, rendered by `HelpTopic.svelte` ([Rendering](#rendering)). Each page is mounted afresh, so nothing of the page before is reused. `viewOf` in `src/ui/help/view.ts` gives what a page shows.
+- **Pages:** the Contents page (`HelpContents.svelte`), a topic (`HelpTopic.svelte`, [Rendering](#rendering)) or the About page (`AboutPage.svelte`, [About](about.md#the-page)). Each page is mounted afresh, so nothing of the page before is reused. `viewOf` in `src/ui/help/view.ts` gives what a page shows.
 - **Focus on a new page:** on opening, and after a topic link or "Inhalt", the heading at the page's anchor, scrolled to the top of the box, or else the page's title. `landingOf` in `src/ui/help/view.ts` gives where the focus lands.
 - **Topic links:** a link replaces the page in place. `HelpHistory` in `src/ui/help/history.ts` keeps the page left, with its scroll position and the index of the link followed.
 - **"Zurück"** (`help.back`, "Back") goes back one page. It restores the page's scroll position and focuses the link that was followed, with `focus({ preventScroll: true })`, or "Inhalt" when "Inhalt" left the page. While there is no page to go back to, it is hidden with `visibility: hidden` and disabled, so nothing moves when it shows.
-- **"Inhalt"** (`help.contents`, "Contents") opens the Contents page and keeps the page left, as a link does. On the Contents page it is hidden the same way.
+- **"Inhalt"** (`help.contents`, "Contents") opens the Contents page and keeps the page left, as a link does. It shows on a topic and on the About page. On the Contents page it is hidden the same way.
 - **The bar:** "Zurück" and "Inhalt" at the start, "Schließen" (`dialog.close`) at the end, in the dialog's actions. The bar stays in view while the content scrolls.
 - **The Contents page:** `src/ui/help/HelpContents.svelte`.
   - The title `help.contents`.
   - After a topic was shown, a link to it, `help.continue` ("Weiterlesen: {title}", "Continue: {title}"). The last topic shown counts, for this page session only: it is never stored. The page keeps the topic it showed when it was opened, so "Zurück" brings it back as it was left, with the same links.
   - Then each quadrant with at least one topic, in the order tutorials, howto, reference, explanation. Each is a level-3 heading, `help.quadrant.<quadrant>` ("Erste Schritte", "Anleitungen", "Nachschlagen", "Hintergrund"; "Getting started", "How-to guides", "Reference", "Background"), with a list of links to its topics in the order of `help.json`.
+  - Last, the level-3 heading "Über restlos" (`about.title`, "About restlos") with one link to the About page ([About](about.md#the-page)).
   - Its links are numbered for "Zurück" as a topic's are.
 - **External links** open in a new tab ([Rendering](#rendering)). The help stays open.
-- **Missing data:** without the help data of the UI's language, or without the page's topic in it, the dialog shows one paragraph, `help.missing` ("Die Hilfe konnte nicht geladen werden. Lade die Seite neu.", "The help couldn't load. Reload the page."). "Zurück" and "Inhalt" are hidden, and the focus is on "Schließen", also when a page change leads there.
+- **Missing data:** without the help data of the UI's language, or without the page's topic in it, the dialog shows one paragraph, `help.missing` ("Die Hilfe konnte nicht geladen werden. Lade die Seite neu.", "The help couldn't load. Reload the page."). "Zurück" and "Inhalt" are hidden, and the focus is on "Schließen", also when a page change leads there. The About page needs only the About data ([About](about.md#the-page)).
 - **Language:** the help data of the UI's language when the dialog opens. While it is open, the language switch is inert behind it.
 - **Closing:** Escape and "Schließen" close only the help. The focus goes back as the Dialog control gives it back: to the opener that `help.show` names, else to the element that had the focus when the help opened, or, when that is gone too, to the screen's level-1 heading.
 - **Close request:** a close request closes the whole help, not one page. Android's back gesture is one: Chromium sends it to the top dialog as a close request, like Escape.
@@ -245,5 +246,5 @@ The help's topics by subject, in the order of `help.json` within each row:
 
 ## Planned
 
-- **Topics still to write:** colours and colour schemes, installing the web app with its file association, and About with the licences, each with the feature it describes.
+- **Topics still to write:** colours and colour schemes, and installing the web app with its file association, each with the feature it describes.
 - **The website:** it marks an outdated page of a further language and falls back to English for a missing one. The aliases feed its redirects.

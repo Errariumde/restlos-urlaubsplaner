@@ -19,11 +19,13 @@ async function show(page: Page, combination: Combination): Promise<void> {
   if (combination.section === "day-detail") await expect(page.getByRole("region")).toHaveCount(40);
   if (combination.section === "popover") await expect(page.locator("[popover]")).toBeVisible();
   if (combination.section === "sheet") await expect(page.getByRole("dialog")).toBeVisible();
-  if (combination.section === "dialog" || combination.section === "dialog-scroll" || combination.section === "help") await expect(page.getByRole("dialog")).toBeVisible();
+  if (combination.section === "dialog" || combination.section === "dialog-scroll" || combination.section === "help" || combination.section === "about") await expect(page.getByRole("dialog")).toBeVisible();
   // The content box becomes a Tab stop once its ResizeObserver has seen that it scrolls.
   if (combination.section === "dialog-scroll") await expect(page.getByRole("dialog").getByRole("group")).toHaveAttribute("tabindex", "0");
-  // The help's sample topic is taller than the window too.
-  if (combination.section === "help") await expect(page.getByRole("dialog").locator(".content")).toHaveAttribute("tabindex", "0");
+  // The help's sample topic and the About page are taller than the window too.
+  if (combination.section === "help" || combination.section === "about") await expect(page.getByRole("dialog").locator(".content")).toHaveAttribute("tabindex", "0");
+  // The About page's logo is an image of a data: URL; it must be decoded before a screenshot.
+  if (combination.section === "about") await expect.poll(() => page.locator(".about-page img").evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
 }
 
 test.describe("every gallery section passes axe", () => {
@@ -99,6 +101,17 @@ test.describe("the gallery screenshots", () => {
       await expect(page).toHaveScreenshot(`help-end-${mode}.png`, { fullPage: true });
     });
   }
+
+  // The About page shows its top; the components' part, with a source link and Lucide's licence, lies at the end.
+  for (const mode of MODES) {
+    test(`about scrolled to its end, ${mode}`, async ({ page }) => {
+      await show(page, { section: "about", locale: "de", mode });
+      const content = page.getByRole("dialog").locator(".content");
+      await content.evaluate((element) => (element.scrollTop = element.scrollHeight));
+      await expect.poll(() => content.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop)).toBeLessThanOrEqual(1);
+      await expect(page).toHaveScreenshot(`about-end-${mode}.png`, { fullPage: true });
+    });
+  }
 });
 
 test.describe("the main screen at the four screen sizes", () => {
@@ -155,7 +168,7 @@ test("the day cells mirror their diagonal splits in right-to-left text", async (
 // Forced colours (Windows contrast themes): the system colours replace the tokens. Pressed buttons and the
 // digits on planned days draw their own Highlight and HighlightText, the rest is left to the browser.
 test.describe("in forced colours", () => {
-  for (const section of ["controls", "form", "toolbar", "help", "day-cell", "main-tiles"] as const) {
+  for (const section of ["controls", "form", "toolbar", "help", "about", "day-cell", "main-tiles"] as const) {
     test(`${section}, screenshot`, async ({ page }) => {
       await page.emulateMedia({ forcedColors: "active" });
       await show(page, { section, locale: "de", mode: "light" });

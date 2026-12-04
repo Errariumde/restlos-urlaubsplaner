@@ -43,7 +43,7 @@ The "Security" [hard rule](../../../../AGENTS.md#hard-rules) forbids network acc
 5. `form-action 'none'`
 6. `script-src` with the SHA-256 hash of each executable inline script, in document order (`scriptHashes`). The hash covers the script text with every CR LF and lone CR turned into LF. A `<script>` whose `type` is not JavaScript, such as the `application/json` data block, is not executed and gets no hash.
 7. `style-src 'unsafe-inline'`
-8. `img-src data: blob:`
+8. `img-src data: blob:`, which also covers the favicon, a `data:` URL ([Architecture](architecture.md#single-file-build))
 9. `font-src data:`
 10. `worker-src blob:`
 

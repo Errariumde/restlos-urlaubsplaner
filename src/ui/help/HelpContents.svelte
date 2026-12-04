@@ -4,7 +4,7 @@ SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
   // The help's Contents page (docs/dev/en/reference/help.md, "The dialog"): "Weiterlesen" for the topic given,
-  // then the topics of each quadrant that has any, in the order of the help data.
+  // then the topics of each quadrant that has any, in the order of the help data, and last the link to the About page.
   import { i18n } from "../i18n/i18n.svelte.ts";
   import type { HelpTopicId } from "./topics.ts";
   import type { HelpData, HelpTopic as Topic, Quadrant } from "./tree.ts";
@@ -18,9 +18,11 @@ SPDX-License-Identifier: EUPL-1.2
     continueWith: HelpTopicId | undefined;
     /** A topic link was followed, as HelpTopic.svelte calls it: its target, and its index among the page's links. */
     onfollow: (target: { topic: HelpTopicId; anchor?: string | undefined }, linkIndex: number) => void;
+    /** The link to the About page was followed, with its index among the page's links. */
+    onabout: (linkIndex: number) => void;
   }
 
-  let { data, continueWith, onfollow }: Props = $props();
+  let { data, continueWith, onfollow, onabout }: Props = $props();
 
   /** The quadrants in the order of the page, each with its heading. */
   const QUADRANTS: readonly { quadrant: Quadrant; heading: () => string }[] = [
@@ -45,6 +47,14 @@ SPDX-License-Identifier: EUPL-1.2
     })).filter((group) => group.topics.length > 0);
   });
 
+  /** The About link's index: after the topics' links. */
+  const aboutIndex = $derived((continued ? 1 : 0) + groups.reduce((count, group) => count + group.topics.length, 0));
+
+  function about(event: MouseEvent): void {
+    event.preventDefault();
+    onabout(aboutIndex);
+  }
+
   function follow(event: MouseEvent, topic: Topic, index: number): void {
     event.preventDefault();
     onfollow({ topic: topic.id as HelpTopicId }, index);
@@ -68,6 +78,10 @@ SPDX-License-Identifier: EUPL-1.2
       {/each}
     </ul>
   {/each}
+  <h3>{i18n.t("about.title")}</h3>
+  <ul>
+    <li><a href="#about" data-help-link={aboutIndex} onclick={about} onauxclick={(event) => event.preventDefault()}>{i18n.t("about.link")}</a></li>
+  </ul>
 </div>
 
 <style>

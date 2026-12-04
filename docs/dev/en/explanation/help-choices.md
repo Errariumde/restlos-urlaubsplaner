@@ -22,6 +22,8 @@ The help is a second modal dialog over the app, and its pages are Markdown that 
 - **"Inhalt" after "Zurück":** "Zurück" to a page that "Inhalt" left focuses "Inhalt", not the page's title. The title may lie above the restored scroll position, out of view, while the bar with "Inhalt" stays in view. "Inhalt" is also the control that was followed from that page, as a link is on a page left by a link.
 - **Android's back gesture closes the whole help:** going back one page with it would need a history entry per page, which changes the page's address, and the help leaves the address alone. "Zurück" goes back one page, and in version 1 the gesture is a close request like Escape.
 - **Uncompressed data blocks:** the HTML stays under its size budget of 2.5 MB: with the 23 topics, the build reports the help's blocks at 393.7 KB in German and 363.9 KB in English, and the HTML at 1836.8 KB of 2560 KB. `DecompressionStream` would add an asynchronous step to the help's first opening.
+- **The About page as a page of the help dialog:** the help is reachable from the start screen, both toolbars and the key `?`, so one link there reaches the page from everywhere, and no menu changes. It sits in the dialog's history beside the Contents page and the topics, so "Zurück" and "Inhalt" work on it as on any page.
+- **The About page as a component, not a topic:** the version, the data status and the licence texts are build data, not prose. A component reads them from the `about` data block ([About](../reference/about.md)).
 
 ## Rejected alternatives
 
@@ -30,3 +32,5 @@ The help is a second modal dialog over the app, and its pages are Markdown that 
 - **A hand-written Markdown parser:** the maintainer chose a parser package.
 - **HTML at build time, shown with `{@html}`:** it breaks the "Security" hard rule.
 - **Data blocks stored compressed:** smaller blocks, at the cost of the asynchronous step on the first opening, where the size budget doesn't need the saving.
+- **A dialog of its own for About:** it would need entries in the File menu, the More menu for a plan and for a rule set, and the start screen. Four places would change, with their end-to-end tests, for a page that is opened rarely. It would also add a second way to information that belongs with the help.
+- **About as a Markdown topic with placeholders:** the build's data would need new placeholder kinds in the converter, the twin check and the website, for one page. The English licence texts would also stand inside a German page's Markdown.

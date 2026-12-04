@@ -3,13 +3,22 @@
 
 // What the help dialog shows for a page (docs/dev/en/reference/help.md, "The dialog").
 
+import type { AboutData } from "../about/types.ts";
 import type { HelpEntry, HelpHistory, HelpPage } from "./history.ts";
 import type { HelpData, HelpTopic } from "./tree.ts";
 
-export type HelpView = { readonly kind: "missing" } | { readonly kind: "contents"; readonly data: HelpData } | { readonly kind: "topic"; readonly topic: HelpTopic };
+export type HelpView =
+  | { readonly kind: "missing" }
+  | { readonly kind: "contents"; readonly data: HelpData }
+  | { readonly kind: "topic"; readonly topic: HelpTopic }
+  | { readonly kind: "about"; readonly data: AboutData };
 
-/** The page's view: "missing" without help data or when the data lacks the page's topic. */
-export function viewOf(data: HelpData | undefined, page: HelpPage): HelpView {
+/**
+ * The page's view. The About page shows from the About data, whatever the help data, and is "missing" without it.
+ * The other pages are "missing" without help data or when the data lacks the page's topic.
+ */
+export function viewOf(data: HelpData | undefined, page: HelpPage, about: AboutData | undefined): HelpView {
+  if (page.kind === "about") return about ? { kind: "about", data: about } : { kind: "missing" };
   if (!data) return { kind: "missing" };
   if (page.kind === "contents") return { kind: "contents", data };
   const topic = Object.hasOwn(data.topics, page.topic) ? data.topics[page.topic] : undefined;

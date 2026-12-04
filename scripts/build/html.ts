@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 // String helpers for the built HTML file: the Content Security Policy with the hashes of its inline scripts
-// (docs/dev/en/reference/security.md, "Content Security Policy") and JSON data blocks.
+// (docs/dev/en/reference/security.md, "Content Security Policy"), JSON data blocks and the favicon.
 import { createHash } from "node:crypto";
 
 /** The `type` values that make a `<script>` executable: none, empty, `module` or a JavaScript MIME type. */
@@ -62,6 +62,18 @@ export function insertDataBlock(html: string, id: string, json: string): string 
   if (end < 0) throw new Error("The HTML has no </body> to put the data block before.");
   const block = `<script type="application/json" id="${id}">${json.replaceAll("<", "\\u003c")}</script>`;
   return `${html.slice(0, end)}${block}${html.slice(end)}`;
+}
+
+/**
+ * Inserts `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,…">` with the SVG text before
+ * `</head>`. `encodeURIComponent` escapes `<`, `>`, `"`, `#` and white space, so the text can't end the
+ * attribute or the URL. The CSP's `img-src data:` allows the icon.
+ */
+export function insertFavicon(html: string, svg: string): string {
+  const end = html.indexOf("</head>");
+  if (end < 0) throw new Error("The HTML has no </head> to put the favicon before.");
+  const link = `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(svg)}">`;
+  return `${html.slice(0, end)}${link}${html.slice(end)}`;
 }
 
 /** The number of bytes of the text in UTF-8. */

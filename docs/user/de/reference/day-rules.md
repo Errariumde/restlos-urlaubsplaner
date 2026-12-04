@@ -58,7 +58,7 @@ Die anderen Arten von Kalenderquellen ändern das Soll nicht ([Kalenderquellen](
 
 ## Veraltete Feiertagsdaten {#outdated}
 
-Die Feiertagsdaten können veralten. Gesetze ändern Feiertage, und auch die Gemeinden eines örtlichen Feiertags ändern sich. Für Mariä Himmelfahrt in Bayern nutzt das Bayerische Landesamt für Statistik seit 2025 den Zensus 2022, der laut bayern.de acht Gemeinden geändert hat. restlos holt keine Feiertagsdaten, weil es zur Laufzeit keinen Netzzugriff hat.
+Die Feiertagsdaten können veralten. Gesetze ändern Feiertage, und auch die Gemeinden eines örtlichen Feiertags ändern sich. Für Mariä Himmelfahrt in Bayern nutzt das Bayerische Landesamt für Statistik seit 2025 den Zensus 2022, der laut bayern.de acht Gemeinden geändert hat. restlos holt keine Feiertagsdaten, weil es zur Laufzeit keinen Netzzugriff hat. Die Seite {ui:about.title} der Hilfe zeigt, wann die Quellen der Feiertagsdaten zuletzt geprüft wurden.
 
 Tagesregeln und Kalenderquellen, etwa aus iCal-Dateien, können einen Feiertag ergänzen, der in den Daten fehlt. Nur eine Tagesregel mit einem genauen Wert kann einen Feiertag der Daten aufheben, und eine Änderung von Hand an dem einzelnen Datum kommt zuletzt. Das folgt der Reihenfolge der Ebenen des [Solls](day-detail#required):
 

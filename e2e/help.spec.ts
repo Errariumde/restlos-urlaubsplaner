@@ -203,11 +203,12 @@ test.describe("Back and Contents", () => {
     await button(page, "Hilfe").click();
     await expect(contents(page)).toBeFocused();
     const box = scroller(page);
-    await box.evaluate((element) => (element.scrollTop = element.scrollHeight));
+    // The last topic link, before the About section, scrolled into the middle of the box, so the click doesn't
+    // scroll: at the box's edge, WebKit would move it by a pixel first.
+    const last = helpDialog(page).locator('a[data-help-link]:not([href="#about"])').last();
+    await last.evaluate((element) => element.scrollIntoView({ block: "center" }));
     const scrolled = await box.evaluate((element) => element.scrollTop);
     expect(scrolled).toBeGreaterThan(0);
-    // The last link is in view at the bottom, so the click doesn't scroll.
-    const last = helpDialog(page).getByRole("link").last();
     const name = (await last.textContent())!.trim();
     expect(name).not.toBe("");
     await last.click();

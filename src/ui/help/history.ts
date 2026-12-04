@@ -8,9 +8,12 @@ import type { HelpTopicId } from "./topics.ts";
 
 /**
  * A page of the help: the Contents page, with the topic its "Weiterlesen" links to, fixed when the page is shown so
- * that "Zurück" finds it as it was left; or a topic with an optional anchor in it.
+ * that "Zurück" finds it as it was left; a topic with an optional anchor in it; or the About page.
  */
-export type HelpPage = { readonly kind: "contents"; readonly continueWith: HelpTopicId | undefined } | { readonly kind: "topic"; readonly topic: HelpTopicId; readonly anchor?: string | undefined };
+export type HelpPage =
+  | { readonly kind: "contents"; readonly continueWith: HelpTopicId | undefined }
+  | { readonly kind: "topic"; readonly topic: HelpTopicId; readonly anchor?: string | undefined }
+  | { readonly kind: "about" };
 
 /** A page that was left: where its content was scrolled to, and the index of the link followed from it, if any. */
 export interface HelpEntry {

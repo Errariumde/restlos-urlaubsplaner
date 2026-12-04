@@ -245,7 +245,26 @@ The icons are 16 SVG files from Lucide in `src/ui/icons/`, copied from lucide-st
 - **Build:** `src/ui/icons/index.ts` imports each file as text. `parseIcon` in `src/ui/icons/parse.ts` turns it into data when the module loads. It accepts only Lucide's root attributes and the shapes `path`, `circle`, `rect`, `line` and `polyline` with their geometry attributes, and throws on anything else. A unit test checks that the folder holds exactly the listed files (`tests/ui/icons/parse.test.ts`).
 - **Rendering:** `src/ui/controls/Icon.svelte` renders the data as SVG elements, 1.25rem square, stroked in `currentColor`. The icon is hidden from assistive technology (`aria-hidden="true"`); the control around it carries the name.
 - **Mirroring:** the icons mirrored in right-to-left text are under [Right-to-left](multilingual-support.md#right-to-left).
-- **Licences:** the files' licences are under [Licenses](licensing.md#licenses).
+- **Licences:** the files' licences are under [Licenses](licensing.md#licenses). The About page shows Lucide's licence text ([About](about.md#the-page)).
+- **New version:** icon files copied from another lucide-static version also update `LUCIDE` (its version) in `scripts/build/about/components.ts`, `src/ui/icons/LICENSE.txt` and the comment in `REUSE.toml`.
+
+## Logo and icon
+
+The logo and the icon are four SVG files in `src/ui/brand/`, drawn by a generator:
+
+| File | What it is |
+| --- | --- |
+| `restlos-icon.svg` | the icon: a month page of July 2027 with a two-week leave block, blue wave lines and a sailing ship |
+| `restlos-logo.svg` | the logo: six month pages from May to October 2027, the ship large over the third and fourth, the wordmark "restlos" below it in `currentColor`, which takes the colour of the text around an inlined copy |
+| `restlos-logo-light.svg` | the logo with the wordmark in the ink `#16324f`, for light backgrounds |
+| `restlos-logo-dark.svg` | the logo with the wordmark in the paper `#f7f7f4`, for dark backgrounds |
+
+- **Colours:** ink `#16324f`, main sail and public holidays `#d9694a`, front sail `#eab676`, water and leave `#1f7a8c`, paper `#f7f7f4`, workdays `#c5cdd6`, weekends `#9aa6b4`, and white `#fff` for the edge around the shapes.
+- **Generator:** `scripts/brand.ts` draws the four files as text, `scripts/brand-font.ts` turns the wordmark into path data from the glyph outlines of a TrueType font, and `scripts/make-brand.js` reads the font and writes the files. `npm run brand -- <path to Lexend-Medium.ttf>` regenerates them. A unit test checks the rules below and the committed files (`tests/scripts/brand.test.ts`).
+- **Font:** the wordmark is Lexend Medium. `nix build --no-link --print-out-paths --inputs-from . nixpkgs#lexend` fetches it, and the file is `<out>/share/fonts/truetype/lexend/lexend/Lexend-Medium.ttf`. Only the generator reads it; no font file ships.
+- **Rules the generator keeps:** every clip path ID starts with its file's name (`restlos-icon-c1`, `restlos-logo-c1` and so on), so files inlined on one page don't collide; each file starts with an SPDX comment before `<svg`; every number has at most two decimals and no trailing zero; the light and dark logos differ from `restlos-logo.svg` only in the wordmark's fill.
+- **Uses:** the icon is the page's favicon ([Architecture](architecture.md#single-file-build)). The logo shows on the About page, with the wordmark in the text's colour ([About](about.md#the-page)).
+- **Licences:** under [Licenses](licensing.md#licenses).
 
 ## Dialogs and popovers
 

@@ -4,9 +4,11 @@ SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
   // The help dialog (docs/dev/en/reference/help.md, "The dialog"): named "Hilfe" as a label, one page at a time,
-  // the Contents page or a topic, and the bar with "Zurück", "Inhalt" and "Schließen". Each page is mounted afresh,
-  // so the focus after a step lands on the new page's elements.
+  // the Contents page, a topic or the About page, and the bar with "Zurück", "Inhalt" and "Schließen". Each page is
+  // mounted afresh, so the focus after a step lands on the new page's elements.
   import { tick } from "svelte";
+  import AboutPage from "../about/AboutPage.svelte";
+  import { aboutData } from "../about/data.ts";
   import Dialog from "../controls/Dialog.svelte";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { textLanguage } from "../i18n/locale.ts";
@@ -32,7 +34,8 @@ SPDX-License-Identifier: EUPL-1.2
 
   // The language stays while the help is open: the language switch is inert behind it.
   const data = $derived(help.open ? helpData(textLanguage(i18n.locale)) : undefined);
-  const view = $derived(viewOf(data, help.history.page));
+  const about = $derived(help.open ? aboutData() : undefined);
+  const view = $derived(viewOf(data, help.history.page, about));
 
   /** The step "Zurück" made last, with the place to go back to; any other history lands on its page's heading. */
   let backed: { history: HelpHistory; entry: HelpEntry } | undefined;
@@ -42,6 +45,10 @@ SPDX-License-Identifier: EUPL-1.2
 
   function follow(target: { topic: HelpTopicId; anchor?: string | undefined }, linkIndex: number): void {
     help.go(help.history.follow({ kind: "topic", topic: target.topic, anchor: target.anchor }, { scrollTop: scrollTop(), linkIndex }));
+  }
+
+  function followAbout(linkIndex: number): void {
+    help.go(help.history.follow({ kind: "about" }, { scrollTop: scrollTop(), linkIndex }));
   }
 
   function contents(): void {
@@ -118,7 +125,9 @@ SPDX-License-Identifier: EUPL-1.2
       {#if view.kind === "topic"}
         <HelpTopic topic={view.topic} locale={i18n.locale} {mac} onfollow={follow} />
       {:else if view.kind === "contents"}
-        <HelpContents data={view.data} continueWith={help.history.page.kind === "contents" ? help.history.page.continueWith : undefined} onfollow={follow} />
+        <HelpContents data={view.data} continueWith={help.history.page.kind === "contents" ? help.history.page.continueWith : undefined} onfollow={follow} onabout={followAbout} />
+      {:else if view.kind === "about"}
+        <AboutPage data={view.data} locale={i18n.locale} />
       {:else}
         <p>{i18n.t("help.missing")}</p>
       {/if}
@@ -127,7 +136,7 @@ SPDX-License-Identifier: EUPL-1.2
   {#snippet actions()}
     <HelpBar
       canBack={view.kind !== "missing" && help.history.canBack}
-      atContents={view.kind !== "topic"}
+      atContents={view.kind === "contents" || view.kind === "missing"}
       onback={back}
       oncontents={contents}
       onclose={() => help.close()}

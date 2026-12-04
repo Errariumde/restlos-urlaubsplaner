@@ -215,17 +215,16 @@ Forced colours for the day types and the allowance bar are not built yet: issue 
 
 ### Built-in help
 
-Status: partly implemented; the help with its topics is built and moved to `docs/dev/en/reference/help.md`, the chapters "Colors", installing the web app with file association and "About/Licenses" are not, planned for version 1.
+Status: partly implemented; the help with its topics and the chapter "About/Licenses", as the help dialog's About page, are built and moved to `docs/dev/en/reference/help.md` and `docs/dev/en/reference/about.md`, the chapters "Colors" and installing the web app with file association are not, planned for version 1.
 
-Chapters still to write: Colors; in "Plan file, rule set and saving", installing the web app with file association; About/Licenses.
+Chapters still to write: Colors; in "Plan file, rule set and saving", installing the web app with file association.
 
 ### Controls, icons and fonts
 
-Status: partly implemented; New in the "File" menu and the order of calendar sources are built and moved to `docs/dev/en/reference/controls.md` and `docs/dev/en/reference/calendar-sources.md`, the icons' license notice and the color picker are not, planned for version 1; whether the print view gets an embedded font, planned for version 2.
+Status: partly implemented; New in the "File" menu, the order of calendar sources and the icons' license notice are built and moved to `docs/dev/en/reference/controls.md` and `docs/dev/en/reference/calendar-sources.md`, the color picker is not, planned for version 1; whether the print view gets an embedded font, planned for version 2.
 
 | Need | Solution |
 | --- | --- |
-| Icons | license notice on the license page |
 | Color picking | `<input type="color">` |
 
 ## Output: .ics and PDF
@@ -254,7 +253,7 @@ Status: partly implemented; items 1 to 4, 6 and the loading of item 5, the help 
 
 ## Architecture, technology and tests
 
-Status: partly implemented; the outputs `.ics`, print CSS, `.typ` and the plan file's JSON and the help in the size budget are built, the About / Licenses page, the test of the iCal import with real exported files and the other planned parts of the test strategy are not, planned for version 1; the Pro HTML with its fonts and its PDF made in the page, planned for version 2; the HTML copy, planned for version 3.
+Status: partly implemented; the outputs `.ics`, print CSS, `.typ` and the plan file's JSON and the help in the size budget are built, the licenses in the build are built and moved to `docs/dev/en/reference/about.md`, the test of the iCal import with real exported files and the other planned parts of the test strategy are not, planned for version 1; the Pro HTML with its fonts and its PDF made in the page, planned for version 2; the HTML copy, planned for version 3.
 
 ```text
 Architecture: one engine calculates, all outputs read the same state
@@ -274,8 +273,6 @@ All outputs (.ics, PDF, JSON) read the same computed state; no output recalculat
 **Worker:** the worker inherits the page's CSP: WebAssembly only with `'wasm-unsafe-eval'` (Pro HTML).
 
 **Size budget:** standard HTML under 2.5 MB, measured uncompressed, including help and templates. The Pro HTML is a second build target from the same sources plus Typst WASM; its size is measured in the feasibility test.
-
-**Licenses in the build:** third-party licenses and NOTICE files are collected automatically and embedded as the "About / Licenses" page with a link to the source repository. The "About / Licenses" page names the source repository (the minified HTML is the executable form), contains the NOTICE and license texts of all components and says where to get the source code of MPL-2.0 components (ical.js).
 
 **Test strategy** (engine first, like a DUT against reference models)
 
@@ -401,14 +398,13 @@ Status: planned for version 1.
 
 ### License compliance with REUSE
 
-Status: planned for version 1.
+Status: partly implemented; the listing of the npm packages bundled into the HTML is built and moved to `docs/dev/en/reference/licensing.md`, the row of third-party fonts and the SPDX bill of materials in every release are not, planned for version 1.
 
 | Component | License (SPDX) | Stated via |
 | --- | --- | --- |
 | Third-party files (fonts) | original license (fonts e.g. `OFL-1.1`) with the original copyright | `REUSE.toml`, license text in `LICENSES/` |
 
 - Every release additionally contains an SPDX bill of materials (`reuse spdx`) of the repository files.
-- REUSE covers the files in the repository. The npm packages bundled into the HTML are collected during the build and listed on the "About / Licenses" page (see License).
 
 ### AI tools in the repository
 
@@ -416,9 +412,8 @@ Status: moved to `docs/ai-tooling.md`.
 
 ### Releases and updates
 
-Status: planned for version 1.
+Status: partly implemented; the version and the data status of the holiday rules on the "About" page are built and moved to `docs/dev/en/reference/releases.md`, the other bullets are not, planned for version 1.
 
-- The version and the data status of the holiday rules are shown on the "About" page.
 - The Pages version updates via the service worker and shows "New version available – reload".
 - Older versions reject newer files with a clear message.
 - The `release` workflow creates a draft, attaches all files and only then publishes it.

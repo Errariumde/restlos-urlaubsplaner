@@ -29,6 +29,7 @@ The local dev shells and commands, and the GitHub Actions workflows that run the
 | `npm run build` | writes the app as one HTML file ([single-file build](architecture.md#single-file-build)) |
 | `npm run build:gallery` | writes the component gallery |
 | `npm run gallery` | serves the component gallery from Vite's dev server |
+| `npm run brand -- <path to Lexend-Medium.ttf>` | regenerates the logo and the icon ([Controls, Logo and icon](controls.md#logo-and-icon)) |
 | `npm run plan -- <file>` | prints what the engine reads and computes for a plan file or rule set |
 | `npm run orca` | prints the steps of the screen reader check |
 | `npm run orca -- <log>` | checks what Orca said, from its debug log |

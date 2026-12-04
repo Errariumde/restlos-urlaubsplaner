@@ -40,6 +40,7 @@ By contributing you agree that your contribution is licensed under the license o
 
 - code, data and configuration: EUPL-1.2
 - templates and examples: MIT-0
+- artwork (the logo and the icon in `src/ui/brand/`): CC-BY-SA-4.0
 - documentation (Markdown, including agent instructions and skills): CC-BY-4.0
 
 Every new file needs REUSE information (SPDX header or an entry in `REUSE.toml`).

@@ -12,6 +12,7 @@ export const SECTIONS = [
   "dialog",
   "dialog-scroll",
   "help",
+  "about",
   "toolbar",
   "file-status",
   "day-cell",
