@@ -5,7 +5,19 @@ import type { DayNumber } from "../../engine/days.ts";
 import { UNITS_PER_DAY, type Units } from "../../engine/weight.ts";
 import type { Locale } from "./locale.ts";
 
-export type DateStyle = "long" | "longNoWeekday" | "short" | "weekday" | "weekdayLong" | "month" | "monthShort" | "monthYear" | "monthLongYear" | "dayMonth";
+export type DateStyle =
+  | "long"
+  | "longNoWeekday"
+  | "short"
+  | "numeric"
+  | "weekday"
+  | "weekdayLong"
+  | "month"
+  | "monthShort"
+  | "monthYear"
+  | "monthLongYear"
+  | "dayMonth"
+  | "dayMonthNumeric";
 
 const MINUS = "−";
 const MS_PER_DAY = 86_400_000;
@@ -34,6 +46,7 @@ const DATE_OPTIONS: Record<DateStyle, Intl.DateTimeFormatOptions> = {
   long: { weekday: "long", day: "numeric", month: "long", year: "numeric" },
   longNoWeekday: { day: "numeric", month: "long", year: "numeric" },
   short: { day: "numeric", month: "short", year: "numeric" },
+  numeric: { day: "2-digit", month: "2-digit", year: "numeric" },
   weekday: { weekday: "short" },
   weekdayLong: { weekday: "long" },
   month: { month: "long" },
@@ -41,6 +54,7 @@ const DATE_OPTIONS: Record<DateStyle, Intl.DateTimeFormatOptions> = {
   monthYear: { month: "short", year: "numeric" },
   monthLongYear: { month: "long", year: "numeric" },
   dayMonth: { day: "numeric", month: "short" },
+  dayMonthNumeric: { day: "2-digit", month: "2-digit" },
 };
 
 /** The vulgar-fraction characters Unicode has, by "numerator/denominator" in lowest terms. */
@@ -156,4 +170,12 @@ export function formatList(items: readonly string[], locale: Locale): string {
  */
 export function pluralCount(units: Units): number {
   return Math.ceil(Math.abs(units) / UNITS_PER_DAY);
+}
+
+/**
+ * `text` between U+2068 (first strong isolate) and U+2069 (pop directional isolate), for data such as a name in a
+ * message: bidi controls in it, also unclosed ones, then reshape nothing of the text around it.
+ */
+export function isolated(text: string): string {
+  return `⁨${text}⁩`;
 }

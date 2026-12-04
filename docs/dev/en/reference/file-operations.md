@@ -81,7 +81,7 @@ Save writes the plan into its file and keeps its `id`.
 - **Input waits:** from the click until the worker has committed, the calendar ignores input, as while a change is on its way (`applying`). A second save and every open do nothing meanwhile.
 - **A drop's handle** is a promise. When it resolves, the handle replaces the promise in `app.file`.
 - **The example:** Save in the example is [Save as](#save-as).
-- **A plan created in the app** has no file until its first save, so its Save is Save as too.
+- **A plan created in the app** has no file until its first save, so its Save is Save as too, with a new `id`. So has a [restored](#restoring-a-copy) plan that was never saved.
 - **The hint line:** after a save, the hint line names the saved file, and says whether it was downloaded; the texts are under [Hint line](screen-sizes.md#hint-line). `app.file.saved` holds the time of the save and whether it was a download. `app.downloads` counts the downloads of the page session.
 
 ## Save as
@@ -123,6 +123,10 @@ The window title and the toolbar show whether the plan has unsaved changes: `cha
 - **Plain text:** the status line is neither a button nor a live region. Save is next to it, and the [hint line](screen-sizes.md#hint-line) announces each save ([Save](#save), "The hint line").
 - **The example** shows its note "Beispiel – Änderungen werden nicht gespeichert" ("Example – changes are not saved") and no status line. After Save as own file it is an own file: the note goes and the status line shows.
 - **Closing the tab:** only while there are unsaved changes, a `beforeunload` listener on `window` calls `preventDefault()`, so the browser asks before the tab closes or reloads. The browser's dialog has no text of the app, and browsers show it only after the user has interacted with the page ([beforeunload](https://docs.w3cub.com/dom/window/beforeunload_event)). The plan's [recovery copy](#recovery-copies) stays when the tab closes.
+
+## Downloads
+
+`download` in `src/ui/files/writing.ts` takes the text, the name and the type of the file. A plan file, the file of a [recovery copy](#recovery-copies) and a settings file have the type `application/json`. A [calendar file](calendar-file.md#names) has `text/calendar;charset=utf-8`.
 
 ## Download note
 
@@ -275,7 +279,7 @@ An empty cell can't happen. A restored plan follows [Restoring a copy](#restorin
 
 - **`safeBase`:**
   1. Converts the text to NFC.
-  2. Keeps letters, marks, decimal digits, space, `-`, `_`, `.`, `(` and `)`; every other code point becomes `-`. Only U+0020 counts as a space.
+  2. Keeps letters, marks, decimal digits, space, `-`, `_`, `.`, `(` and `)`; every other code point becomes `-`, together with the marks and format characters (`\p{Cf}`) right after it, such as an emoji's variation selector U+FE0F or a zero width joiner. Only U+0020 counts as a space. Marks left at the start or after a space, `-`, `_`, `.`, `(` or `)` are dropped, so an emoji-only name such as "🎉️" leaves nothing.
   3. Collapses each run of spaces to one space and each run of `-` to one `-`.
   4. Cuts leading and trailing dots, spaces and `-`.
   5. Cuts to 100 code points and to 200 UTF-8 bytes, at whole code points, then cuts the edges again.

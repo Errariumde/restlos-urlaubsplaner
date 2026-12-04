@@ -9,26 +9,48 @@ import { readFile } from "./read";
 import type { Refusal, ReportEntry } from "./report";
 import type { FileSource, OtherPlanRef, PlanFile } from "./types";
 
-type OtherPlanEntries = Extract<FileSource, { type: "otherPlan" }>["entries"];
+/** The entries of a source of leave from another plan. */
+export type OtherPlanEntries = Extract<FileSource, { type: "otherPlan" }>["entries"];
 
 export type ImportNotice =
   | { readonly code: "differentPlan"; readonly previousId: string }
   | { readonly code: "olderRevision"; readonly previousRevision: number }
   | { readonly code: "outdatedCopyOfCurrent"; readonly copyRevision: number };
-export type OtherPlanImport =
-  | {
-      readonly ok: true;
-      readonly plan: OtherPlanRef;
-      /** The period of the plan read, for a name such as New gives the source of the previous period's leave. */
-      readonly period: PlanPeriod;
-      readonly entries: OtherPlanEntries;
-      readonly notices: readonly ImportNotice[];
-      readonly report: readonly ReportEntry[];
-    }
-  | { readonly ok: false; readonly refusal: OtherPlanRefusal };
+/** What a read of another plan gives, from a plan file or from a calendar file of restlos (`readOwnIcs`). */
+export interface OtherPlanRead {
+  readonly ok: true;
+  readonly plan: OtherPlanRef;
+  /** The period of the plan read, for a name such as New gives the source of the previous period's leave. */
+  readonly period: PlanPeriod;
+  readonly entries: OtherPlanEntries;
+  readonly notices: readonly ImportNotice[];
+  readonly report: readonly ReportEntry[];
+}
+export type OtherPlanImport = OtherPlanRead | { readonly ok: false; readonly refusal: OtherPlanRefusal };
 
-/** Why a file can't be imported: the reader's refusal, `notAPlan` for a rule set, `selfImport` for the current plan itself. */
-export type OtherPlanRefusal = Refusal | { readonly code: "notAPlan" } | { readonly code: "selfImport" };
+/**
+ * Why a file can't be imported: the reader's refusal, `notAPlan` for a rule set, `selfImport` for the current plan
+ * itself; for a calendar file, `notOwnIcs` for one restlos didn't write, `brokenOwnIcs` for one of restlos whose
+ * plan's details are missing or damaged, and `unreadableIcs` for a text that begins as a calendar but doesn't parse.
+ */
+export type OtherPlanRefusal =
+  | Refusal
+  | { readonly code: "notAPlan" }
+  | { readonly code: "selfImport" }
+  | { readonly code: "notOwnIcs" }
+  | { readonly code: "brokenOwnIcs" }
+  | { readonly code: "unreadableIcs" };
+
+/** The plan imported before, or a lookup that gives it from the `id` of the plan read. */
+export type PreviousPlan = OtherPlanRef | ((id: string) => OtherPlanRef | undefined);
+
+/** The notices of "Update source" about the plan read itself: `differentPlan` and `olderRevision`. */
+export function previousNotices(read: { readonly id: string; readonly revision: number }, previous: PreviousPlan | undefined): ImportNotice[] {
+  const before = typeof previous === "function" ? previous(read.id) : previous;
+  if (before === undefined) return [];
+  if (before.id !== read.id) return [{ code: "differentPlan", previousId: before.id }];
+  return read.revision < before.revision ? [{ code: "olderRevision", previousRevision: before.revision }] : [];
+}
 
 /**
  * The spans of working time `file` charged, computed with its own stored sources: one entry per span on
@@ -43,12 +65,8 @@ function chargedEntries(file: PlanFile): OtherPlanEntries[number][] {
   return entries;
 }
 
-function noticesFor(file: PlanFile, current: { readonly id: string; readonly revision: number }, previous: OtherPlanRef | undefined): ImportNotice[] {
-  const notices: ImportNotice[] = [];
-  if (previous !== undefined) {
-    if (previous.id !== file.id) notices.push({ code: "differentPlan", previousId: previous.id });
-    else if (file.revision < previous.revision) notices.push({ code: "olderRevision", previousRevision: previous.revision });
-  }
+function noticesFor(file: PlanFile, current: { readonly id: string; readonly revision: number }, previous: PreviousPlan | undefined): ImportNotice[] {
+  const notices = previousNotices(file, previous);
   for (const source of file.sources) {
     if (source.type === "otherPlan" && source.plan.id === current.id && source.plan.revision < current.revision) {
       notices.push({ code: "outdatedCopyOfCurrent", copyRevision: source.plan.revision });
@@ -68,7 +86,7 @@ function noticesFor(file: PlanFile, current: { readonly id: string; readonly rev
 export function importOtherPlan(
   text: string,
   current: { readonly id: string; readonly revision: number },
-  previous?: OtherPlanRef | ((id: string) => OtherPlanRef | undefined),
+  previous?: PreviousPlan,
 ): OtherPlanImport {
   const read = readFile(text);
   if (!read.ok) return { ok: false, refusal: read.refusal };
@@ -89,7 +107,7 @@ export function importOtherPlan(
     plan: { id: file.id, name: file.contract.name ?? file.id, revision: file.revision },
     period: file.plan.range,
     entries,
-    notices: noticesFor(file, current, typeof previous === "function" ? previous(file.id) : previous),
+    notices: noticesFor(file, current, previous),
     report: read.report,
   };
 }

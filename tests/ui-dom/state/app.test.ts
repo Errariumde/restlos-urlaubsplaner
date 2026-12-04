@@ -252,7 +252,7 @@ describe("app.openExample", () => {
     const opening = app.openExample();
     const worker = FakeWorker.all.at(-1)!;
     expect(worker).not.toBe(current);
-    expect(worker.opens()).toEqual([{ id: 1, type: "open", text: exampleText, example: true, unsaved: false }]);
+    expect(worker.opens()).toEqual([{ id: 1, type: "open", text: exampleText, example: true, as: "saved" }]);
     expect(current.opens()).toHaveLength(1);
     // Its list doesn't stop it: the example opens without the dialog.
     worker.answer("open", { type: "opened", opened: { kind: "plan", state: state(2), list: list(3) } });
@@ -641,6 +641,119 @@ describe("app.icsRead and app.icsAdd", () => {
   });
 });
 
+describe("app.icsEvents", () => {
+  const choices = { timed: false, stretches: true, holidays: false };
+  const halves = { morning: { from: 480, to: 720 }, afternoon: { from: 750, to: 990 } };
+  const made = { plan: { id: "p", revision: 1, period }, placed: [], zone: "UTC", leftOut: 0, unsaved: false };
+  const ask = () => app.icsEvents(choices, halves, "UTC");
+
+  it("asks the worker of the plan on screen, also while a save runs", async () => {
+    const worker = await openPlan(1);
+    void app.save("save");
+    expect(app.saving).toBe(true);
+    const asking = ask();
+    expect(worker.received.at(-1)).toMatchObject({ type: "icsEvents", options: choices, halves, zone: "UTC" });
+    worker.answer("save", { type: "failed", message: "no" });
+    worker.answer("icsEvents", { type: "icsEvents", made });
+    await expect(asking).resolves.toEqual(made);
+  });
+
+  it("drops the answer of a plan that another one replaced", async () => {
+    await openPlan(1);
+    const asking = ask();
+    await openPlan(2);
+    await expect(asking).resolves.toBeUndefined();
+    expect(app.engineError).toBeUndefined();
+  });
+
+  it("shows a worker that fails, and one that dies", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const worker = await openPlan(1);
+    const failing = ask();
+    worker.answer("icsEvents", { type: "failed", message: "no" });
+    await expect(failing).resolves.toBeUndefined();
+    expect(app.engineError).toBe("failed");
+    const dying = ask();
+    worker.onerror?.({});
+    await expect(dying).resolves.toBeUndefined();
+    expect(app.engineError).toBe("dead");
+    error.mockRestore();
+  });
+});
+
+describe("app.printOverview", () => {
+  const made = { rows: [], lines: [], sum: { leave: 0, mandatory: 0 }, totals: { allowance: 480, planned: 0, remaining: 480 } };
+
+  it("asks the worker of the plan on screen, also while a save runs", async () => {
+    const worker = await openPlan(1);
+    void app.save("save");
+    expect(app.saving).toBe(true);
+    const asking = app.printOverview(["leave:1"]);
+    expect(worker.received.at(-1)).toMatchObject({ type: "printOverview", ticked: ["leave:1"] });
+    worker.answer("save", { type: "failed", message: "no" });
+    worker.answer("printOverview", { type: "printOverview", made });
+    await expect(asking).resolves.toEqual(made);
+    const all = app.printOverview(undefined);
+    const request = worker.received.at(-1);
+    expect(request).toMatchObject({ type: "printOverview" });
+    expect(request).not.toHaveProperty("ticked");
+    worker.answer("printOverview", { type: "printOverview", made });
+    await expect(all).resolves.toEqual(made);
+  });
+
+  it("drops the answer of a plan that another one replaced", async () => {
+    await openPlan(1);
+    const asking = app.printOverview(undefined);
+    await openPlan(2);
+    await expect(asking).resolves.toBeUndefined();
+    expect(app.engineError).toBeUndefined();
+  });
+
+  it("shows a worker that fails", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const worker = await openPlan(1);
+    const failing = app.printOverview(undefined);
+    worker.answer("printOverview", { type: "failed", message: "no" });
+    await expect(failing).resolves.toBeUndefined();
+    expect(app.engineError).toBe("failed");
+    error.mockRestore();
+  });
+});
+
+describe("app.sourceIcsEvents", () => {
+  const halves = { morning: { from: 480, to: 720 }, afternoon: { from: 750, to: 990 } };
+  const months = { from: { year: 2027, month: 1 }, to: { year: 2027, month: 12 } };
+  const made = { source: { id: "kita", type: "needed" as const, name: "Kita" }, planId: "p", placed: [], zone: "UTC", unsaved: false };
+  const ask = () => app.sourceIcsEvents("kita", months, halves, "UTC");
+
+  it("asks the worker of the plan on screen, and gives its refusal without showing a failure", async () => {
+    const worker = await openPlan(1);
+    const asking = ask();
+    expect(worker.received.at(-1)).toMatchObject({ type: "sourceIcsEvents", sourceId: "kita", months, halves, zone: "UTC" });
+    worker.answer("sourceIcsEvents", { type: "sourceIcsEvents", made });
+    await expect(asking).resolves.toEqual(made);
+    const refused = ask();
+    worker.answer("sourceIcsEvents", { type: "failed", message: "too many", sourceExport: "tooManyEvents" });
+    await expect(refused).resolves.toBe("tooManyEvents");
+    expect(app.engineError).toBeUndefined();
+  });
+
+  it("drops the answer of a plan that another one replaced, and shows a worker that fails", async () => {
+    await openPlan(1);
+    const asking = ask();
+    await openPlan(2);
+    await expect(asking).resolves.toBeUndefined();
+    expect(app.engineError).toBeUndefined();
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const worker = await openPlan(3);
+    const failing = ask();
+    worker.answer("sourceIcsEvents", { type: "failed", message: "no" });
+    await expect(failing).resolves.toBeUndefined();
+    expect(app.engineError).toBe("failed");
+    error.mockRestore();
+  });
+});
+
 describe("app.otherPlanRead, app.otherPlanAdd and app.otherPlanReplace", () => {
   const setup = { name: "Urlaub 2027", color: { slot: "accent-4" } } as const;
   const names = { de: "Urlaub 2027", en: "Leave 2027" };
@@ -650,13 +763,13 @@ describe("app.otherPlanRead, app.otherPlanAdd and app.otherPlanReplace", () => {
 
   it("reads another plan in the plan's worker and answers its read or its refusal", async () => {
     const worker = await openPlan(1);
-    const reading = app.otherPlanRead("{ plan }");
-    expect(worker.received.at(-1)).toEqual({ id: worker.received.at(-1)?.id, type: "otherPlanRead", text: "{ plan }" });
+    const reading = app.otherPlanRead("{ plan }", "Urlaub");
+    expect(worker.received.at(-1)).toEqual({ id: worker.received.at(-1)?.id, type: "otherPlanRead", text: "{ plan }", unnamed: "Urlaub" });
     // A read changes no plan: the calendar takes input meanwhile.
     expect(app.applying).toBe(false);
     worker.answer("otherPlanRead", { type: "otherPlanRead", plan, period, notices: [], days: 3, existing: { id: "urlaub", name: "Urlaub" } });
     await expect(reading).resolves.toEqual({ ok: true, plan, period, notices: [], days: 3, existing: { id: "urlaub", name: "Urlaub" } });
-    const self = app.otherPlanRead("{ self }");
+    const self = app.otherPlanRead("{ self }", "Urlaub");
     worker.answer("otherPlanRead", { type: "otherPlanRefused", refusal: { code: "selfImport" } });
     await expect(self).resolves.toEqual({ ok: false, refusal: { code: "selfImport" } });
     expect(app.state).toEqual(state(1));
@@ -699,7 +812,7 @@ describe("app.otherPlanRead, app.otherPlanAdd and app.otherPlanReplace", () => {
   it("shows a failed read and returns undefined", async () => {
     const worker = await openPlan(1);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const reading = app.otherPlanRead("{ plan }");
+    const reading = app.otherPlanRead("{ plan }", "Urlaub");
     worker.answer("otherPlanRead", { type: "failed", message: "No plan is open" });
     await expect(reading).resolves.toBeUndefined();
     expect(app.engineError).toBe("failed");
@@ -709,14 +822,14 @@ describe("app.otherPlanRead, app.otherPlanAdd and app.otherPlanReplace", () => {
   it("does nothing while a file opens or New is open, nor after a close, which stops the worker with its read", async () => {
     const worker = await openPlan(1);
     const opening = app.openFile(picked("Other.urlaub.json", 10, () => new Promise(() => {})));
-    await expect(app.otherPlanRead("{ plan }")).resolves.toBeUndefined();
+    await expect(app.otherPlanRead("{ plan }", "Urlaub")).resolves.toBeUndefined();
     await expect(app.otherPlanAdd(setup, names)).resolves.toBe(false);
     await expect(app.otherPlanReplace("urlaub", names)).resolves.toBe(false);
     app.cancelOpen();
     await Promise.race([opening, settle()]);
 
     app.startNew();
-    await expect(app.otherPlanRead("{ plan }")).resolves.toBeUndefined();
+    await expect(app.otherPlanRead("{ plan }", "Urlaub")).resolves.toBeUndefined();
     await expect(app.otherPlanAdd(setup, names)).resolves.toBe(false);
     await expect(app.otherPlanReplace("urlaub", names)).resolves.toBe(false);
     app.cancelNew();
@@ -725,7 +838,7 @@ describe("app.otherPlanRead, app.otherPlanAdd and app.otherPlanReplace", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     app.close();
     expect(worker.terminated).toBe(true);
-    await expect(app.otherPlanRead("{ plan }")).resolves.toBeUndefined();
+    await expect(app.otherPlanRead("{ plan }", "Urlaub")).resolves.toBeUndefined();
     await expect(app.otherPlanAdd(setup, names)).resolves.toBe(false);
     await expect(app.otherPlanReplace("urlaub", names)).resolves.toBe(false);
     expect(kinds(worker)).toHaveLength(0);
@@ -801,7 +914,7 @@ describe("app.save", () => {
     worker.answer("save", written(2, 7));
     await posted(worker, "saved");
     expect(download).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(download).mock.calls[0]?.slice(1)).toEqual(["TEXT", "Plan.rev2.urlaub.json"]);
+    expect(vi.mocked(download).mock.calls[0]?.slice(1)).toEqual(["TEXT", "Plan.rev2.urlaub.json", "application/json"]);
     expect(worker.received.at(-1)).toMatchObject({ type: "saved", token: 7 });
     worker.answer("saved", { type: "state", state: plan({ revision: 2, changed: false }) });
     await expect(saving).resolves.toBe(true);
@@ -855,7 +968,7 @@ describe("app.save", () => {
     worker.answer("save", written(2, 3));
     await posted(worker, "saved");
     expect(texts).toEqual([]);
-    expect(vi.mocked(download).mock.calls[0]?.slice(1)).toEqual(["TEXT", "Plan.rev2.urlaub.json"]);
+    expect(vi.mocked(download).mock.calls[0]?.slice(1)).toEqual(["TEXT", "Plan.rev2.urlaub.json", "application/json"]);
     worker.answer("saved", { type: "state", state: plan({ revision: 2, changed: false }) });
     await expect(saving).resolves.toBe(true);
     expect(app.file?.handle).toBe(handle);
@@ -872,7 +985,7 @@ describe("app.save", () => {
     const saving = app.save("save");
     worker.answer("save", written(2, 1));
     await posted(worker, "saved");
-    expect(vi.mocked(download).mock.calls[0]?.slice(1)).toEqual(["TEXT", "Plan.rev2.urlaub.json"]);
+    expect(vi.mocked(download).mock.calls[0]?.slice(1)).toEqual(["TEXT", "Plan.rev2.urlaub.json", "application/json"]);
     expect(error).toHaveBeenCalledTimes(1);
     worker.answer("saved", { type: "state", state: plan({ revision: 2, changed: false }) });
     await expect(saving).resolves.toBe(true);
@@ -932,7 +1045,7 @@ describe("app.save", () => {
     const again = app.save("saveAs");
     worker.answer("save", written(1, 2));
     await posted(worker, "saved", 2);
-    expect(vi.mocked(download).mock.calls[0]?.slice(1)).toEqual(["TEXT", "Beispiel GmbH_2027.urlaub.json"]);
+    expect(vi.mocked(download).mock.calls[0]?.slice(1)).toEqual(["TEXT", "Beispiel GmbH_2027.urlaub.json", "application/json"]);
     worker.answer("saved", { type: "state", state: plan({ revision: 1, changed: false }) });
     await expect(again).resolves.toBe(true);
     expect(app.file).toMatchObject({ name: "Beispiel GmbH_2027.urlaub.json", saved: { downloaded: true } });
@@ -1402,7 +1515,7 @@ describe("app.save", () => {
       expect(worker.received.at(-1)).toMatchObject({ type: "save", mode: "copy" });
       worker.answer("save", written(1, 1));
       await posted(worker, "saved");
-      expect(vi.mocked(download).mock.calls[0]?.slice(1)).toEqual(["TEXT", "restlos_2027.urlaub.json"]);
+      expect(vi.mocked(download).mock.calls[0]?.slice(1)).toEqual(["TEXT", "restlos_2027.urlaub.json", "application/json"]);
       worker.answer("saved", { type: "state", state: plan({ revision: 1, changed: false }) });
       await expect(saving).resolves.toBe(true);
       expect(app.file?.name).toBe("restlos_2027.urlaub.json");
@@ -1932,7 +2045,7 @@ describe("app.save", () => {
         current.answer("next", { type: "nextFile", text: "NEXT" });
         await drain();
         const fresh = FakeWorker.all.at(-1)!;
-        expect(fresh.received).toEqual([{ id: 1, type: "open", text: "NEXT", example: false, unsaved: true }]);
+        expect(fresh.received).toEqual([{ id: 1, type: "open", text: "NEXT", example: false, as: "never" }]);
         fresh.answer("open", created());
         await expect(creating).resolves.toBe("created");
         expect(app.isNew).toBe(true);
@@ -1964,7 +2077,7 @@ describe("app.save", () => {
         await again;
         const opening = app.createHeld();
         const fresh = FakeWorker.all.at(-1)!;
-        expect(fresh.received).toMatchObject([{ type: "open", text: "HELD", example: false, unsaved: true }]);
+        expect(fresh.received).toMatchObject([{ type: "open", text: "HELD", example: false, as: "never" }]);
         fresh.answer("open", created());
         await expect(opening).resolves.toBe(true);
         expect(app.isNew).toBe(true);
@@ -3364,7 +3477,7 @@ describe("the recovery copies", () => {
 
     it.each(kinds)("%s: opens the text as untrusted, with its state, name and status", async (_name, copy) => {
       const worker = await restore(copy);
-      expect(worker.opens()).toEqual([expect.objectContaining({ text: "stored", example: false, unsaved: !isD(copy) })]);
+      expect(worker.opens()).toEqual([expect.objectContaining({ text: "stored", example: false, as: copy.neverSaved ? "never" : isD(copy) ? "saved" : "changed" })]);
       expect(app.state?.changed).toBe(!isD(copy));
       expect(app.file).toEqual(copy.neverSaved ? undefined : { name: "Plan" });
       expect(app.isNew).toBe(copy.neverSaved);

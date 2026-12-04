@@ -8,18 +8,19 @@ import type { EditFailure } from "../../../../src/engine/file/edit.ts";
 import type { ImportNotice } from "../../../../src/engine/file/other-plan.ts";
 import { LIMITS } from "../../../../src/engine/file/limits.ts";
 import de from "../../../../src/ui/i18n/de.json";
+import en from "../../../../src/ui/i18n/en.json";
 import { OtherPlanPageState } from "../../../../src/ui/plan/sources/other-page.svelte.ts";
 import type { SourceResult } from "../../../../src/ui/plan/sources/results.ts";
 import { SourcesPage, type PickedFile } from "../../../../src/ui/plan/sources/sources.svelte.ts";
 import type { OtherPlanReadOutcome, OtherPlanSetup, SourceMeta } from "../../../../src/ui/worker/protocol.ts";
 
-const catalog: Record<string, string> = de;
+const catalogs: Record<"de" | "en", Record<string, string>> = { de, en };
 
-/** The German catalog's text, as the page shows it. */
-function t(key: string, args?: Record<string, string | number>): string {
-  const message = catalog[key];
+/** The catalog's text in `lang`, as the page shows it. */
+function translate(lang: "de" | "en", key: string, args?: Record<string, string | number>): string {
+  const message = catalogs[lang][key];
   if (message === undefined) throw new Error(`No message ${key}`);
-  return String(new IntlMessageFormat(message, "de").format(args));
+  return String(new IntlMessageFormat(message, lang).format(args));
 }
 
 const PERIOD_2028: PlanPeriod = { from: { year: 2028, month: 1 }, to: { year: 2028, month: 12 } };
@@ -59,12 +60,18 @@ interface Options {
   readonly read?: (text: string) => Promise<OtherPlanReadOutcome | undefined>;
   /** The fake add answers once this settles. */
   readonly addGate?: Promise<void>;
+  /** The page's language; German unless given. */
+  readonly lang?: "de" | "en";
 }
 
 /** The list and the other plan's page on a plan whose sources the fake add changes as the worker would. */
 function setup(options: Options = {}) {
   let sources = [...(options.sources ?? [])];
   const texts: string[] = [];
+  const unnamed: string[] = [];
+  /** The files that the refusal's "Aus iCal-Datei…" handed to the iCal import, with their texts. */
+  const toIcs: { name: string; size: number; text: string }[] = [];
+  const lang = options.lang ?? "de";
   const adds: { setup: OtherPlanSetup; names: { de: string; en: string } }[] = [];
   const replaces: { source: string; names: { de: string; en: string } }[] = [];
   const list = new SourcesPage({
@@ -76,8 +83,9 @@ function setup(options: Options = {}) {
   const other = new OtherPlanPageState(
     {
       sources: () => sources,
-      read: (text) => {
+      read: (text, name) => {
         texts.push(text);
+        unnamed.push(name);
         if (options.read !== undefined) return options.read(text);
         return Promise.resolve("outcome" in options ? options.outcome : read());
       },
@@ -93,16 +101,30 @@ function setup(options: Options = {}) {
         replaces.push({ source: id, names });
         return Promise.resolve(options.answer ?? true);
       },
+      toIcs: (picked) => {
+        void picked.text().then((text) => toIcs.push({ name: picked.name, size: picked.size, text }));
+      },
       periodText: (period) => (period.from.year === period.to.year ? String(period.from.year) : `${String(period.from.year)}/${String(period.to.year)}`),
-      t,
-      locale: () => "de",
+      t: (key, args) => translate(lang, key, args),
+      locale: () => lang,
     },
     list,
   );
   list.reset();
   other.reset();
-  return { list, other, texts, adds, replaces };
+  return { list, other, texts, unnamed, toIcs, adds, replaces };
 }
+
+describe("the read", () => {
+  it("sends the name of a calendar file without one in the page's language", async () => {
+    const english = setup({ lang: "en" });
+    await english.other.pick(file("urlaub-2028.ics", "BEGIN:VCALENDAR"));
+    expect(english.unnamed).toEqual(["Leave"]);
+    const german = setup();
+    await german.other.pick(file("urlaub-2028.ics", "BEGIN:VCALENDAR"));
+    expect(german.unnamed).toEqual(["Urlaub"]);
+  });
+});
 
 describe("the page for a plan the plan on screen doesn't show", () => {
   it("explains whose leave it is for, presets the name and the colour, counts the days in the period and offers Hinzufügen", async () => {
@@ -125,6 +147,22 @@ describe("the page for a plan the plan on screen doesn't show", () => {
     expect(other.replacing).toBe(false);
     expect(other.replaceLine).toBeUndefined();
     expect(other.submitText).toBe("Hinzufügen");
+  });
+
+  it("counts the events a calendar changed among the notices, after the read's own", async () => {
+    const one = setup({ outcome: read({ changed: 1, notices: [OUTDATED] }) });
+    await one.other.pick(file("Urlaub_2028.ics"));
+    expect(one.other.notices).toEqual([
+      "Diese Datei enthält deinen Urlaub aus diesem Plan auf einem älteren Stand. Öffne sie und ersetze dort diese Quelle, sonst zählt ein Tag vielleicht doppelt oder gar nicht.",
+      "Ein Termin wurde im Kalender verändert und fehlt.",
+    ]);
+    expect(one.other.intro).toContain("Für deinen eigenen Urlaub");
+    const many = setup({ outcome: read({ changed: 1200 }) });
+    await many.other.pick(file("Urlaub_2028.ics"));
+    expect(many.other.notices).toEqual(["1.200 Termine wurden im Kalender verändert und fehlen."]);
+    const english = setup({ lang: "en", outcome: read({ changed: 2 }) });
+    await english.other.pick(file("Leave_2028.ics"));
+    expect(english.other.notices).toEqual(["2 events were changed in a calendar and are left out."]);
   });
 
   it("says when no day or one day lies in the period", async () => {
@@ -277,10 +315,53 @@ describe("refused reads", () => {
 
   it("names the plan itself, a rule set and a plan with too many leave spans", async () => {
     expect(await refused({ code: "selfImport" })).toBe("Das ist dieser Plan selbst.");
-    expect(await refused({ code: "notAPlan" })).toBe("Das ist ein Regelwerk, kein Plan. Wähle eine Plandatei (.urlaub.json).");
+    expect(await refused({ code: "notAPlan" })).toBe("Das ist ein Regelwerk, kein Plan. Wähle eine Plandatei (.urlaub.json) oder einen Urlaubsexport (.ics).");
     expect(await refused({ code: "limitExceeded", data: { limit: "entriesPerSource" } })).toBe(
       "Dieser Plan hat zu viele Urlaubsabschnitte für eine Kalenderquelle, höchstens 2.000.",
     );
+  });
+
+  it("refuses another calendar with the way to Aus iCal-Datei…, which hands the file read to the iCal import", async () => {
+    const { list, other, toIcs } = setup({ outcome: { ok: false, refusal: { code: "notOwnIcs" } } });
+    const picked = file("Kita.ics", "BEGIN:VCALENDAR\r\nEND:VCALENDAR");
+    await other.pick(picked);
+    expect(list.page).toBe("list");
+    expect(list.focus).toBe("refusal");
+    expect(list.refusal).toBe("„Kita.ics“ ist kein Urlaubsexport von restlos. Seine Termine kannst du als iCal-Datei hinzufügen.");
+    expect(list.refusalAction?.label).toBe("Als iCal-Datei hinzufügen…");
+    list.refusalAction?.run();
+    await Promise.resolve();
+    expect(toIcs).toEqual([{ name: "Kita.ics", size: picked.size, text: "BEGIN:VCALENDAR\r\nEND:VCALENDAR" }]);
+    // The file isn't read again.
+    expect(picked.reads).toBe(1);
+    // Another refusal, and another page, take the button away.
+    list.refuse("Anders.");
+    expect(list.refusalAction).toBeUndefined();
+  });
+
+  it("refuses an own export whose plan's details are damaged, without a button", async () => {
+    const { list, other } = setup({ outcome: { ok: false, refusal: { code: "brokenOwnIcs" } } });
+    await other.pick(file("Urlaub_2027.ics"));
+    expect(list.refusal).toBe("„Urlaub_2027.ics“ ist ein Urlaubsexport von restlos, aber die Angaben zu seinem Plan fehlen oder sind beschädigt. Exportiere ihn neu.");
+    expect(list.refusalAction).toBeUndefined();
+    expect(list.focus).toBe("refusal");
+  });
+
+  it("refuses a text that starts as a calendar but can't be read as one, without a button", async () => {
+    const { list, other } = setup({ outcome: { ok: false, refusal: { code: "unreadableIcs" } } });
+    await other.pick(file("kaputt.ics"));
+    expect(list.refusal).toBe("„kaputt.ics“ lässt sich nicht als Kalenderdatei lesen.");
+    expect(list.refusalAction).toBeUndefined();
+    expect(list.focus).toBe("refusal");
+  });
+
+  it("gives a calendar over the size or the event limit the iCal import's texts", async () => {
+    const { list, other } = setup({ outcome: { ok: false, refusal: { code: "limitExceeded", data: { limit: "icsBytes" } } } });
+    await other.pick(file("gross.ics"));
+    expect(list.refusal).toBe("Die Datei ist größer als 5 MB.");
+    const many = setup({ outcome: { ok: false, refusal: { code: "limitExceeded", data: { limit: "icsEvents" } } } });
+    await many.other.pick(file("viele.ics"));
+    expect(many.list.refusal).toBe("„viele.ics“ hat zu viele Termine für den Import. Exportiere aus deinem Kalender nur den Zeitraum, den du brauchst.");
   });
 
   it("gives the reader's refusals the Open dialog's texts", async () => {

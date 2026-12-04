@@ -19,6 +19,7 @@
           ciPackages = with pkgs; [
             nodejs_24
             reuse # License compliance
+            typst # Compile check of the Typst templates (npm test)
           ] ++ lib.optionals stdenv.isLinux [
             valgrind # Performance gate (npm run perf): Cachegrind instruction counts
           ];
@@ -28,9 +29,6 @@
 
         default = pkgs.mkShell {
           packages = ciPackages ++ (with pkgs; [
-            # Build toolchain
-            typst
-
             # Language servers (used by editors and by Claude Code LSP plugins)
             typescript-language-server   # TypeScript/JavaScript
             svelte-language-server       # provides `svelteserver`

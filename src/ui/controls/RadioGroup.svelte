@@ -12,6 +12,8 @@ SPDX-License-Identifier: EUPL-1.2
     label: string;
     /** A line below the option's label, part of its accessible name. */
     hint?: string | undefined;
+    /** A line below the option, always shown, that describes its radio (`aria-describedby`) and is not part of its name. */
+    description?: string | undefined;
     /** The option's column, from 1, in the "row" layout with `columns`. */
     column?: number | undefined;
   }
@@ -81,7 +83,7 @@ SPDX-License-Identifier: EUPL-1.2
           name="{uid}-radio"
           value={option.value}
           checked={option.value === value}
-          aria-describedby={error ? `${uid}-error` : undefined}
+          aria-describedby={[option.description ? `${uid}-description-${String(index)}` : undefined, error ? `${uid}-error` : undefined].filter(Boolean).join(" ") || undefined}
           onchange={() => change(option.value)}
         />
         {#if swatch}
@@ -94,6 +96,9 @@ SPDX-License-Identifier: EUPL-1.2
           {/if}
         </span>
       </label>
+      {#if option.description}
+        <p id="{uid}-description-{index}" class="field-hint description">{option.description}</p>
+      {/if}
     {/each}
     {#each columns ?? [] as label, index (index)}
       {#if !options.some((option) => option.column === index + 1)}
@@ -215,6 +220,13 @@ SPDX-License-Identifier: EUPL-1.2
       .row > legend {
         min-block-size: 2.5rem;
       }
+    }
+
+    /* Below its option's label, beside the radio's column. */
+    .description {
+      margin: 0;
+      margin-block-start: calc(-1 * var(--space-1));
+      padding-inline-start: calc(1.125rem + var(--space-2));
     }
 
     .text {

@@ -6,6 +6,7 @@ import type { FileHandle, FileLike, Writable } from "../../../src/ui/files/openi
 import {
   askToWrite,
   download,
+  JSON_TYPE,
   hasSavePicker,
   showSavePicker,
   writeText,
@@ -144,7 +145,7 @@ describe("showSavePicker", () => {
 });
 
 describe("download", () => {
-  it("download clicks a link with the name and a Blob URL, and revokes the URL later", async () => {
+  it("download clicks a link with the name and a Blob URL of text or bytes, and revokes the URL later", async () => {
     const events: string[] = [];
     const blobs: BlobLike[] = [];
     const timers: { readonly run: () => void; readonly ms: number }[] = [];
@@ -170,7 +171,7 @@ describe("download", () => {
       setTimeout: (run, ms) => timers.push({ run, ms }),
     };
 
-    download(scope, "{\"kind\":1}", "Plan.urlaub.json");
+    download(scope, "{\"kind\":1}", "Plan.urlaub.json", JSON_TYPE);
 
     expect(anchor.download).toBe("Plan.urlaub.json");
     expect(anchor.href).toBe("blob:fake");
@@ -183,5 +184,12 @@ describe("download", () => {
     expect(timers.map((timer) => timer.ms)).toEqual([60_000]);
     timers[0]?.run();
     expect(revoked).toEqual(["blob:fake"]);
+
+    download(scope, "BEGIN", "Urlaub_2027.ics", "text/calendar;charset=utf-8");
+    expect(blobs[1]?.type).toBe("text/calendar;charset=utf-8");
+
+    download(scope, Uint8Array.of(0x50, 0x4b, 0x03, 0x04, 0xff), "Urlaub_2027.zip", "application/zip");
+    expect(blobs[2]?.type).toBe("application/zip");
+    expect([...new Uint8Array(await blobs[2]!.arrayBuffer())]).toEqual([0x50, 0x4b, 0x03, 0x04, 0xff]);
   });
 });

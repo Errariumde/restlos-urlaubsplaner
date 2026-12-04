@@ -27,7 +27,7 @@ const MODEL: PlanFile = {
   theme: null,
   templates: [
     {
-      images: [{ data: "AAAA", type: "image/png", name: "logo.png" }],
+      images: [{ data: "iVBORw0KGgo=", type: "image/png", name: "logo.png" }],
       typ: "#set page()",
       typst: "0.13",
       api: 1,
@@ -253,7 +253,7 @@ const EXPECTED = `{
         {
           "name": "logo.png",
           "type": "image/png",
-          "data": "AAAA"
+          "data": "iVBORw0KGgo="
         }
       ]
     }

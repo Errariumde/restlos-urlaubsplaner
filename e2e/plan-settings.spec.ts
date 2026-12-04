@@ -151,6 +151,8 @@ test.describe("on the compact toolbar", () => {
       "Neuer Plan…",
       "Öffnen",
       "Speichern unter",
+      "Als Kalenderdatei exportieren…",
+      "Drucken…",
       "Datei schließen",
       "Planeinstellungen…",
       "Kalenderquellen…",
@@ -158,8 +160,8 @@ test.describe("on the compact toolbar", () => {
     ]);
     // The plan's command is set apart from the file commands by a gap wider than theirs.
     const box = async (name: string) => (await menu.getByRole("button", { name, exact: true }).boundingBox()) ?? { y: 0, height: 0 };
-    const [save, close, settings] = [await box("Speichern unter"), await box("Datei schließen"), await box("Planeinstellungen…")];
-    expect(settings.y - (close.y + close.height)).toBeGreaterThan(close.y - (save.y + save.height));
+    const [print, close, settings] = [await box("Drucken…"), await box("Datei schließen"), await box("Planeinstellungen…")];
+    expect(settings.y - (close.y + close.height)).toBeGreaterThan(close.y - (print.y + print.height));
     await menu.getByRole("button", { name: "Planeinstellungen…" }).click();
     await expect(title(page)).toBeFocused();
     await expect(stateSelect(page)).toBeVisible();

@@ -92,7 +92,7 @@ After every change, by keyboard, mouse or touch, the hint line states the result
 
 Past the allowance, the result ends with "3½ Tage über dem Kontingent." or "3½ days over the allowance." instead of the days left. The texts come from the catalog key `status.text`.
 
-An undo or a redo names the step it moved over (`StepLabel` in `src/ui/worker/protocol.ts`): the plan settings, or a calendar source step with the source's name in the UI language. A leave step and a step without a label get the plain text. The source steps' names:
+An undo or a redo names the step it moved over (`StepLabel` in `src/ui/worker/protocol.ts`): the plan settings, a calendar source step with the source's name in the UI language, or a template step with the template's name. A leave step and a step without a label get the plain text. The source steps' names:
 
 | Step | German | English |
 | --- | --- | --- |
@@ -103,6 +103,15 @@ An undo or a redo names the step it moved over (`StepLabel` in `src/ui/worker/pr
 | Show or hide | "Anzeige von „{name}“" | "showing “{name}”" |
 | Move | "Reihenfolge der Kalenderquellen" | "order of calendar sources" |
 | Replace | "Ersetzen von „{name}“" | "replacing “{name}”" |
+
+The template steps' names:
+
+| Step | German | English |
+| --- | --- | --- |
+| Load | "Laden der Vorlage „{name}“" | "loading the template “{name}”" |
+| Replace | "Ersetzen der Vorlage „{name}“" | "replacing the template “{name}”" |
+| Remove | "Entfernen der Vorlage „{name}“" | "removing the template “{name}”" |
+| Images | "Bilder der Vorlage „{name}“" | "images of the template “{name}”" |
 
 A rename's step carries the name the source had before it, also when several renames merged into one step.
 
@@ -121,6 +130,15 @@ An edit of a calendar source clears the result. When the Kalenderquellen dialog 
 
 With one day still without time off, the add says "Ein Tag braucht noch Freizeit." or "One day still needs time off."
 
+The Vorlagen page's last result shows the same way, beside the live region (`template` in `src/ui/calendar/status.ts`, `app.templateResult`):
+
+| Action | German | English |
+| --- | --- | --- |
+| Load | "Vorlage „Mein Band“ geladen. 6 Tage übrig." | "Loaded the template “Mein Band”. 6 days left." |
+| Replace | "Vorlage „Mein Band“ ersetzt. 6 Tage übrig." | "Replaced the template “Mein Band”. 6 days left." |
+| Remove | "Vorlage „Mein Band“ entfernt. 6 Tage übrig." | "Removed the template “Mein Band”. 6 days left." |
+| Images added | "Bilder zur Vorlage „Mein Band“ hinzugefügt. 6 Tage übrig." | "Added images to the template “Mein Band”. 6 days left." |
+
 When H changes nothing because the plan's smallest leave unit has no half days ([Units](counting-model.md#units)), the hint line says "In diesem Plan gibt es keine halben Tage." or "This plan has no half days." (`noHalfDays` in `src/ui/calendar/status.ts`, catalog key `hint.noHalfDays`).
 
 After a save, the hint line names the saved file: "Gespeichert als {name}." or "Saved as {name}.", and after a download "Heruntergeladen als {name}." or "Downloaded as {name}." (`saved` in `src/ui/calendar/status.ts`, catalog keys `status.saved` and `status.downloaded`; [File operations, Save](file-operations.md#save)).
@@ -131,7 +149,7 @@ After a [recovery copy](file-operations.md#recovery-copies) failed, the hint lin
 
 - The result stays until the next preview or change replaces it. No timer removes it.
 - A language switch renders the result again in the new language.
-- Outside the bottom sheets, the revision and other-tab notes and the engine error's alert line, the hint line is the main screen's one [live region](accessibility.md#live-regions). Screen readers announce every result but a calendar source edit's, also the same text twice in a row.
+- Outside the bottom sheets, the revision and other-tab notes and the engine error's alert line, the hint line is the main screen's one [live region](accessibility.md#live-regions). Screen readers announce every result but a calendar source or template edit's, also the same text twice in a row.
 - A bottom sheet makes the rest of the page inert ([Dialogs and popovers](controls.md#dialogs-and-popovers)). The bottom sheets of the allowance details and the day detail each have a [live line](accessibility.md#live-regions) of their own. The line is empty when the sheet opens and states the result of each change made while the sheet is open.
 
 ## Tap targets

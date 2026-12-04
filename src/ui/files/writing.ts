@@ -24,6 +24,7 @@ export interface SavePickerScope {
 export interface BlobLike {
   readonly type: string;
   text(): Promise<string>;
+  arrayBuffer(): Promise<ArrayBuffer>;
 }
 
 /** The link the download clicks; an `HTMLAnchorElement` in the browser. */
@@ -52,7 +53,10 @@ export interface DownloadScope<Link extends AnchorLike = AnchorLike> {
 }
 
 /** The `Blob` constructor, which the browser and Node both have; the project's lib types lack it. */
-const { Blob } = globalThis as unknown as { readonly Blob: new (parts: string[], options: { type: string }) => BlobLike };
+const { Blob } = globalThis as unknown as { readonly Blob: new (parts: (string | Uint8Array)[], options: { type: string }) => BlobLike };
+
+/** The type of a plan file, a copy of one and a settings file. */
+export const JSON_TYPE = "application/json";
 
 /** How long a download's Blob URL stays valid: the browser has started the download long before. */
 const REVOKE_AFTER_MS = 60_000;
@@ -112,11 +116,11 @@ export async function showSavePicker(scope: SavePickerScope, suggestedName: stri
 }
 
 /**
- * Downloads `text` as a JSON file called `name`: a Blob URL and an `<a download>`, appended, clicked and removed.
- * The URL is revoked a minute later, not at once, so the browser has the file by then.
+ * Downloads `part`, a text or bytes, as a file of `type` called `name`: a Blob URL and an `<a download>`, appended,
+ * clicked and removed. The URL is revoked a minute later, not at once, so the browser has the file by then.
  */
-export function download<Link extends AnchorLike>(scope: DownloadScope<Link>, text: string, name: string): void {
-  const url = scope.URL.createObjectURL(new Blob([text], { type: "application/json" }));
+export function download<Link extends AnchorLike>(scope: DownloadScope<Link>, part: string | Uint8Array, name: string, type: string): void {
+  const url = scope.URL.createObjectURL(new Blob([part], { type }));
   const link = scope.document.createElement("a");
   link.href = url;
   link.download = name;

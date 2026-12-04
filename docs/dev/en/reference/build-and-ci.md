@@ -11,9 +11,8 @@ The local dev shells and commands, and the GitHub Actions workflows that run the
 
 `flake.nix` defines two dev shells for x86_64-linux, aarch64-linux and aarch64-darwin. `flake.lock` pins nixpkgs and with it every tool of the shells.
 
-- **`devShells.ci`** (`nix develop .#ci`): what `npm run check` needs, and the only shell CI uses. It holds Node.js 24, REUSE and, on Linux, Valgrind.
+- **`devShells.ci`** (`nix develop .#ci`): what `npm run check` needs, and the only shell CI uses. It holds Node.js 24, REUSE, Typst and, on Linux, Valgrind. Typst comes from the same nixpkgs pin as the rest, so CI compiles the templates with the Typst of the dev shell.
 - **`devShells.default`** (`nix develop`, or direnv through `.envrc`): the packages of `devShells.ci`, plus:
-  - Typst;
   - Python 3 with python-holidays, for the python-holidays reference;
   - Firefox ESR, for the manual check against the supported browser baseline;
   - the language servers typescript-language-server, svelte-language-server, tinymist, nixd and vscode-langservers-extracted;
@@ -25,7 +24,7 @@ The local dev shells and commands, and the GitHub Actions workflows that run the
 | Command | Effect |
 | --- | --- |
 | `npm ci` | installs the packages from `package-lock.json` |
-| `npm run check` | `npm run lint`, `npm run typecheck`, `npm test`, `npm run perf`, then the catalog, CSS, reference (citations and spec status) and docs style checks, then `reuse lint` |
+| `npm run check` | `npm run lint`, `npm run typecheck`, `npm test`, `npm run perf`, then the catalog, CSS, reference (citations, spec status and the inlined script text) and docs style checks, then `reuse lint` |
 | `npm run build` | writes the app as one HTML file ([single-file build](architecture.md#single-file-build)) |
 | `npm run build:gallery` | writes the component gallery |
 | `npm run gallery` | serves the component gallery from Vite's dev server |
@@ -34,7 +33,7 @@ The local dev shells and commands, and the GitHub Actions workflows that run the
 | `npm run orca -- <log>` | checks what Orca said, from its debug log |
 | `npm run nixos-release` | the [NixOS release check](#nixos-release-check) |
 
-The test commands, `npm run perf` and `npm run reference:python` are in [Test strategy](test-strategy.md). The README's "Development" section lists `nix develop`, `npm ci`, `npm run check` and `npm run build`.
+The test commands, `npm run perf` and `npm run reference:python` are in [Test strategy](test-strategy.md). `npm run reference:typst` rewrites the field table of [Typst data](typst-data.md#fields) from its schema and the starter template's data in both languages from the example plan ([Typst export, The templates](typst-export.md#the-templates)). The README's "Development" section lists `nix develop`, `npm ci`, `npm run check` and `npm run build`.
 
 ## Workflows
 
@@ -54,6 +53,8 @@ Every job runs on `ubuntu-24.04`. Every workflow sets `permissions: contents: re
 | `dependency-review`, `dependency-review` | `none` | group per ref, `cancel-in-progress: true` | 10 |
 
 No workflow has a matrix or automatic retries.
+
+The Typst templates have no workflow of their own: `npm run check` in the `check` job compiles every built-in template in both languages and both outputs ([The compile check](typst-export.md#the-compile-check)), on every pull request and push to `main`. Typst comes from the Nix store cache with the rest of the CI shell, so no release binary is downloaded.
 
 Changes to the workflow files must pass `actionlint` from nixpkgs before they are pushed. It runs with `nix run` and is not a package of the project.
 

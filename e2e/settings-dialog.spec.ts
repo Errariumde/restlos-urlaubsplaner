@@ -6,7 +6,7 @@
 // turning the recovery copies off, the app without the storage, and the narrow widths. That the stored values are in place after a reload is settings.spec.ts.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dayFromYmd } from "../src/engine/days.ts";
-import { afterDoublePress, axeViolations, expectNoPageProblems, jsonFile, openApp, openExampleFromStart, recordTexts, recorded } from "./helpers.ts";
+import { afterDoublePress, axeViolations, expectNoPageProblems, forceClose, jsonFile, openApp, openExampleFromStart, recordDownloadTypes, recordTexts, recorded } from "./helpers.ts";
 
 test.use({ locale: "en-US", colorScheme: "light", viewport: { width: 1280, height: 800 } });
 
@@ -294,7 +294,7 @@ test("the parts and their controls, in order", async ({ page }) => {
   await expect(box(opened, "Single-letter shortcuts")).toHaveAccessibleDescription(
     "V, W and K. Turn them off if they trigger by accident, for example with speech input. Ctrl shortcuts and the keys in the calendar (Space, H, Delete, arrows) stay.",
   );
-  await expect(halves(page)).toHaveAccessibleDescription("Full day: 08:00–16:30 Used for the next iCal import. Days already imported don't change.");
+  await expect(halves(page)).toHaveAccessibleDescription("Full day: 08:00–16:30 Used for the next iCal import and for calendar files. Days already imported don't change.");
   await expectNoPageProblems(page);
 });
 
@@ -404,7 +404,7 @@ test.describe("the half-day times", () => {
     await field(page, "Afternoon from").fill("11:00");
     await expect(field(page, "Morning to")).toHaveAttribute("aria-invalid", "true");
     await expect(field(page, "Morning to")).toHaveAccessibleDescription("The morning must end before the afternoon.");
-    await expect(halves(page)).toHaveAccessibleDescription(`${KEPT} Used for the next iCal import. Days already imported don't change.`);
+    await expect(halves(page)).toHaveAccessibleDescription(`${KEPT} Used for the next iCal import and for calendar files. Days already imported don't change.`);
     await expect(halves(page).getByText("Full day")).toHaveCount(0);
     // Between the fields, nothing is said.
     await field(page, "Morning from").focus();
@@ -517,6 +517,28 @@ test.describe("the half-day times", () => {
     await button(other, "DE").click();
     await expect(live(page)).toHaveText("Noch nicht alle Zeiten stimmen. Bis dahin gelten 08:00–12:00 und 12:30–16:30.");
     await expect(button(dialog(page), "Schließen")).toBeFocused();
+    for (const opened of [page, other]) await expectNoPageProblems(opened);
+  });
+
+  test("another page's half-day times show in the open dialog; an invalid entry stays", async ({ page, context, browserName }) => {
+    test.skip(browserName === "webkit", "WebKit's BroadcastChannel delivers nothing on file:, not even within one page (2026-11-23).");
+    const other = await context.newPage();
+    for (const opened of [page, other]) {
+      await waitForRead(opened);
+      await openApp(opened);
+      await openFromStart(opened);
+    }
+    await field(other, "Afternoon to").fill("17:30");
+    await field(other, "Afternoon to").blur();
+    await expect(field(page, "Afternoon to")).toHaveValue("17:30");
+    await expect(halves(page).getByText("Full day: 08:00–17:30")).toBeVisible();
+    await expect(live(page)).toHaveText("");
+    await field(page, "Morning to").fill("13:00");
+    await field(other, "Afternoon to").fill("17:00");
+    await field(other, "Afternoon to").blur();
+    await expect(page.locator("dialog#settings").getByText("Until then, 08:00–12:00 and 12:30–17:00 apply.")).toBeVisible();
+    await expect(field(page, "Morning to")).toHaveValue("13:00");
+    await expect(field(page, "Afternoon to")).toHaveValue("17:30");
     for (const opened of [page, other]) await expectNoPageProblems(opened);
   });
 
@@ -652,7 +674,9 @@ test.describe("the export", () => {
     await expect(dialog(page).getByRole("group", { name: "Back up settings" })).toHaveAccessibleDescription(
       "Back them up before you update restlos or move its HTML file.",
     );
+    const types = await recordDownloadTypes(page);
     expect(JSON.parse(await exported(page))).toEqual(DEFAULT_EXPORT);
+    expect(await types()).toEqual(["application/json"]);
     await expect(live(page)).toHaveText(`Settings downloaded as “${FILE}”.`);
     await expect(live(page)).toBeInViewport();
     await expect(exportButton(page)).toBeFocused();
@@ -1406,7 +1430,7 @@ test.describe("the recovery copies", () => {
 
   test("a close by the browser on the confirmation page changes nothing, and the dialog opens again", async ({ page }) => {
     await ask(page, "a");
-    await dialog(page).evaluate((element: HTMLDialogElement) => element.close());
+    await forceClose(dialog(page));
     await expect(button(page, "Settings…")).toBeFocused();
     await openFromStart(page);
     await expect(copiesBox(page)).toBeChecked();
@@ -1607,7 +1631,7 @@ test.describe("the recovery copies", () => {
     await page.keyboard.press("Enter");
     await cancel(page).click({ force: true });
     await expect(question(page)).toBeVisible();
-    await dialog(page).evaluate((element: HTMLDialogElement) => element.close());
+    await forceClose(dialog(page));
     await expect(button(page, "Settings…")).toBeFocused();
     await page.evaluate(() => void (window as unknown as { letGo: () => void }).letGo());
     await expectStored(page, { recovery: false });

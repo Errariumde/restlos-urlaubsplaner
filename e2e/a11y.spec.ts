@@ -2,12 +2,16 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 // axe on the built app with the built-in example: the month tiles, the month columns, the detail of a day,
-// the selection bar, the settings dialog and its confirmation page, a revision note, the note on another tab, and the
+// the selection bar, the settings dialog and its confirmation page, the dialog of the calendar file, the print dialog
+// with a wall sheet, with the leave overview and its alert, with its Typst part open after a download, and its Vorlagen
+// page with a loaded template and a refused file, a source's export page, a calendar file of restlos with a changed
+// event and another calendar refused in "Urlaub aus anderem Plan…", a revision note, the note on another tab, and the
 // start screen without and with recovery copies, at 1280 and 375 px, in light and dark. The gallery checks every section in every locale
 // (gallery.spec.ts); this checks the screens as they are put together. Chromium and Firefox only.
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { dayFromYmd } from "../src/engine/days.ts";
-import { axeViolations, editedPlan, exampleText, expectNoPageProblems, jsonFile, openApp, openExampleFromStart, openThroughInput, openWithCopies } from "./helpers.ts";
+import { axeViolations, editedPlan, exampleText, expectNoPageProblems, jsonFile, openApp, openExampleFromStart, openThroughInput, openWithCopies, ownIcs } from "./helpers.ts";
 
 test.skip(({ browserName }) => browserName === "webkit", "axe runs in Chromium and Firefox.");
 // axe is injected as a script, which the app's CSP would block.
@@ -37,7 +41,7 @@ async function expectRecorded(page: Page, store: "revisions" | "recovery"): Prom
   await expect.poll(count).toBe(1);
 }
 
-const STATES = ["tiles", "columns", "detail", "selection", "settings", "recoveryOff", "revision", "otherTab"] as const;
+const STATES = ["tiles", "columns", "detail", "selection", "settings", "ics", "print", "printOverview", "printTypst", "printTemplates", "printOwn", "sourceIcs", "ownIcs", "otherIcs", "recoveryOff", "revision", "otherTab"] as const;
 type State = (typeof STATES)[number];
 
 /** Brings the example into `state`. The app starts in the tiles view. */
@@ -59,6 +63,102 @@ async function reach(page: Page, state: State, width: number): Promise<void> {
       await page.getByRole("button", { name: "Einstellungen…", exact: true }).click();
       await expect(page.getByRole("heading", { level: 2, name: "Einstellungen", exact: true })).toBeFocused();
       break;
+    case "ics":
+      await page.getByRole("button", { name: width >= 800 ? "Datei" : "Mehr", exact: true }).click();
+      await page.getByRole("button", { name: "Als Kalenderdatei exportieren…", exact: true }).click();
+      await expect(page.locator("dialog#ics-export p[tabindex='-1']")).not.toBeEmpty();
+      break;
+    case "print":
+    case "printOverview":
+    case "printTypst":
+    case "printTemplates":
+    case "printOwn": {
+      await page.getByRole("button", { name: width >= 800 ? "Datei" : "Mehr", exact: true }).click();
+      await page.getByRole("button", { name: "Drucken…", exact: true }).click();
+      const dialog = page.locator("dialog#print-dialog");
+      await expect(dialog.getByRole("heading", { level: 2 })).toBeFocused();
+      if (state === "print") break;
+      // A click near the menu's entry within half a second would be the second press of a double one.
+      await page.waitForTimeout(500);
+      if (state === "printOwn") {
+        // The built-in overview loaded as a template on the Vorlagen page, then chosen in "Vorlage".
+        await dialog.locator("details > summary").click();
+        await dialog.getByRole("button", { name: "Vorlagen…", exact: true }).click();
+        const chooser = page.waitForEvent("filechooser");
+        await dialog.getByRole("button", { name: "Vorlage laden…", exact: true }).click();
+        await (await chooser).setFiles(jsonFile("overview.typ", readFileSync("templates/typst/overview.typ", "utf8")));
+        await expect(dialog.locator("li")).toHaveCount(1);
+        await dialog.getByRole("button", { name: "Zurück", exact: true }).click();
+        await dialog.getByRole("combobox", { name: "Vorlage", exact: true }).selectOption({ label: "Leave overview" });
+        await expect(dialog.getByText(/^Die Vorlage „Leave overview“ ist in deinem Plan gespeichert\./)).toBeVisible();
+        break;
+      }
+      if (state === "printTemplates") {
+        // The Vorlagen page with the built-in overview loaded as a template, then a file refused.
+        await dialog.locator("details > summary").click();
+        await dialog.getByRole("button", { name: "Vorlagen…", exact: true }).click();
+        for (const [name, text] of [
+          ["overview.typ", readFileSync("templates/typst/overview.typ", "utf8")],
+          ["notes.typ", "Hallo"],
+        ] as const) {
+          const chooser = page.waitForEvent("filechooser");
+          await dialog.getByRole("button", { name: "Vorlage laden…", exact: true }).click();
+          await (await chooser).setFiles(jsonFile(name, text));
+        }
+        await expect(dialog.getByRole("alert")).toContainText("„notes.typ“ ist keine Vorlage für restlos");
+        await expect(dialog.locator("li")).toHaveCount(1);
+        break;
+      }
+      if (state === "printTypst") {
+        // The Typst part open, with the project zip chosen and downloaded.
+        await dialog.locator("details > summary").click();
+        await dialog.getByRole("radio", { name: /^Ein Typst-Projekt/ }).check();
+        const waiting = page.waitForEvent("download");
+        await dialog.getByRole("button", { name: "Herunterladen", exact: true }).click();
+        await waiting;
+        await expect(dialog.locator("details [aria-live=polite]")).toHaveText(/^Heruntergeladen als .+\.\s*$/);
+        break;
+      }
+      await dialog.getByRole("radio", { name: /^Urlaubsübersicht/ }).check();
+      await dialog.getByRole("button", { name: "Keine", exact: true }).click();
+      await dialog.getByRole("button", { name: "Drucken…", exact: true }).click();
+      await expect(dialog.getByRole("alert")).toHaveText("Wähle mindestens einen Zeitraum.");
+      break;
+    }
+    case "sourceIcs": {
+      // "Als .ics exportieren…" of the example's source "Projektphase".
+      if (width >= 800) {
+        await page.getByRole("button", { name: "Plan", exact: true }).click();
+        await page.getByRole("dialog", { name: "Planbefehle" }).getByRole("button", { name: "Kalenderquellen…" }).click();
+      } else {
+        await page.getByRole("button", { name: "Mehr", exact: true }).click();
+        await page.getByRole("dialog", { name: "Weitere Optionen" }).getByRole("button", { name: "Kalenderquellen…" }).click();
+      }
+      const sources = page.getByRole("dialog", { name: "Kalenderquellen" });
+      await sources.getByRole("button", { name: "„Projektphase“ bearbeiten", exact: true }).click();
+      await sources.getByRole("button", { name: "Als .ics exportieren…", exact: true }).click();
+      await expect(sources.locator("p.preview")).not.toBeEmpty();
+      break;
+    }
+    case "ownIcs":
+    case "otherIcs": {
+      // "Urlaub aus anderem Plan…" with a calendar file of restlos whose event a calendar moved, or with another calendar.
+      if (width >= 800) {
+        await page.getByRole("button", { name: "Plan", exact: true }).click();
+        await page.getByRole("dialog", { name: "Planbefehle" }).getByRole("button", { name: "Kalenderquellen…" }).click();
+      } else {
+        await page.getByRole("button", { name: "Mehr", exact: true }).click();
+        await page.getByRole("dialog", { name: "Weitere Optionen" }).getByRole("button", { name: "Kalenderquellen…" }).click();
+      }
+      const sources = page.getByRole("dialog", { name: "Kalenderquellen" });
+      const chooser = page.waitForEvent("filechooser");
+      await sources.getByRole("button", { name: "Urlaub aus anderem Plan…", exact: true }).click();
+      await (await chooser).setFiles(
+        state === "ownIcs" ? ownIcs("Urlaub_2028.ics", { days: ["2028-01-03", "2028-05-08"], moved: ["2028-05-08"] }) : "e2e/fixtures/kmk.ics",
+      );
+      await expect(state === "ownIcs" ? sources.getByText("Ein Termin wurde im Kalender verändert und fehlt.") : sources.getByRole("alert")).toBeVisible();
+      break;
+    }
     case "recoveryOff": {
       await openThroughInput(page, jsonFile("Plan.urlaub.json", editedPlan(await exampleText(page), (file) => (file.id = "11111111-2222-4333-8444-555555555555"))));
       await expect(page.getByTestId("file-status")).toHaveText("Plan.urlaub.json");

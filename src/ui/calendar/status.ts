@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 // What the hint line says after a change (docs/dev/en/reference/screen-sizes.md, "Hint line"): the changed day's
-// leave, the number of changed days, an edit of the plan settings, the result of a calendar source edit, or undo
+// leave, the number of changed days, an edit of the plan settings, the result of a calendar source or template edit, or undo
 // and redo with the step they moved over, then the allowance left or how far it is exceeded; why a key did
 // nothing; the name the plan was saved or downloaded as; that a copy was restored; or that a recovery copy failed,
 // after the status before.
@@ -17,6 +17,12 @@ import type { PlanState, StepLabel } from "../worker/protocol.ts";
 import { dayLeave } from "./day-leave.ts";
 import { leaveText, type Translate } from "./label.ts";
 
+/** What the Vorlagen page's last action did to the template `name`: loaded, replaced by a file, removed, or images added. */
+export interface TemplateResult {
+  readonly kind: "loaded" | "replaced" | "removed" | "images";
+  readonly name: string;
+}
+
 export type Status =
   | { readonly kind: "noHalfDays" } // H in a plan whose smallest leave unit has no half days
   | { readonly kind: "day"; readonly day: DayNumber } // one day changed
@@ -25,6 +31,7 @@ export type Status =
   | { readonly kind: "undo"; readonly step?: StepLabel | undefined } // `step`: the step undone, as the worker labels it
   | { readonly kind: "redo"; readonly step?: StepLabel | undefined }
   | { readonly kind: "source"; readonly result: SourceResult } // the last result the Kalenderquellen dialog stated
+  | { readonly kind: "template"; readonly result: TemplateResult } // the last result the Vorlagen page stated
   | { readonly kind: "saved"; readonly name: string; readonly downloaded: boolean } // the plan was saved as this file
   /** A copy was restored; `name` is cleaned, "" without one. `copy`: with changes, a download, or without its broken parts. */
   | { readonly kind: "restored"; readonly copy: "changed" | "downloaded" | "parts"; readonly name: string }
@@ -53,15 +60,16 @@ export function statusText(status: Status, state: PlanState | undefined, i18n: {
   const day = status.kind === "day" && first !== undefined ? result.days[status.day - first] : undefined;
   const step = status.kind === "edited" || status.kind === "undo" || status.kind === "redo" ? status.step : undefined;
   const source = status.kind === "source" ? status.result : undefined;
+  const template = status.kind === "template" ? status.result : undefined;
   return t("status.text", {
     kind: status.kind,
     // The step's kind; the catalog names the plan settings and the source steps, and says only "undone" or
     // "redone" for the others.
     action: step?.kind ?? "none",
-    // A source edit's result; an add that leaves days of a needed source without time off counts them.
-    result: source === undefined ? "none" : sourceKind(source),
-    // The source's name: the step's in the UI language, or the result's.
-    name: step !== undefined && "name" in step ? textFor(step.name, textLanguage(locale)) : (source?.name ?? ""),
+    // A source or template edit's result; an add that leaves days of a needed source without time off counts them.
+    result: source !== undefined ? sourceKind(source) : (template?.kind ?? "none"),
+    // The source's or template's name: the step's in the UI language, or the result's.
+    name: step !== undefined && "name" in step ? textFor(step.name, textLanguage(locale)) : (source?.name ?? template?.name ?? ""),
     old: source?.kind === "renamed" ? source.old : "",
     uncovered: source?.kind === "added" ? (source.uncovered ?? 0) : 0,
     place: source?.kind === "moved" ? source.place : 0,
@@ -77,11 +85,11 @@ export function statusText(status: Status, state: PlanState | undefined, i18n: {
 }
 
 /**
- * Whether the hint line's live region announces the status. A source edit's result shows beside it: the
- * Kalenderquellen dialog's live line announced it already.
+ * Whether the hint line's live region announces the status. A source or template edit's result shows beside it:
+ * the live line of the Kalenderquellen dialog or the Vorlagen page announced it already.
  */
 export function announces(status: Status): boolean {
-  return status.kind !== "source";
+  return status.kind !== "source" && status.kind !== "template";
 }
 
 /**

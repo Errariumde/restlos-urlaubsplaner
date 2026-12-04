@@ -207,6 +207,11 @@ export class SettingsDialogState {
     this.times.defaults();
   }
 
+  /** The half-day times changed, maybe in another tab: valid fields show them, and an invalid entry stays as it is. */
+  halvesChanged(): void {
+    if (Object.keys(this.times.errors).length === 0) this.times.reset();
+  }
+
   /**
    * The focus left the half-day times: an error there is said once, with the times that apply. Not when their page
    * gives way or the refusal takes the focus, nor while the export's message names the same times.

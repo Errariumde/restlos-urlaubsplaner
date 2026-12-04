@@ -90,9 +90,12 @@ function decode(target: string): string {
   }
 }
 
-/** What the reference check skips, including this check's own test, and the changelog, which records the past. */
+/** Third-party files kept unchanged, whose links point into their own repositories: the vendored Typst packages. */
+const VENDORED = "tests/fixtures/typst/packages/";
+
+/** What the reference check skips, including this check's own test, the changelog, which records the past, and vendored files. */
 function exempt(file: TextFile): boolean {
-  return exemptFromReferences(file) || file.path === "CHANGELOG.md";
+  return exemptFromReferences(file) || file.path === "CHANGELOG.md" || file.path.startsWith(VENDORED);
 }
 
 const ROOT_PATH = /(?<![\w/.:-])docs\/[A-Za-z0-9_./-]*[A-Za-z0-9_/-]/g;

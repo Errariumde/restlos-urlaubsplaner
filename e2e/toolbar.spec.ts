@@ -279,11 +279,11 @@ test.describe("New in the menus, in German", () => {
       const file = page.getByRole("button", { name: "Datei", exact: true });
       await file.click();
       const menu = page.getByRole("dialog", { name: "Dateibefehle und Einstellungen", exact: true });
-      await expect(menu.getByRole("button")).toHaveText(["Neuer Plan…", "Speichern unter", "Datei schließen", "Einstellungen…"]);
+      await expect(menu.getByRole("button")).toHaveText(["Neuer Plan…", "Speichern unter", "Als Kalenderdatei exportieren…", "Drucken…", "Datei schließen", "Einstellungen…"]);
       const [last, settings] = await Promise.all(
         ["Datei schließen", "Einstellungen…"].map((name) => menu.getByRole("button", { name, exact: true }).boundingBox()),
       );
-      const [above, below] = await Promise.all(["Speichern unter", "Datei schließen"].map((name) => menu.getByRole("button", { name, exact: true }).boundingBox()));
+      const [above, below] = await Promise.all(["Drucken…", "Datei schließen"].map((name) => menu.getByRole("button", { name, exact: true }).boundingBox()));
       // Set apart: twice the gap of the file commands.
       expect(settings!.y - last!.y).toBeGreaterThan(below!.y - above!.y);
       await menu.getByRole("button", { name: "Neuer Plan…", exact: true }).click();
@@ -311,10 +311,12 @@ test.describe("New in the menus, in German", () => {
       const more = page.getByRole("button", { name: "Mehr", exact: true });
       await more.click();
       const menu = page.getByRole("dialog", { name: "Weitere Optionen" });
-      await expect(menu.getByRole("button", { name: /^(Neuer Plan…|Öffnen|Speichern unter|Datei schließen)$/ })).toHaveText([
+      await expect(menu.getByRole("button", { name: /^(Neuer Plan…|Öffnen|Speichern unter|Als Kalenderdatei exportieren…|Drucken…|Datei schließen)$/ })).toHaveText([
         "Neuer Plan…",
         "Öffnen",
         "Speichern unter",
+        "Als Kalenderdatei exportieren…",
+        "Drucken…",
         "Datei schließen",
       ]);
       await menu.getByRole("button", { name: "Neuer Plan…", exact: true }).click();

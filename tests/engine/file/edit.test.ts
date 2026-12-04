@@ -7,13 +7,15 @@ import { computationWindow, computePlan } from "../../../src/engine/counting/pla
 import type { PlanPeriod } from "../../../src/engine/counting/types";
 import { dayFromIso, isoFromDay } from "../../../src/engine/days";
 import { EditError, applyEdit, type EditFailure, type PlanEdit } from "../../../src/engine/file/edit";
-import { LIMITS } from "../../../src/engine/file/limits";
+import { LIMITS, utf8Length } from "../../../src/engine/file/limits";
 import { expandSources, planInput } from "../../../src/engine/file/model";
 import { readFile } from "../../../src/engine/file/read";
-import type { Color, FileSource, PlanFile } from "../../../src/engine/file/types";
+import type { Color, FileSource, PlanFile, Template } from "../../../src/engine/file/types";
 import { writeFile } from "../../../src/engine/file/write";
 
 const d = dayFromIso;
+/** Node's `btoa`, which the project's lib types lack. */
+const btoa = (binary: string): string => (globalThis as unknown as { btoa(binary: string): string }).btoa(binary);
 const FULL = 480;
 const WEEK = { mon: FULL, tue: FULL, wed: 240, thu: FULL, fri: 0, sat: 0, sun: 0 };
 
@@ -402,5 +404,129 @@ describe("applyEdit: sourceReplace", () => {
     const plan = { id: "other", name: "Other", revision: 1 };
     const entries = Array.from({ length: LIMITS.entriesPerSource + 1 }, (_, i) => ({ date: d("2027-01-01") + i, from: 0, to: FULL, kind: "leave" as const }));
     expect(refusal(file, { kind: "sourceReplace", id: "previous-year", plan, entries })).toBe("entries");
+  });
+});
+
+describe("applyEdit: templates", () => {
+  const PNG = { name: "logo.png", type: "image/png", data: "iVBORw0KGgo=" } as const;
+  const template = (id: string, extra: Partial<Template> = {}): Template => ({
+    id,
+    name: { de: `Vorlage ${id}`, en: `Template ${id}` },
+    api: 1,
+    typst: ">=0.14",
+    typ: '#import "restlos.typ": *\n// restlos-template: api=1 typst=0.14 sheet=overview name=Mine\n',
+    ...extra,
+  });
+  const withTemplates = (...templates: Template[]): PlanFile => ({ ...examplePlan(), templates });
+
+  it("adds a template, which the written file holds", () => {
+    const file = examplePlan();
+    const added = applied(file, { kind: "templateAdd", template: template("t1", { images: [PNG] }) });
+    expect(added.templates).toEqual([template("t1", { images: [PNG] })]);
+    expect(writeFile(added)).toContain('"typ": "#import \\"restlos.typ\\": *');
+    expect(added.sources).toBe(file.sources);
+    expect(added.contract).toBe(file.contract);
+  });
+
+  it("replaces a template's text, api, Typst version and name, and keeps its id, origin, images and place", () => {
+    const file = withTemplates(template("t1"), template("t2", { origin: "set-1", images: [PNG] }), template("t3"));
+    const replaced = applied(file, { kind: "templateReplace", id: "t2", typ: "#let x = 2", api: 2, typst: ">=0.15", name: "Neu" });
+    expect(replaced.templates).toEqual([template("t1"), { id: "t2", origin: "set-1", name: "Neu", api: 2, typst: ">=0.15", typ: "#let x = 2", images: [PNG] }, template("t3")]);
+    expect(replaced.templates[0]).toBe(file.templates[0]);
+  });
+
+  it("removes a template", () => {
+    const file = withTemplates(template("t1"), template("t2"));
+    expect(applied(file, { kind: "templateRemove", id: "t1" }).templates).toEqual([template("t2")]);
+  });
+
+  it("replaces a template's whole image list", () => {
+    const file = withTemplates(template("t1", { images: [PNG] }));
+    const svg = { name: "b.svg", type: "image/svg+xml", data: btoa('<svg xmlns="http://www.w3.org/2000/svg"/>') } as const;
+    expect(applied(file, { kind: "templateImages", id: "t1", images: [svg] }).templates[0]?.images).toEqual([svg]);
+    expect(applied(file, { kind: "templateImages", id: "t1", images: [] }).templates[0]?.images).toEqual([]);
+  });
+
+  it("refuses a 21st template (templates)", () => {
+    const file = withTemplates(...Array.from({ length: LIMITS.templates - 1 }, (_, i) => template(`t${String(i)}`)));
+    const full = applied(file, { kind: "templateAdd", template: template("last") });
+    expect(refusal(full, { kind: "templateAdd", template: template("one-more") })).toBe("templates");
+  });
+
+  it.each([
+    ["an image the reader would drop", template("t9", { images: [{ ...PNG, type: "image/svg+xml" }] })],
+    ["two images with the same key", template("t9", { images: [PNG, { ...PNG, name: "Logo.png" }] })],
+    ["an image over 1 MB", template("t9", { images: [{ ...PNG, data: btoa(`\x89PNG\r\n\x1a\n${"\0".repeat(LIMITS.imageBytes)}`) }] })],
+    ["a typ over 512 KB", template("t9", { typ: "a".repeat(LIMITS.typBytes + 1) })],
+    ["a name over 200 characters", template("t9", { name: "a".repeat(201) })],
+    ["an id that is taken", template("t1")],
+    ["an api of 0", template("t9", { api: 0 })],
+  ])("refuses an add with %s (template)", (_, added) => {
+    expect(refusal(withTemplates(template("t1")), { kind: "templateAdd", template: added })).toBe("template");
+  });
+
+  it("adds a template as the reader reads it back, without a field the reader doesn't know", () => {
+    const added = applied(examplePlan(), { kind: "templateAdd", template: { ...template("t1"), colour: 1 } as Template });
+    expect(added.templates).toEqual([template("t1")]);
+  });
+
+  it("refuses a replace and an images change the reader would drop (template)", () => {
+    const file = withTemplates(template("t1"));
+    expect(refusal(file, { kind: "templateReplace", id: "t1", typ: "a".repeat(LIMITS.typBytes + 1), api: 1, typst: ">=0.14", name: "x" })).toBe("template");
+    expect(refusal(file, { kind: "templateImages", id: "t1", images: [{ ...PNG, data: "/9j/4AAQ" }] })).toBe("template");
+  });
+
+  describe("the file's size", () => {
+    /** A PNG of `bytes` bytes, a multiple of 3: its magic bytes, then zeros. */
+    const png = (name: string, bytes: number) => ({ name, type: "image/png", data: `iVBORw0KGgoA${"A".repeat(((bytes - 9) / 3) * 4)}` }) as const;
+    const MB = 1_048_575; // a multiple of 3 under 1 MB
+    /** The example plan with three templates of 2 MB of images each. */
+    const large = () => withTemplates(...["a", "b", "c"].map((id) => template(id, { images: [png("a.png", MB), png("b.png", MB)] })));
+    /** A fourth template whose text fills the compact file up to `bytes`. */
+    const filling = (file: PlanFile, bytes: number): Template => {
+      const empty = template("d", { typ: "", images: [png("a.png", MB), png("b.png", 307_200)] });
+      const compact = (one: Template) => utf8Length(JSON.stringify(JSON.parse(writeFile({ ...file, templates: [...file.templates, one] }))) + "\n");
+      const gap = bytes - compact(empty);
+      expect(gap).toBeGreaterThan(0);
+      expect(gap).toBeLessThanOrEqual(LIMITS.typBytes);
+      return { ...empty, typ: "a".repeat(gap) };
+    };
+
+    it("adds a template that fills the compact file up to its limit", () => {
+      const file = large();
+      expect(applyEdit(file, { kind: "templateAdd", template: filling(file, LIMITS.fileBytes) }).templates).toHaveLength(4);
+    });
+
+    it("refuses an add that takes the compact file over its limit (fileBytes)", () => {
+      const file = large();
+      expect(refusal(file, { kind: "templateAdd", template: filling(file, LIMITS.fileBytes + 1) })).toBe("fileBytes");
+    });
+
+    it("refuses a replace and an images change that take the file over its limit (fileBytes)", () => {
+      const file = applyEdit(large(), { kind: "templateAdd", template: filling(large(), LIMITS.fileBytes) });
+      const d = file.templates[3] as Template;
+      expect(refusal(file, { kind: "templateReplace", id: "d", typ: `${d.typ}a`, api: 1, typst: ">=0.14", name: d.name })).toBe("fileBytes");
+      expect(refusal(file, { kind: "templateImages", id: "d", images: [...(d.images ?? []), png("c.png", 30)] })).toBe("fileBytes");
+      expect(applyEdit(file, { kind: "templateRemove", id: "d" }).templates).toHaveLength(3);
+    });
+
+    it("takes an edit on a file already over its limit when the file doesn't grow, and refuses one that grows it", () => {
+      const file = applyEdit(large(), { kind: "templateAdd", template: filling(large(), LIMITS.fileBytes) });
+      const d = file.templates[3] as Template;
+      // A file from elsewhere, written by another tool, may be over the limit already.
+      const over: PlanFile = { ...file, templates: [...file.templates.slice(0, 3), { ...d, typ: `${d.typ}a` }] };
+      const same = applyEdit(over, { kind: "templateReplace", id: "d", typ: `${d.typ}a`, api: d.api, typst: d.typst, name: d.name });
+      expect(same.templates[3]).toEqual(over.templates[3]);
+      expect(applyEdit(over, { kind: "templateReplace", id: "d", typ: d.typ, api: d.api, typst: d.typst, name: d.name }).templates[3]).toEqual(d);
+      expect(refusal(over, { kind: "templateReplace", id: "d", typ: `${d.typ}aa`, api: d.api, typst: d.typst, name: d.name })).toBe("fileBytes");
+    });
+  });
+
+  it.each([
+    ["templateReplace", { kind: "templateReplace", id: "nope", typ: "x", api: 1, typst: ">=0.14", name: "x" }],
+    ["templateRemove", { kind: "templateRemove", id: "nope" }],
+    ["templateImages", { kind: "templateImages", id: "nope", images: [] }],
+  ] as const)("refuses %s of an unknown id (unknownTemplate)", (_, edit) => {
+    expect(refusal(withTemplates(template("t1")), edit)).toBe("unknownTemplate");
   });
 });

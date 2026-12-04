@@ -7,14 +7,23 @@ SPDX-License-Identifier: EUPL-1.2
   import Select from "../../controls/Select.svelte";
   import { formatDate } from "../../i18n/format.ts";
   import { i18n } from "../../i18n/i18n.svelte.ts";
-  import type { IcsPageState } from "./ics-page.svelte.ts";
+  import { zoneOptions } from "../../i18n/zones.ts";
+  import type { Snippet } from "svelte";
+  import type { MonthsWindow } from "../../export/months.ts";
 
   // The iCal import page's read window (docs/dev/en/reference/calendar-sources.md, "Months and zone"): "Termine aus
   // diesen Monaten" with the first and the last month, the count of the events outside them and the hint, and the
-  // zone select. Each select's `change` reads the file again.
+  // zone select. Each select's `change` reads the file again. The export page (calendar-sources.md, "Export") has the
+  // same months with its own hint, its half-day times between them and the zone, and the zone with its own hint.
 
   interface Props {
-    ics: IcsPageState;
+    ics: MonthsWindow;
+    /** The months' hint; the iCal import's by default. */
+    hint?: string | undefined;
+    /** The zone's hint; the iCal import's by default. */
+    zoneHint?: string | undefined;
+    /** What stands between the months and the zone. */
+    children?: Snippet | undefined;
     /** The first month's select, for the focus on a refused re-read. */
     firstMonthElement?: HTMLSelectElement | undefined;
     /** The last month's select, for the focus on months in the wrong order. */
@@ -26,19 +35,15 @@ SPDX-License-Identifier: EUPL-1.2
     describedby?: string | undefined;
   }
 
-  let { ics, firstMonthElement = $bindable(), lastMonthElement = $bindable(), describedby }: Props = $props();
+  let { ics, firstMonthElement = $bindable(), lastMonthElement = $bindable(), describedby, hint, zoneHint, children }: Props = $props();
 
   const uid = $props.id();
-
-  /** The zones the browser knows, with the device's and the chosen one where it lacks them. */
-  const supported = Intl.supportedValuesOf("timeZone");
-  const device = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   const months = $derived(
     Array.from({ length: 12 }, (_, index) => ({ value: String(index + 1), label: formatDate(dayFromYmd(2000, index + 1, 1), i18n.locale, "month") })),
   );
   const years = $derived(ics.years.map((year) => ({ value: String(year), label: String(year) })));
-  const zones = $derived([...new Set([...supported, device, ics.zone])].sort().map((zone) => ({ value: zone, label: zone })));
+  const zones = $derived(zoneOptions(ics.zone));
   const outside = $derived(ics.outsideLine);
   const describedBy = $derived([outside === undefined ? undefined : `${uid}-outside`, `${uid}-hint`].filter(Boolean).join(" "));
 </script>
@@ -75,11 +80,18 @@ SPDX-License-Identifier: EUPL-1.2
     {#if outside !== undefined}
       <p id="{uid}-outside">{outside}</p>
     {/if}
-    <p id="{uid}-hint" class="field-hint">{i18n.t("sources.ics.monthsHint")}</p>
+    <p id="{uid}-hint" class="field-hint">{hint ?? i18n.t("sources.ics.monthsHint")}</p>
   </fieldset>
 {/if}
+{@render children?.()}
 {#if ics.zoneShown}
-  <Select label={i18n.t("sources.ics.zone")} options={zones} value={ics.zone} hint={i18n.t("sources.ics.zoneHint")} onchange={(value: string) => ics.setZone(value)} />
+  <Select
+    label={i18n.t("sources.ics.zone")}
+    options={zones}
+    value={ics.zone}
+    hint={zoneHint ?? i18n.t("sources.ics.zoneHint")}
+    onchange={(value: string) => ics.setZone(value)}
+  />
 {/if}
 
 <style>

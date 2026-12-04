@@ -4,6 +4,7 @@
 import ICAL from "ical.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import { ruleDays } from "../../../src/engine/counting/match.ts";
 import { dayFromYmd } from "../../../src/engine/days.ts";
 import { DEFAULT_HALVES, type IcsGroup, type IcsOptions, type IcsRead, type IcsSkip } from "../../../src/engine/file/ics.ts";
 import { LIMITS } from "../../../src/engine/file/limits.ts";
@@ -510,6 +511,23 @@ describe("readIcs groups", () => {
     expect(read(text)).not.toHaveProperty("calendarName");
   });
 
+  it("gives the calendar name unescaped, also as TEXT", () => {
+    const one = (line: string) => read(calendar(line, ...event("SUMMARY:x", "DTSTART;VALUE=DATE:20270301"))).calendarName;
+    expect(one("X-WR-CALNAME:Ferien\\, Feiertage\\; Schule\\nBayern \\\\ 2027")).toBe("Ferien, Feiertage; Schule\nBayern \\ 2027");
+    expect(one("X-WR-CALNAME;VALUE=TEXT:Ferien\\, Bayern")).toBe("Ferien, Bayern");
+    expect(one("X-WR-CALNAME:\\N\\x")).toBe("\\x");
+  });
+
+  it("tells a calendar file of restlos by its plan at the level of exactly one calendar", () => {
+    const own = calendar('X-RESTLOS-PLAN:"plan-1"', ...event("SUMMARY:x", "DTSTART;VALUE=DATE:20270301"));
+    const other = calendar(...event("SUMMARY:x", "DTSTART;VALUE=DATE:20270301"));
+    expect(read(own)).toHaveProperty("own", true);
+    expect(read(`${own}${other}`)).toHaveProperty("own", true);
+    expect(read(other)).not.toHaveProperty("own");
+    expect(read(`${own}${own}`)).not.toHaveProperty("own");
+    expect(read(calendar(...event("SUMMARY:x", "DTSTART;VALUE=DATE:20270301", 'X-RESTLOS-PLAN:"plan-1"')))).not.toHaveProperty("own");
+  });
+
   it("reads a repeating event as one event of its group", () => {
     const text = calendar(
       ...event("SUMMARY:Chor", "DTSTART;VALUE=DATE:20270301", "RRULE:FREQ=WEEKLY;COUNT=10"),
@@ -539,6 +557,69 @@ describe("readIcs groups", () => {
       ["Ferien; Ostern\\Frühling", d("2027-04-15")],
       ["Mariä Himmelfahrt, Bayern, Saarland", d("2027-08-15")],
     ]);
+  });
+});
+
+describe("readIcs of a source's calendar file", () => {
+  const SOURCE = "X-RESTLOS-SOURCE:mandatory";
+  const day = (date: string, ...lines: string[]) => event("SUMMARY:Kita", `DTSTART;VALUE=DATE:${date}`, ...lines);
+  const exported = (text: string) => only(text).exported;
+
+  it("gives a group the share and part every event carries, and each span and repeat its own", () => {
+    const group = only(calendar(SOURCE, ...day("20270503", "X-RESTLOS-TAKE:1/2", "X-RESTLOS-PART:start"), ...day("20270504", "RRULE:FREQ=YEARLY", "X-RESTLOS-TAKE:0.5", "X-RESTLOS-PART:START")));
+    expect(group.exported).toEqual({ take: 240, part: "start" });
+    expect(group.spans).toMatchObject([{ from: d("2027-05-03"), exported: { take: 240, part: "start" } }]);
+    expect(group.repeats).toMatchObject([{ match: { type: "fixed", month: 5, day: 4 }, exported: { take: 240, part: "start" } }]);
+  });
+
+  it("gives mixed shares and parts as mixed, and no part when no event has one", () => {
+    const mixed = only(calendar(SOURCE, ...day("20270503", "X-RESTLOS-TAKE:1/2", "X-RESTLOS-PART:end"), ...day("20270504", "X-RESTLOS-TAKE:1")));
+    expect(mixed.exported).toEqual({ take: "mixed", part: "mixed" });
+    expect(mixed.spans.map((span) => span.exported)).toEqual([{ take: 240, part: "end" }, { take: 480 }]);
+    expect(exported(calendar(SOURCE, ...day("20270503", "X-RESTLOS-TAKE:1", "X-RESTLOS-PART:start"), ...day("20270504", "X-RESTLOS-TAKE:1", "X-RESTLOS-PART:end")))).toEqual({ take: 480, part: "mixed" });
+    expect(exported(calendar(SOURCE, ...day("20270503", "X-RESTLOS-TAKE:1"), ...day("20270504", "X-RESTLOS-TAKE:1")))).toEqual({ take: 480 });
+  });
+
+  it("gives no share when an event lacks it, has it twice or malformed, or the calendar isn't a source's", () => {
+    const none = (text: string) => {
+      const group = only(text);
+      expect(group).not.toHaveProperty("exported");
+      for (const item of [...group.spans, ...group.repeats]) expect(item).not.toHaveProperty("exported");
+    };
+    // A calendar program that dropped the app's properties on one event.
+    none(calendar(SOURCE, ...day("20270503", "X-RESTLOS-TAKE:1"), ...day("20270504")));
+    // A plan's holidays carry the type alone.
+    none(calendar(SOURCE, ...day("20270503", "X-RESTLOS-TYPE:holiday")));
+    for (const take of ["X-RESTLOS-TAKE:2", "X-RESTLOS-TAKE:1/7", "X-RESTLOS-TAKE:", "X-RESTLOS-TAKE:-1/2", "X-RESTLOS-TAKE:½"]) none(calendar(SOURCE, ...day("20270503", take)));
+    none(calendar(SOURCE, ...day("20270503", "X-RESTLOS-TAKE:1", "X-RESTLOS-TAKE:1/2")));
+    none(calendar(SOURCE, ...day("20270503", "X-RESTLOS-TAKE:1", "X-RESTLOS-PART:middle")));
+    none(calendar(SOURCE, ...day("20270503", "X-RESTLOS-TAKE:1", "X-RESTLOS-PART:start", "X-RESTLOS-PART:end")));
+    none(calendar(...day("20270503", "X-RESTLOS-TAKE:1")));
+    // Only the events of the source's calendar.
+    none(`${calendar(SOURCE, ...day("20270503", "X-RESTLOS-TAKE:1"))}${calendar(...day("20270504", "X-RESTLOS-TAKE:1"))}`);
+  });
+
+  it("reads what calendar programs do to a source's repeats as they read any calendar", () => {
+    const yearly = ["RRULE:FREQ=YEARLY;UNTIL=20301224", "EXDATE;VALUE=DATE:20281224", "X-RESTLOS-TAKE:1"];
+    const days = (text: string) => {
+      const group = only(text, { from: { year: 2027, month: 1 }, to: { year: 2030, month: 12 } });
+      const found = group.spans.map((span) => span.from);
+      for (const repeat of group.repeats) found.push(...ruleDays(repeat, d("2027-01-01"), d("2030-12-31")).filter((day) => !repeat.except.includes(day)));
+      return { days: found.sort((a, b) => a - b), exported: group.exported };
+    };
+    const kept = [d("2027-12-24"), d("2029-12-24"), d("2030-12-24")];
+    expect(days(calendar(SOURCE, ...day("20271224", ...yearly)))).toEqual({ days: kept, exported: { take: 480 } });
+    // The rule rewritten with a COUNT, and the exception with a time.
+    expect(days(calendar(SOURCE, ...day("20271224", "RRULE:FREQ=YEARLY;COUNT=4", "EXDATE:20281224T000000", "X-RESTLOS-TAKE:1")))).toEqual({ days: kept, exported: { take: 480 } });
+    // The app's properties dropped.
+    expect(days(calendar(SOURCE, ...day("20271224", "RRULE:FREQ=YEARLY;UNTIL=20301224", "EXDATE;VALUE=DATE:20281224")))).toEqual({ days: kept, exported: undefined });
+    // One occurrence moved: the override is an event of its own, with the properties a calendar copies.
+    const moved = calendar(
+      SOURCE,
+      ...["BEGIN:VEVENT", "UID:kita-1", "DTSTAMP:20261120T000000Z", "SUMMARY:Kita", "DTSTART;VALUE=DATE:20271224", ...yearly, "END:VEVENT"],
+      ...["BEGIN:VEVENT", "UID:kita-1", "DTSTAMP:20261120T000000Z", "SUMMARY:Kita", "RECURRENCE-ID;VALUE=DATE:20291224", "DTSTART;VALUE=DATE:20291223", "X-RESTLOS-TAKE:1", "END:VEVENT"],
+    );
+    expect(days(moved)).toEqual({ days: [d("2027-12-24"), d("2029-12-23"), d("2030-12-24")], exported: { take: 480 } });
   });
 });
 

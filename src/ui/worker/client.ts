@@ -4,9 +4,12 @@
 // The page's side of the engine worker. Every request resolves in the order it was sent. Previews are
 // coalesced: at most one is in flight, and only the newest waiting one is sent after it. A hint that is
 // older than the newest request of another type resolves with `undefined`, so it never overwrites a newer
-// state; a `snapshot` and a `fingerprint` only read the plan, so they make no hint stale. An open is answered with
-// progress and then one outcome; one engine serves one open, so the page starts a fresh engine for every file
-// (docs/dev/en/reference/architecture.md, "Worker").
+// state; a `snapshot`, a `fingerprint`, an `icsEvents`, a `sourceIcsEvents`, a `printOverview` and a `template` only
+// read the plan,
+// so they make no hint stale. An open is answered with progress and then one outcome; one engine serves one open, so
+// the page starts a fresh engine for every file (docs/dev/en/reference/architecture.md, "Worker").
+import type { PlanPeriod } from "../../engine/counting/types.ts";
+import type { IcsEventOptions } from "../../engine/export/ics-events.ts";
 import type { EditFailure, PlanEdit } from "../../engine/file/edit.ts";
 import type { IcsHalves } from "../../engine/file/ics.ts";
 import type { IcsChoice } from "../../engine/file/ics-source.ts";
@@ -15,15 +18,19 @@ import type { Text } from "../../engine/file/types.ts";
 import type {
   Hint,
   IcsAddSetup,
+  IcsExport,
   IcsReadOptions,
   IcsReadOutcome,
+  IcsSourceExport,
   LeaveChange,
   NextFile,
+  OpenedAs,
   OpenOutcome,
   OtherPlanReadOutcome,
   OtherPlanSetup,
   PlanIdentity,
   PlanState,
+  PrintOverview,
   Request,
   Response,
   SaveMode,
@@ -31,7 +38,9 @@ import type {
   SettingsEdit,
   SetupData,
   Snapshot,
+  SourceExportRefusal,
   StepLabel,
+  TemplateText,
   Written,
 } from "./protocol.ts";
 
@@ -56,11 +65,11 @@ export type MakeWorker = (url: string) => EngineWorker;
 export interface Engine {
   /**
    * Reads and checks the file. A refusal resolves (`kind: "refused"`); a failure, a stop and a dead worker reject.
-   * `onProgress` hears the check's progress until the open is answered. With `unsaved`, the plan counts as
-   * changed until its first save. One open per engine, `open` or `create`: a second one rejects without being
-   * sent, because the worker would replace the first file with it.
+   * `onProgress` hears the check's progress until the open is answered. `as` says what is opened, a saved
+   * file without it. One open per engine, `open` or `create`: a second one rejects without being sent, because the
+   * worker would replace the first file with it.
    */
-  open(text: string, example: boolean, onProgress?: (done: number, total: number) => void, unsaved?: boolean): Promise<OpenOutcome>;
+  open(text: string, example: boolean, onProgress?: (done: number, total: number) => void, as?: OpenedAs): Promise<OpenOutcome>;
   /** What the New dialog shows of the holiday data; queued like `apply`. */
   setupData(): Promise<SetupData>;
   /**
@@ -104,10 +113,10 @@ export interface Engine {
    */
   icsAdd(choices: readonly IcsChoice[], setup: IcsAddSetup, names: { readonly de: string; readonly en: string }): Promise<PlanState>;
   /**
-   * Reads another plan's file as leave from another plan for the open plan. A refusal resolves (`ok: false`).
-   * Queued like `apply`.
+   * Reads another plan's file, or a calendar file of restlos, as leave from another plan for the open plan; `unnamed`
+   * is the plan's name when the calendar has none. A refusal resolves (`ok: false`). Queued like `apply`.
    */
-  otherPlanRead(text: string): Promise<OtherPlanReadOutcome>;
+  otherPlanRead(text: string, unnamed: string): Promise<OtherPlanReadOutcome>;
   /**
    * Adds the last read of another plan as a new source, one undo step labelled with `names`. A refused source rejects
    * with an EngineError whose `edit` is the reason. Queued like `apply`.
@@ -136,6 +145,29 @@ export interface Engine {
    * it was sent, and makes no hint stale.
    */
   snapshot(): Promise<Snapshot>;
+  /**
+   * The events of the calendar file of the plan on screen, with the half-day times in the IANA time zone `zone`.
+   * Rejects without an open plan. Resolves in the order it was sent, and makes no hint stale.
+   */
+  icsEvents(options: IcsEventOptions, halves: IcsHalves, zone: string): Promise<IcsExport>;
+  /**
+   * The events of the calendar file of the source `sourceId` of the plan on screen, for the chosen `months`, with the
+   * half-day times in the IANA time zone `zone`. An unknown source (`unknownSource`), leave from another plan
+   * (`otherPlan`), months whose first comes after their last (`monthsOrder`) and a file whose read-back would give the
+   * source too many entries (`tooManyEvents`) reject with an EngineError whose `sourceExport` is the refusal; a month
+   * that doesn't exist and no open plan reject without it. Resolves in the order it was sent, and makes no hint stale.
+   */
+  sourceIcsEvents(sourceId: string, months: PlanPeriod, halves: IcsHalves, zone: string): Promise<IcsSourceExport>;
+  /**
+   * The leave overview of the plan on screen, with the lines for the `ticked` row ids, or for all rows when `ticked` is
+   * undefined. Rejects without an open plan. Resolves in the order it was sent, and makes no hint stale.
+   */
+  printOverview(ticked: readonly string[] | undefined): Promise<PrintOverview>;
+  /**
+   * The text and the images of the template `id` of the plan on screen, or undefined when the plan has none of that
+   * id. Rejects without an open plan. Resolves in the order it was sent, and makes no hint stale.
+   */
+  template(id: string): Promise<TemplateText | undefined>;
   /** The hint for the changes, or `undefined` when a newer request made it stale. */
   preview(changes: readonly LeaveChange[]): Promise<Hint | undefined>;
   /** Skips the rest of the pending open's check; nothing when no open is pending. */
@@ -231,7 +263,7 @@ const plainNext = (setup: NextSetup): NextSetup => {
   };
 };
 
-type Answered = PlanState | Moved | Hint | OpenOutcome | Written | PlanIdentity | Snapshot | SetupData | NextFile | SettingsCheck | IcsReadOutcome | OtherPlanReadOutcome;
+type Answered = TemplateText | undefined | PlanState | Moved | Hint | OpenOutcome | Written | PlanIdentity | Snapshot | IcsExport | IcsSourceExport | PrintOverview | SetupData | NextFile | SettingsCheck | IcsReadOutcome | OtherPlanReadOutcome;
 
 interface Pending {
   readonly id: number;
@@ -258,18 +290,20 @@ interface WaitingPreview {
 const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
 
 /**
- * A request the worker answered with `failed`; `reason` when it refused to build a file, and `edit` when it refused
- * an edit, for the page to name.
+ * A request the worker answered with `failed`; `reason` when it refused to build a file, `edit` when it refused an
+ * edit, and `sourceExport` when it refused a source's calendar file, for the page to name.
  */
 export class EngineError extends Error {
   readonly reason: BuildFailure | undefined;
   readonly edit: EditFailure | undefined;
+  readonly sourceExport: SourceExportRefusal | undefined;
 
-  constructor(message: string, reason: BuildFailure | undefined, edit?: EditFailure) {
+  constructor(message: string, reason: BuildFailure | undefined, edit?: EditFailure, sourceExport?: SourceExportRefusal) {
     super(message);
     this.name = "EngineError";
     this.reason = reason;
     this.edit = edit;
+    this.sourceExport = sourceExport;
   }
 }
 
@@ -283,7 +317,7 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
   /** The requests sent and not yet resolved, in send order. */
   const pending: Pending[] = [];
   let nextId = 1;
-  /** The id of the newest request other than a preview, a `snapshot` and a `fingerprint`; older hints are stale. */
+  /** The id of the newest request other than a preview and the requests that only read the plan; older hints are stale. */
   let newestState = 0;
   let previewInFlight: number | undefined;
   let waiting: WaitingPreview | undefined;
@@ -310,6 +344,14 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
       case "snapshot":
         entry.resolve(answer.snapshot);
         break;
+      case "icsEvents":
+      case "sourceIcsEvents":
+      case "printOverview":
+        entry.resolve(answer.made);
+        break;
+      case "template":
+        entry.resolve(answer.template);
+        break;
       case "setupData":
         entry.resolve(answer.data);
         break;
@@ -317,16 +359,16 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
         entry.resolve({ outside: answer.outside, offUnit: answer.offUnit, offUnitCount: answer.offUnitCount, freeDays: answer.freeDays });
         break;
       case "icsRead": {
-        const { calendarName, groups, skipped } = answer;
-        entry.resolve({ ok: true, ...(calendarName === undefined ? {} : { calendarName }), groups, skipped });
+        const { calendarName, own, groups, skipped } = answer;
+        entry.resolve({ ok: true, ...(calendarName === undefined ? {} : { calendarName }), ...(own === true ? { own } : {}), groups, skipped });
         break;
       }
       case "icsRefused":
         entry.resolve({ ok: false, refusal: answer.refusal });
         break;
       case "otherPlanRead": {
-        const { plan, period, notices, days, existing } = answer;
-        entry.resolve({ ok: true, plan, period, notices, days, ...(existing === undefined ? {} : { existing }) });
+        const { plan, period, notices, days, existing, changed } = answer;
+        entry.resolve({ ok: true, plan, period, notices, days, ...(existing === undefined ? {} : { existing }), ...(changed === undefined ? {} : { changed }) });
         break;
       }
       case "otherPlanRefused":
@@ -347,7 +389,7 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
         if (entry.plan === true) ruleSetKept = true;
         // A failed create cleared the worker before it built, so another open or create may follow.
         if (entry.create === true) opened = false;
-        entry.reject(new EngineError(answer.message, answer.reason, answer.edit));
+        entry.reject(new EngineError(answer.message, answer.reason, answer.edit, answer.sourceExport));
         break;
     }
   };
@@ -451,10 +493,10 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
   };
 
   return {
-    open: (text, example, onProgress, unsaved = false) => {
+    open: (text, example, onProgress, as = "saved") => {
       if (opened && !stopped) return Promise.reject(new Error("This engine has already opened a file"));
       opened = true;
-      return request<OpenOutcome>((id) => ({ id, type: "open", text, example, unsaved }), onProgress);
+      return request<OpenOutcome>((id) => ({ id, type: "open", text, example, as }), onProgress);
     },
     setupData: () => request<SetupData>((id) => ({ id, type: "setupData" })),
     create: (setup) => {
@@ -498,7 +540,7 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
       };
       return request<PlanState>((id) => ({ id, type: "icsAdd", ...copy }));
     },
-    otherPlanRead: (text) => request<OtherPlanReadOutcome>((id) => ({ id, type: "otherPlanRead", text })),
+    otherPlanRead: (text, unnamed) => request<OtherPlanReadOutcome>((id) => ({ id, type: "otherPlanRead", text, unnamed })),
     otherPlanAdd: (setup, names) => {
       const copy = {
         setup: { name: setup.name, color: "slot" in setup.color ? { slot: setup.color.slot } : { rgb: setup.color.rgb } },
@@ -516,6 +558,24 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
     saved: (token) => request<PlanState>((id) => ({ id, type: "saved", token })),
     fingerprint: () => read<PlanIdentity>((id) => ({ id, type: "fingerprint" })),
     snapshot: () => read<Snapshot>((id) => ({ id, type: "snapshot" })),
+    icsEvents: ({ timed, stretches, holidays }, halves, zone) => {
+      const copy = { options: { timed, stretches, holidays }, halves: plainHalves(halves), zone };
+      return read<IcsExport>((id) => ({ id, type: "icsEvents", ...copy }));
+    },
+    sourceIcsEvents: (sourceId, { from, to }, halves, zone) => {
+      const copy = {
+        sourceId,
+        months: { from: { year: from.year, month: from.month }, to: { year: to.year, month: to.month } },
+        halves: plainHalves(halves),
+        zone,
+      };
+      return read<IcsSourceExport>((id) => ({ id, type: "sourceIcsEvents", ...copy }));
+    },
+    printOverview: (ticked) => {
+      const copy = ticked === undefined ? {} : { ticked: [...ticked] };
+      return read<PrintOverview>((id) => ({ id, type: "printOverview", ...copy }));
+    },
+    template: (templateId) => read<TemplateText | undefined>((id) => ({ id, type: "template", templateId })),
     preview: (changes) =>
       new Promise<Hint | undefined>((resolve, reject) => {
         if (stopped) {

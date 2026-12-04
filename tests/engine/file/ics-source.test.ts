@@ -14,6 +14,9 @@ import { readFile } from "../../../src/engine/file/read";
 import type { FileSource, PlanFile } from "../../../src/engine/file/types";
 import { writeFile } from "../../../src/engine/file/write";
 import { readIcs } from "../../../src/import/ical/read";
+import { sourceEvents, type ExportedSource } from "../../../src/engine/export/source-events";
+import { placeSourceEvents } from "../../../src/export/ics/place";
+import { writeIcs } from "../../../src/export/ics/write";
 
 const d = dayFromIso;
 
@@ -155,6 +158,43 @@ describe("sourceFromIcs: entries", () => {
     expect(source.id).toBe("project");
     const file = added(source);
     expect(file.sources[2]!.id).not.toBe("project");
+  });
+});
+
+describe("sourceFromIcs: as exported", () => {
+  it("gives each span and repeat its own share and part, a holiday the rest of the day as required, and refuses a span without them", () => {
+    const span = (from: string, exported?: { take: number; part?: "start" | "end" }): IcsSpan => ({ from: d(from), days: 1, ...(exported === undefined ? {} : { exported }) });
+    const repeat: IcsRepeat = { match: { type: "fixed", month: 12, day: 24 }, validFrom: 2027, except: [], exported: { take: 480 } };
+    const both = group("Kita", [span("2027-03-01", { take: 120, part: "end" }), span("2027-03-02", { take: 240 })], [repeat]);
+    const entries = (type: IcsSourceType) => sourceFromIcs([both], [{ name: "Kita", extent: "exported" }], setup(type)).entries;
+    expect(entries("needed")).toEqual([
+      { date: d("2027-03-01"), name: "Kita", take: 120, part: "end" },
+      { date: d("2027-03-02"), name: "Kita", take: 240 },
+      { match: { type: "fixed", month: 12, day: 24 }, validFrom: 2027, name: "Kita", take: 480 },
+    ]);
+    expect(entries("holiday").map((entry) => ("required" in entry ? entry.required : undefined))).toEqual([360, 240, 0]);
+    expect(entries("info")).toEqual([{ date: d("2027-03-01"), name: "Kita" }, { date: d("2027-03-02"), name: "Kita" }, { match: repeat.match, validFrom: 2027, name: "Kita" }]);
+    const without = group("Ohne", [span("2027-03-01")]);
+    expect(() => sourceFromIcs([without], [{ name: "Ohne", extent: "exported" }], setup("needed"))).toThrow(RangeError);
+  });
+
+  it("gives back the entries of a source's file, for each type with a share, part and repeat", () => {
+    const period = { from: { year: 2027, month: 1 }, to: { year: 2027, month: 12 } };
+    const sources: readonly ExportedSource[] = [
+      { type: "mandatory", entries: [{ date: d("2027-05-14"), take: 240, part: "start" }, { match: { type: "fixed", month: 12, day: 24 }, validFrom: 2027, take: 480 }] },
+      { type: "needed", entries: [{ date: d("2027-03-10"), take: 120, part: "end" }, { date: d("2027-03-11"), take: 360 }] },
+      { type: "holiday", entries: [{ date: d("2027-06-11"), required: 240, part: "start" }, { date: d("2027-11-02"), required: 0 }, { date: d("2027-11-03"), required: 480 }] },
+    ].map((source) => ({ id: "kita", name: "Kita", color: { slot: "accent-1" }, visible: true, ...source }) as ExportedSource);
+    for (const source of sources) {
+      const placed = placeSourceEvents({ planId: "p", sourceId: "kita" }, sourceEvents(source, period, period).events, DEFAULT_HALVES, "Europe/Berlin");
+      const text = writeIcs({ source: source.type, name: "Kita", stamp: "20270101T000000Z", zone: "Europe/Berlin", events: placed.map((event, i) => ({ placed: event, title: "Kita", uid: String(i) })) });
+      const read = readIcs(text, { zone: "Europe/Berlin", range: period, halves: DEFAULT_HALVES });
+      if (!read.ok) throw new Error("not read");
+      const back = sourceFromIcs(read.groups, [{ name: "Kita", extent: "exported" }], setup(source.type));
+      const strip = (entries: readonly object[]) => entries.map((entry) => JSON.stringify(Object.fromEntries(Object.entries(entry).filter(([key]) => key !== "name")))).sort();
+      expect(strip(back.entries)).toEqual(strip(source.entries));
+      added(back);
+    }
   });
 });
 

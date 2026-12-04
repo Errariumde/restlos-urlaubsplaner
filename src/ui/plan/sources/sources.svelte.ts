@@ -13,7 +13,10 @@ import type { SourceMeta } from "../../worker/protocol.ts";
 import type { SourceResult } from "./results.ts";
 
 /** A control of a row that takes the focus. */
-export type RowControl = "visible" | "edit" | "up" | "down" | "cancel" | "name";
+export type RowControl = "visible" | "edit" | "up" | "down" | "cancel" | "name" | "export";
+
+/** The dialog's pages: the list, the iCal import, another plan's leave, and a source's export. */
+export type SourcesPageName = "list" | "ics" | "other" | "export";
 
 /**
  * Where the focus goes once the dialog has updated: a row's control, the first add button, the add button of
@@ -45,6 +48,12 @@ export interface PickedFile {
   text(): Promise<string>;
 }
 
+/** A button right after the refusal, which offers the way that fits the file refused. */
+export interface RefusalAction {
+  readonly label: string;
+  readonly run: () => void;
+}
+
 /** Why the name field shows an error: no name, or a name over `LIMITS.shortText`. */
 export type NameError = "empty" | "long";
 
@@ -70,8 +79,8 @@ interface Opening {
 export class SourcesPage {
   readonly #deps: SourcesDeps;
 
-  /** The dialog's page; the iCal import and another plan's page come with their add buttons. */
-  page = $state<"list" | "ics" | "other">("list");
+  /** The dialog's page; the iCal import and another plan's page come with their add buttons, the export with a row's action. */
+  page = $state<SourcesPageName>("list");
   /** The id of the open row; one at a time. */
   openRow = $state<string | undefined>();
   /** The open row shows its remove confirmation. */
@@ -85,6 +94,8 @@ export class SourcesPage {
   refusal = $state<string | undefined>();
   /** Lines under the refusal, such as what a file without events held. */
   refusalDetails = $state.raw<readonly string[]>([]);
+  /** The button right after the refusal, such as "Aus iCal-Datei…" for a calendar that isn't a leave export. */
+  refusalAction = $state.raw<RefusalAction | undefined>();
   /** Where the focus goes next; the dialog moves it once the page updated, then clears it. */
   focus = $state.raw<FocusTarget | undefined>();
   /** A picked file is being read: the whole add area is unavailable until the read answers. */
@@ -143,6 +154,7 @@ export class SourcesPage {
     this.live = "";
     this.refusal = undefined;
     this.refusalDetails = [];
+    this.refusalAction = undefined;
     this.focus = undefined;
     this.picking = false;
     this.#ticket++;
@@ -195,10 +207,11 @@ export class SourcesPage {
     if (this.counts(ticket)) this.picking = false;
   }
 
-  /** Shows `text` at the top of the page, with `details` under it, and the focus on it. */
-  refuse(text: string, details: readonly string[] = []): void {
+  /** Shows `text` at the top of the page, with `details` under it and `action` after it, and the focus on it. */
+  refuse(text: string, details: readonly string[] = [], action?: RefusalAction): void {
     this.refusal = text;
     this.refusalDetails = details;
+    this.refusalAction = action;
     this.focus = "refusal";
   }
 
@@ -206,12 +219,13 @@ export class SourcesPage {
    * Shows another page of the dialog; the refusal, the live line and the "Plan angelegt" paragraph of the page before
    * go. The last result stays for the close.
    */
-  show(page: "list" | "ics" | "other"): void {
+  show(page: SourcesPageName): void {
     this.page = page;
     this.created = undefined;
     this.live = "";
     this.refusal = undefined;
     this.refusalDetails = [];
+    this.refusalAction = undefined;
   }
 
   /** "Bearbeiten": opens the row and closes any other, or closes it. */

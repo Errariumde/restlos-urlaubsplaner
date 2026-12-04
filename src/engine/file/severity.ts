@@ -18,6 +18,7 @@ export const SEVERITY: Readonly<Record<Code, Severity>> = {
   textTooLong: "error",
   sourceTooLarge: "error",
   templateTooLarge: "error",
+  imageDropped: "error",
   unknownReference: "error",
   unknownLocalRule: "error",
   personalSourceInRuleSet: "error",

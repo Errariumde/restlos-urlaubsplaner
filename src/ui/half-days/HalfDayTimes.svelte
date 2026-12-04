@@ -10,10 +10,11 @@ SPDX-License-Identifier: EUPL-1.2
   import type { HalfFields, TimeErrors } from "./half-times.svelte.ts";
   import { HALF_FIELDS, type HalfField } from "./half-times.ts";
 
-  // "Halbtagszeiten" of the iCal import page (docs/dev/en/reference/calendar-sources.md, "Half-day times") and of the
-  // settings dialog (docs/dev/en/reference/settings.md, "Half-day times"): four native time fields, each committed on
-  // `change`, the line of the times that apply, the hint and "Standardzeiten". The fields' step sets only the spinner's
-  // increment; any whole minute counts, so the browser's step validity is ignored.
+  // "Halbtagszeiten" of the iCal import page (docs/dev/en/reference/calendar-sources.md, "Half-day times"), of the settings
+  // dialog (docs/dev/en/reference/settings.md, "Half-day times") and of the dialog of the calendar file
+  // (docs/dev/en/reference/calendar-file.md, "The dialog"): four native time fields, each committed on `change`, the
+  // line of the times that apply, the hint and "Standardzeiten". The fields' step sets only the spinner's increment;
+  // any whole minute counts, so the browser's step validity is ignored.
 
   interface Props {
     fields: HalfFields;

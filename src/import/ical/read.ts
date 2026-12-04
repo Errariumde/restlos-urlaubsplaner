@@ -13,8 +13,9 @@ import { computationWindow } from "../../engine/counting/plan";
 import { dayFromYmd, daysInMonth, MAX_DAY, MAX_YEAR, MIN_DAY, MIN_YEAR, ymdFromDay } from "../../engine/days";
 import type { DayNumber } from "../../engine/days";
 import { DEFAULT_HALVES } from "../../engine/file/ics";
-import type { IcsGroup, IcsHalves, IcsOptions, IcsRead, IcsSkip, IcsSkipReason } from "../../engine/file/ics";
+import type { IcsExported, IcsGroup, IcsHalves, IcsOptions, IcsRead, IcsSkip, IcsSkipReason } from "../../engine/file/ics";
 import { LIMITS, utf8Length } from "../../engine/file/limits";
+import { parseWeight } from "../../engine/weight";
 import { expandRepeat, seriesConversionEnd, stopOf } from "./expand";
 import type { Expanding, Kept, Repeating } from "./expand";
 import { keep, later, MINUTES_PER_DAY, placeTimed, pointOf, valueOf, ZONE_MARGIN_DAYS } from "./place";
@@ -41,6 +42,12 @@ interface Timed {
   readonly end: TimedEnd;
 }
 
+/** What one event gives its group, with the share and part its source's file wrote on it, if any. */
+interface Item {
+  readonly kept: Kept;
+  readonly exported: IcsExported | undefined;
+}
+
 const single = ({ span, timed }: Placed): Kept => ({ spans: [span], repeats: [], timed, expanded: false, first: span.from, last: span.from + span.days - 1 });
 
 const refused = (refusal: "tooLarge" | "tooManyEvents" | "notIcs"): IcsRead => ({ ok: false, refusal });
@@ -59,7 +66,16 @@ export function readIcs(text: string, options: IcsOptions): IcsRead {
 
   const registered = new Map<string, Timezone | undefined>();
   try {
-    const events = calendars.flatMap((calendar) => calendar.getAllSubcomponents("vevent"));
+    const events: Component[] = [];
+    /** The events of the calendars of a calendar source's file. */
+    const fromSource = new Set<Component>();
+    for (const calendar of calendars) {
+      const source = calendar.hasProperty("x-restlos-source");
+      for (const event of calendar.getAllSubcomponents("vevent")) {
+        events.push(event);
+        if (source) fromSource.add(event);
+      }
+    }
     if (events.length > LIMITS.icsEvents) return refused("tooManyEvents");
     const read: Read = {
       zone: isKnownZone(options.zone) ? options.zone : "UTC",
@@ -74,7 +90,7 @@ export function readIcs(text: string, options: IcsOptions): IcsRead {
       overrides: overridesOf(events),
       overridden: new Map(),
     };
-    const groups = new Map<string, Kept[]>();
+    const groups = new Map<string, Item[]>();
     const skips = new Map<string, IcsSkip>();
     const skip = (reason: IcsSkipReason, name: string): void => {
       const key = `${reason}\n${name}`;
@@ -84,24 +100,26 @@ export function readIcs(text: string, options: IcsOptions): IcsRead {
       for (const todo of calendar.getAllSubcomponents("vtodo")) skip("todo", nameOf(todo));
       for (const journal of calendar.getAllSubcomponents("vjournal")) skip("journal", nameOf(journal));
     }
-    const record = (name: string, result: Kept | IcsSkipReason): void => {
+    const record = (name: string, result: Kept | IcsSkipReason, exported: IcsExported | undefined): void => {
       if (typeof result === "string") {
         skip(result, name);
         return;
       }
       read.spans += result.spans.length;
       if (read.spans > LIMITS.sourceDays) throw new TooManyEvents("Too many spans");
+      const item = { kept: result, exported };
       const kept = groups.get(name);
-      if (kept === undefined) groups.set(name, [result]);
-      else kept.push(result);
+      if (kept === undefined) groups.set(name, [item]);
+      else kept.push(item);
     };
     // First every event on its clocks as written; then the timed ones and the repeats that are left, through their
     // zones. The first pass gives the latest year a zone converts, so that a zone is expanded before its first
     // conversion and no further.
-    const waiting: { name: string; item: Timed | Repeating }[] = [];
+    const waiting: { name: string; item: Timed | Repeating; exported: IcsExported | undefined }[] = [];
     let latest = MIN_DAY * MINUTES_PER_DAY;
     for (const event of events) {
       const name = nameOf(event);
+      const exported = fromSource.has(event) ? exportedOf(event) : undefined;
       let result: Placed | IcsSkipReason | Timed | Repeating;
       try {
         result = readEvent(event, read);
@@ -109,14 +127,14 @@ export function readIcs(text: string, options: IcsOptions): IcsRead {
         if (error instanceof TooManyEvents) throw error;
         result = "badDate";
       }
-      if (typeof result === "string") record(name, result);
+      if (typeof result === "string") record(name, result, exported);
       else if ("startProperty" in result) {
-        waiting.push({ name, item: result });
+        waiting.push({ name, item: result, exported });
         latest = Math.max(latest, latestWall(result, read));
-      } else record(name, single(result));
+      } else record(name, single(result), exported);
     }
     read.lastYear = ymdFromDay(Math.floor(latest / MINUTES_PER_DAY)).year;
-    for (const { name, item } of waiting) {
+    for (const { name, item, exported } of waiting) {
       let result: Kept | IcsSkipReason;
       try {
         if ("rules" in item) result = expandRepeat(item, read);
@@ -128,12 +146,13 @@ export function readIcs(text: string, options: IcsOptions): IcsRead {
         if (error instanceof TooManyEvents) throw error;
         result = "badDate";
       }
-      record(name, result);
+      record(name, result, exported);
     }
     const calendarName = calendarNameOf(calendars);
     return {
       ok: true,
       ...(calendarName === undefined ? {} : { calendarName }),
+      ...(ownCalendarOf(calendars) === undefined ? {} : { own: true }),
       groups: [...groups].map(([name, kept]) => groupOf(name, kept)).sort((a, b) => a.first - b.first || compare(a.name, b.name)),
       skipped: [...skips.values()].sort((a, b) => SKIP_ORDER.indexOf(a.reason) - SKIP_ORDER.indexOf(b.reason) || compare(a.name, b.name)),
     };
@@ -159,7 +178,7 @@ export function readIcs(text: string, options: IcsOptions): IcsRead {
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The text's `VCALENDAR`s. Throws when ical.js can't parse it. */
-function parse(text: string): Component[] {
+export function parse(text: string): Component[] {
   const jCal: unknown = ICAL.parse(text.startsWith("﻿") ? text.slice(1) : text);
   if (!Array.isArray(jCal)) return [];
   const roots: unknown[] = typeof jCal[0] === "string" ? [jCal] : jCal;
@@ -177,12 +196,33 @@ function textOf(component: Component, property: string): string {
 
 const nameOf = (component: Component): string => textOf(component, "summary");
 
-function calendarNameOf(calendars: readonly Component[]): string | undefined {
+/** A TEXT value of RFC 5545 without its escapes; a backslash before any other character stays. */
+export const unescapeText = (text: string): string =>
+  text.replace(/\\([\\;,nN])/g, (_, char: string) => (char === "n" || char === "N" ? "\n" : char));
+
+/**
+ * The first non-empty `X-WR-CALNAME` of the calendars, unescaped and trimmed. ical.js unescapes it only when the
+ * property says it is TEXT: an `X-` property has no type of its own.
+ */
+export function calendarNameOf(calendars: readonly Component[]): string | undefined {
   for (const calendar of calendars) {
-    const name = textOf(calendar, "x-wr-calname");
-    if (name !== "") return name;
+    try {
+      const property = calendar.getFirstProperty("x-wr-calname");
+      const value: unknown = property?.getFirstValue();
+      if (property === null || typeof value !== "string") continue;
+      const name = (property.type === "text" ? value : unescapeText(value)).trim();
+      if (name !== "") return name;
+    } catch {
+      // A name ical.js can't read is no name.
+    }
   }
   return undefined;
+}
+
+/** The one calendar of the text that holds `X-RESTLOS-PLAN`, a calendar file of restlos; undefined when none or several do. */
+export function ownCalendarOf(calendars: readonly Component[]): Component | undefined {
+  const own = calendars.filter((calendar) => calendar.hasProperty("x-restlos-plan"));
+  return own.length === 1 ? own[0] : undefined;
 }
 
 function validHalves(halves: IcsHalves): boolean {
@@ -402,7 +442,45 @@ function convertTimed(timed: Timed, read: Read): Placed | IcsSkipReason {
   return placeTimed(startPoint, endPoint, read);
 }
 
-function groupOf(name: string, kept: readonly Kept[]): IcsGroup {
+/**
+ * The share and part of an event of a calendar source's file: one `X-RESTLOS-TAKE`, a weight, and at most one
+ * `X-RESTLOS-PART`, `start` or `end` in any case. Undefined when it lacks the share or one of them is malformed.
+ */
+function exportedOf(event: Component): IcsExported | undefined {
+  try {
+    const takes = event.getAllProperties("x-restlos-take");
+    const parts = event.getAllProperties("x-restlos-part");
+    if (takes.length !== 1 || parts.length > 1) return undefined;
+    const value: unknown = takes[0]!.getFirstValue();
+    if (typeof value !== "string") return undefined;
+    const take = parseWeight(value);
+    if (parts.length === 0) return { take };
+    const part: unknown = parts[0]!.getFirstValue();
+    const lower = typeof part === "string" ? part.toLowerCase() : "";
+    return lower === "start" || lower === "end" ? { take, part: lower } : undefined;
+  } catch {
+    // A value that can't be read, or isn't a weight, is no share.
+    return undefined;
+  }
+}
+
+/** The group's `exported`, and its items' spans and repeats with their own, when every item has a share; else the items as they are. */
+function exportedItems(items: readonly Item[]): { readonly kept: readonly Kept[]; readonly exported?: IcsGroup["exported"] } {
+  const marks = items.map((item) => item.exported);
+  if (!marks.every((mark) => mark !== undefined)) return { kept: items.map((item) => item.kept) };
+  const first = marks[0]!;
+  const take = marks.every((mark) => mark.take === first.take) ? first.take : "mixed";
+  const part = marks.every((mark) => mark.part === first.part) ? first.part : "mixed";
+  const kept = items.map(({ kept: one, exported }) => ({
+    ...one,
+    spans: one.spans.map((span) => ({ ...span, exported: exported! })),
+    repeats: one.repeats.map((repeat) => ({ ...repeat, exported: exported! })),
+  }));
+  return { kept, exported: { take, ...(part === undefined ? {} : { part }) } };
+}
+
+function groupOf(name: string, items: readonly Item[]): IcsGroup {
+  const { kept, exported } = exportedItems(items);
   const ordered = [...kept].sort((a, b) => a.first - b.first || a.last - b.last);
   const spans = ordered.flatMap((item) => item.spans).sort((a, b) => a.from - b.from || a.days - b.days);
   const repeats = ordered.flatMap((item) => item.repeats);
@@ -419,6 +497,7 @@ function groupOf(name: string, kept: readonly Kept[]): IcsGroup {
     timed: kept.some((item) => item.timed),
     expanded: kept.some((item) => item.expanded),
     ...(suggested === undefined ? {} : { suggested }),
+    ...(exported === undefined ? {} : { exported }),
   };
 }
 

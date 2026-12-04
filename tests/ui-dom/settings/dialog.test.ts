@@ -89,6 +89,11 @@ function setup(start: Storage = "ready", copies: { readonly keys?: readonly stri
     keysAre: (...now: string[]) => (keys = new Set(now)),
     keysRead: (read: typeof readKeys) => (readKeys = read),
     offAnswers: (answer: typeof turnOff) => (turnOff = answer),
+    /** Another tab set the half-day times. */
+    halvesElsewhere: (halves: Settings["halves"]) => {
+      values = { ...values, halves };
+      dialog.halvesChanged();
+    },
     /** Another tab turned the copies off. */
     offElsewhere: () => {
       values = { ...values, recovery: false };
@@ -136,6 +141,25 @@ describe("a change", () => {
     expect(dialog.live).toBeUndefined();
     expect(dialog.times.errors).toEqual({});
     expect(sent).toEqual([["halves", DEFAULTS.halves]]);
+  });
+});
+
+describe("half-day times set elsewhere", () => {
+  const LATER = { morning: { from: 480, to: 720 }, afternoon: { from: 750, to: 1050 } };
+
+  it("show in the fields", () => {
+    const { dialog, halvesElsewhere, sent } = setup();
+    halvesElsewhere(LATER);
+    expect(dialog.times.fields).toEqual({ morningFrom: "08:00", morningTo: "12:00", afternoonFrom: "12:30", afternoonTo: "17:30" });
+    expect(dialog.times.errors).toEqual({});
+    expect(sent).toEqual([]);
+  });
+
+  it("leave an invalid entry as it is", () => {
+    const { dialog, halvesElsewhere } = setup();
+    dialog.setTime("morningTo", "");
+    halvesElsewhere(LATER);
+    expect(dialog.times.fields).toEqual({ morningFrom: "08:00", morningTo: "", afternoonFrom: "12:30", afternoonTo: "16:30" });
   });
 });
 

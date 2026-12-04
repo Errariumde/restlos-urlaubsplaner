@@ -4,7 +4,7 @@
 // The page's settings, copies and download as a `SettingsDialogState` takes them: for the settings dialog, and for the
 // start screen's question before the recovery copies are turned off.
 import { pageDownload } from "../files/scopes.ts";
-import { download } from "../files/writing.ts";
+import { download, JSON_TYPE } from "../files/writing.ts";
 import { i18n } from "../i18n/i18n.svelte.ts";
 import { textLanguage } from "../i18n/locale.ts";
 import type { Copies } from "../recovery/copies.ts";
@@ -45,7 +45,7 @@ export function settingsDialogState(refusalFocused: () => boolean): SettingsDial
       if (values.language !== undefined) i18n.override = undefined;
       settings.setAll(values);
     },
-    download: (text) => download(pageDownload, text, SETTINGS_FILE_NAME),
+    download: (text) => download(pageDownload, text, SETTINGS_FILE_NAME, JSON_TYPE),
     frame: (run) => requestAnimationFrame(run),
     now: () => performance.now(),
     copies: copiesState,

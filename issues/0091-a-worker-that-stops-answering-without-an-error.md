@@ -20,6 +20,7 @@ When the engine worker stops answering and no `error` event comes, the page does
 ## Context
 
 - Seen on 2026-11-24 by calling `terminate()` on the plan's worker from outside the app. No browser was seen doing this by itself.
+- The dialog of the calendar file (`src/ui/export/IcsDialog.svelte`) stays busy for good then: after `terminate()` with the dialog open, a change of a choice such as "Feiertage mit exportieren" leaves the preview at its old text with `aria-busy="true"` (still after 4 s), no alert shows, and "Exportieren" does nothing visible. Seen on 2026-11-26 in Chromium, Firefox and WebKit.
 - A worker that dies with an `error` event is handled (`engineError` in `src/ui/state/app.svelte.ts`; `docs/dev/en/reference/architecture.md`, "Worker").
 
 ## Acceptance criteria

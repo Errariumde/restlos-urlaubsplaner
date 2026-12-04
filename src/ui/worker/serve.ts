@@ -4,7 +4,7 @@
 // The engine worker's message loop (docs/dev/en/reference/architecture.md, "Worker"). An open reads the file,
 // then checks it in slices that yield to the worker's event loop, so a skip arrives between rules. Pure: the
 // clock and the posting come from engine-worker.ts, and the tests pass fakes.
-import type { Request, Response } from "./protocol.ts";
+import type { OpenedAs, Request, Response } from "./protocol.ts";
 import { respond, type Session } from "./session.ts";
 
 /** How long one slice of the check runs before it yields. */
@@ -63,10 +63,10 @@ export function serve(session: Session, post: (response: Response) => void, cloc
     }
   };
 
-  const open = (id: number, text: string, example: boolean, unsaved: boolean): void => {
+  const open = (id: number, text: string, example: boolean, as: OpenedAs): void => {
     running = undefined;
     try {
-      const read = session.read(text, example, unsaved);
+      const read = session.read(text, example, as);
       if ("refused" in read) {
         post({ id, type: "refused", refusal: read.refused });
         return;
@@ -83,7 +83,7 @@ export function serve(session: Session, post: (response: Response) => void, cloc
   return (request) => {
     switch (request.type) {
       case "open":
-        open(request.id, request.text, request.example, request.unsaved);
+        open(request.id, request.text, request.example, request.as);
         return;
       case "skip":
         if (running?.id === request.id) running.skipped = true;

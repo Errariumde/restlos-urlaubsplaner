@@ -179,17 +179,19 @@ SPDX-License-Identifier: EUPL-1.2
   /**
    * Escape: the owner decides, and closes the dialog by setting `open` to false. A `cancel` event that bubbles up from
    * an element inside, such as a file input's when its picker closes without a file, is no Escape and leaves the
-   * dialog alone.
+   * dialog alone. A `cancel` the page can't prevent comes before a close the browser forces: `handleClose` asks the
+   * owner then, once.
    */
   function handleCancel(event: Event): void {
     if (event.target !== event.currentTarget) return;
+    if (!event.cancelable) return;
     event.preventDefault();
     onescape();
   }
 
   /**
-   * A close this component didn't make while `open` is still true came from the browser: Chromium closes the
-   * dialog on a second Escape without a click or key in between, and doesn't let the page prevent it.
+   * A close this component didn't make while `open` is still true came from the browser: Chromium and the Firefox ESR
+   * close the dialog on a second Escape without a click or key in between, after a `cancel` the page can't prevent.
    */
   function handleClose(): void {
     const ours = closing;

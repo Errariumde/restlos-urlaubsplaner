@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
+import type { PlanPeriod } from "../../engine/counting/types.ts";
+
 /** The longest base of a file name, in code points. */
 const MAX_BASE = 100;
 
@@ -36,13 +38,18 @@ function leading(text: string, max: number, maxBytes: number): string {
 
 /**
  * Reduces a text to a base name that every file system takes: NFC, letters, marks, decimal digits,
- * space, `-`, `_`, `.`, `(` and `)` kept, anything else a `-`; runs of spaces and of `-` collapsed;
+ * space, `-`, `_`, `.`, `(` and `)` kept, anything else a `-` together with the marks and format
+ * characters that follow it, such as an emoji's variation selector; marks without a letter or digit
+ * before them dropped; runs of spaces and of `-` collapsed;
  * edges of dots, spaces and `-` cut; at most 100 code points and 200 UTF-8 bytes, cut at whole code
  * points, with the edges cut again; "" when nothing is left; and a Windows device name gets
  * `_` appended.
  */
 export function usableBase(raw: string): string {
-  const kept = raw.normalize("NFC").replace(/[^\p{L}\p{M}\p{Nd} \-_.()]/gu, "-");
+  const kept = raw
+    .normalize("NFC")
+    .replace(/[^\p{L}\p{M}\p{Nd} \-_.()][\p{M}\p{Cf}]*/gu, "-")
+    .replace(/(^|[ \-_.()])\p{M}+/gu, "$1");
   let base = trimEdges(kept.replace(/ {2,}/gu, " ").replace(/-{2,}/gu, "-"));
   base = trimEdges(leading(base, MAX_BASE, MAX_BASE_BYTES));
   if (base === "") return "";
@@ -57,6 +64,9 @@ export function safeBase(raw: string): string {
   const base = usableBase(raw);
   return base === "" ? FALLBACK : base;
 }
+
+/** The calendar years of the period in a name, with `dash` between two: "2027", "2027-2028". */
+export const fileYears = ({ from, to }: PlanPeriod, dash: string): string => (from.year === to.year ? String(from.year) : `${String(from.year)}${dash}${String(to.year)}`);
 
 /**
  * The safe base of an opened or saved file's name, without `.json`, a browser's copy suffix such

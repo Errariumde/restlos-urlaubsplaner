@@ -11,6 +11,7 @@ SPDX-License-Identifier: EUPL-1.2
   import Popover from "../controls/Popover.svelte";
   import Segmented from "../controls/Segmented.svelte";
   import Sheet from "../controls/Sheet.svelte";
+  import { exportCommands } from "../export/commands.svelte.ts";
   import { fileCommands } from "../files/commands.svelte.ts";
   import { formatTime } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
@@ -124,6 +125,8 @@ SPDX-License-Identifier: EUPL-1.2
   const newFromMenu = (): void => fromMenu((opener) => fileCommands.newPlan(opener));
   const openFromMenu = (): void => fromMenu((opener) => fileCommands.openButton(opener));
   const saveAsFromMenu = (): void => fromMenu((opener) => fileCommands.saveAs(opener));
+  const exportIcsFromMenu = (): void => fromMenu((opener) => exportCommands.openIcs(opener));
+  const printFromMenu = (): void => fromMenu((opener) => exportCommands.openPrint(opener));
   const closeFromMenu = (): void => fromMenu((opener) => fileCommands.close(opener));
   const planSettingsFromMenu = (): void => fromMenu((opener) => planCommands.openSettings(opener), planButton);
   const sourcesFromMenu = (): void => fromMenu((opener) => planCommands.openSources(opener), planButton);
@@ -179,6 +182,8 @@ SPDX-License-Identifier: EUPL-1.2
     <Button onclick={newFromMenu}>{i18n.t("toolbar.newPlan")}</Button>
     <Button icon="open" onclick={openFromMenu}>{i18n.t("toolbar.open")}</Button>
     <Button onclick={saveAsFromMenu}>{i18n.t("toolbar.saveAs")}</Button>
+    <Button onclick={exportIcsFromMenu}>{i18n.t("toolbar.exportIcs")}</Button>
+    <Button onclick={printFromMenu}>{i18n.t("toolbar.print")}</Button>
     <Button onclick={closeFromMenu}>{i18n.t("toolbar.close")}</Button>
     <!-- The plan's commands, apart from the file commands above them. -->
     <div class="apart">
@@ -195,6 +200,8 @@ SPDX-License-Identifier: EUPL-1.2
   <div class="menu">
     <Button onclick={newFromMenu}>{i18n.t("toolbar.newPlan")}</Button>
     <Button onclick={saveAsFromMenu}>{i18n.t("toolbar.saveAs")}</Button>
+    <Button onclick={exportIcsFromMenu}>{i18n.t("toolbar.exportIcs")}</Button>
+    <Button onclick={printFromMenu}>{i18n.t("toolbar.print")}</Button>
     <Button onclick={closeFromMenu}>{i18n.t("toolbar.close")}</Button>
     {@render settingsEntry()}
   </div>

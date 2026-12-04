@@ -65,7 +65,7 @@ const codes = (response: Response | undefined): string[] =>
 describe("serve", () => {
   it("answers an open with progress, then opened", () => {
     const { handle, posted, drain } = setUp();
-    handle({ id: 1, type: "open", text: withRules([onceRule("a", "2027-03-01"), onceRule("b", "2027-03-02"), onceRule("c", "2027-03-03")]), example: false, unsaved: false });
+    handle({ id: 1, type: "open", text: withRules([onceRule("a", "2027-03-01"), onceRule("b", "2027-03-02"), onceRule("c", "2027-03-03")]), example: false, as: "saved" });
     drain();
     expect(posted.slice(0, 3)).toEqual([
       { id: 1, type: "progress", done: 0, total: 3 },
@@ -79,7 +79,7 @@ describe("serve", () => {
   it("posts no progress for a file without rules", () => {
     const { handle, posted, drain } = setUp();
     // The bundled example has day rules, so the smallest plan file stands for a file without any.
-    handle({ id: 1, type: "open", text: planFile(), example: false, unsaved: false });
+    handle({ id: 1, type: "open", text: planFile(), example: false, as: "saved" });
     drain();
     expect(posted.map((r) => r.type)).toEqual(["opened"]);
   });
@@ -88,7 +88,7 @@ describe("serve", () => {
     const { handle, posted, drain } = setUp();
     const start = dayFromYmd(2020, 1, 1);
     const rules = Array.from({ length: 1000 }, (_, i) => onceRule(`r${String(i)}`, isoFromDay(start + i)));
-    handle({ id: 1, type: "open", text: withRules(rules), example: false, unsaved: false });
+    handle({ id: 1, type: "open", text: withRules(rules), example: false, as: "saved" });
     drain();
     const done = posted.flatMap((r) => (r.type === "progress" ? [r.done] : []));
     expect(done.length).toBeGreaterThan(1);
@@ -99,7 +99,7 @@ describe("serve", () => {
 
   it("opens without hints when a skip comes between slices", () => {
     const { handle, posted, step, drain } = setUp();
-    handle({ id: 7, type: "open", text: withRules([onceRule("a", "2027-03-01"), onceRule("b", "2027-03-02"), oldClosure]), example: false, unsaved: false });
+    handle({ id: 7, type: "open", text: withRules([onceRule("a", "2027-03-01"), onceRule("b", "2027-03-02"), oldClosure]), example: false, as: "saved" });
     // The first slice ran with the open; the skip comes before the second one.
     handle({ id: 7, type: "skip" });
     expect(step()).toBe(true);
@@ -113,7 +113,7 @@ describe("serve", () => {
   it("ignores a skip for another open or after opened", () => {
     const { handle, posted, drain } = setUp();
     const text = withRules([onceRule("a", "2027-03-01"), oldClosure]);
-    handle({ id: 1, type: "open", text, example: false, unsaved: false });
+    handle({ id: 1, type: "open", text, example: false, as: "saved" });
     handle({ id: 99, type: "skip" });
     drain();
     expect(codes(posted.at(-1))).toEqual(["neverApplies"]);
@@ -122,7 +122,7 @@ describe("serve", () => {
     drain();
     expect(posted).toHaveLength(count);
     // A later open is not skipped by the earlier skip.
-    handle({ id: 2, type: "open", text, example: false, unsaved: false });
+    handle({ id: 2, type: "open", text, example: false, as: "saved" });
     drain();
     expect(posted.at(-1)).toMatchObject({ id: 2, type: "opened" });
     expect(codes(posted.at(-1))).toEqual(["neverApplies"]);
@@ -130,7 +130,7 @@ describe("serve", () => {
 
   it("answers a refused file and a change request", () => {
     const { handle, posted } = setUp();
-    handle({ id: 1, type: "open", text: "{", example: false, unsaved: false });
+    handle({ id: 1, type: "open", text: "{", example: false, as: "saved" });
     expect(posted).toEqual([{ id: 1, type: "refused", refusal: expect.objectContaining({ code: "notJson" }) as unknown }]);
     handle({ id: 2, type: "undo" });
     expect(posted[1]).toMatchObject({ id: 2, type: "failed" });
@@ -138,7 +138,7 @@ describe("serve", () => {
 
   it("opens an unsaved file as changed", () => {
     const { handle, posted } = setUp();
-    handle({ id: 1, type: "open", text: planFile(), example: false, unsaved: true });
+    handle({ id: 1, type: "open", text: planFile(), example: false, as: "never" });
     expect(posted).toMatchObject([{ id: 1, type: "opened", opened: { kind: "plan", state: { changed: true } } }]);
   });
 
@@ -154,7 +154,7 @@ describe("serve", () => {
 
   it("a create makes a pending open stale", () => {
     const { handle, posted, drain } = setUp();
-    handle({ id: 1, type: "open", text: withRules([onceRule("a", "2027-03-01"), onceRule("b", "2027-03-02")]), example: false, unsaved: false });
+    handle({ id: 1, type: "open", text: withRules([onceRule("a", "2027-03-01"), onceRule("b", "2027-03-02")]), example: false, as: "saved" });
     handle({ id: 2, type: "create", setup: SETUP });
     drain();
     expect(posted.filter((r) => r.type !== "progress")).toMatchObject([{ id: 2, type: "opened" }]);
@@ -163,7 +163,7 @@ describe("serve", () => {
   it("plans from the rule set it opened, once, and a plan makes a pending open stale", () => {
     const personal = { range: SETUP.range, allowance: SETUP.allowance };
     const { handle, posted, drain } = setUp();
-    handle({ id: 1, type: "open", text: minimal({ contract: BAVARIA_CONTRACT }), example: false, unsaved: false });
+    handle({ id: 1, type: "open", text: minimal({ contract: BAVARIA_CONTRACT }), example: false, as: "saved" });
     drain();
     expect(posted).toMatchObject([{ id: 1, type: "opened", opened: { kind: "ruleSet", ruleSet: { country: "DE", state: "BY" } } }]);
     handle({ id: 2, type: "plan", setup: personal });
@@ -172,7 +172,7 @@ describe("serve", () => {
     expect(posted[2]).toMatchObject({ id: 3, type: "failed" });
 
     const stale = setUp();
-    stale.handle({ id: 1, type: "open", text: withRules([onceRule("a", "2027-03-01"), onceRule("b", "2027-03-02")]), example: false, unsaved: false });
+    stale.handle({ id: 1, type: "open", text: withRules([onceRule("a", "2027-03-01"), onceRule("b", "2027-03-02")]), example: false, as: "saved" });
     stale.handle({ id: 2, type: "plan", setup: personal });
     stale.drain();
     expect(stale.posted.filter((r) => r.type !== "progress")).toMatchObject([{ id: 2, type: "failed" }]);
@@ -185,7 +185,7 @@ describe("serve", () => {
       }
     }
     const { handle, posted } = setUp(new Broken());
-    handle({ id: 3, type: "open", text: example, example: false, unsaved: false });
+    handle({ id: 3, type: "open", text: example, example: false, as: "saved" });
     expect(posted).toEqual([{ id: 3, type: "failed", message: "broken" }]);
   });
 });

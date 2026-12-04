@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// Instants and wall clocks in an IANA time zone, through Intl. The engine has no time zones; this module and the
-// reader around it are the only place that uses Date and Intl for them.
+// Instants and wall clocks in an IANA time zone, through Intl. The engine has no time zones; this module, the
+// reader around it and the calendar file writer (src/export/ics/) are the only place that uses Date and Intl for them.
 
 import type { DayNumber } from "../../engine/days";
 

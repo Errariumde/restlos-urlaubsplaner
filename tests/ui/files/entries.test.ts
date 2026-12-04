@@ -44,9 +44,10 @@ const DATA: Partial<Record<Code, readonly Record<string, string | number | reado
   unknownReference: [{ reference: "betrvg" }],
   textTooLong: [{ limit: 200 }, { limit: 2000 }],
   sourceTooLarge: [{ limit: "entriesPerSource" }, { limit: "exceptPerEntry" }],
-  templateTooLarge: [{ limit: "typBytes" }, { limit: "imageBytes" }, { limit: "templateImageBytes" }],
+  templateTooLarge: [{ limit: "typBytes" }],
   personalSourceInRuleSet: [{ type: "otherPlan" }, { type: "needed" }],
   partSuggested: [{ part: "start" }, { part: "end" }],
+  imageDropped: ["type", "svg", "imageBytes", "templateImageBytes", "key", "unknown"].map((reason) => ({ reason, name: "logo.svg" })),
 };
 
 function entry(code: Code, data?: Record<string, string | number | readonly string[]>): ListedEntry {
@@ -74,6 +75,12 @@ describe("entrySentence", () => {
         for (const data of DATA[code] ?? [undefined]) expectSentence(entrySentence(entry(code, data), i18n(locale)));
       }
     }
+  });
+
+  it.each(LOCALES)("names the dropped image and its reason in %s", (locale) => {
+    const sentences = ["type", "svg", "imageBytes", "templateImageBytes", "key"].map((reason) => entrySentence(entry("imageDropped", { reason, name: "Logo Firma.svg" }), i18n(locale)));
+    for (const sentence of sentences) expect(sentence).toContain("Logo Firma.svg");
+    expect(new Set(sentences).size).toBe(5);
   });
 
   it("names the choices of a missing value", () => {

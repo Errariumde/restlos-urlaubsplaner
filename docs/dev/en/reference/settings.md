@@ -57,8 +57,9 @@ The fieldset has the time fields, the errors and the button "Standardzeiten" ("D
 
 - **Valid times:** once all four are valid on a field's `change`, they apply and are stored.
 - **An invalid time:** its field shows the error, and nothing is stored. Nothing is blocked.
+- **Another tab's times** show in the fields, unless a field has an error; the line shows them in any case.
 - **The line** says which times apply: "Ganzer Tag: {from}–{to}" ("Full day: {from}–{to}", `sources.ics.fullDay`). While a field has an error, it is "Noch nicht alle Zeiten stimmen. Bis dahin gelten {times}." ("Not all times are valid yet. Until then, {times} apply.", `settings.halvesKept`), with all four times (`settings.halvesValue`).
-- **The hint** is "Gelten für den nächsten iCal-Import. Schon importierte Tage ändern sich nicht." ("Used for the next iCal import. Days already imported don't change.", `settings.halvesHint`). The line and the hint describe the fieldset.
+- **The hint** is "Gelten für den nächsten iCal-Import und für Kalenderdateien. Schon importierte Tage ändern sich nicht." ("Used for the next iCal import and for calendar files. Days already imported don't change.", `settings.halvesHint`). The line and the hint describe the fieldset.
 - **The import page** leaves an entry as it is. After "Übernehmen" ("Apply"), the fields show the times that apply.
 - **Closing** drops an invalid entry. The next opening shows the times that apply, in new fields.
 - **"Standardzeiten"** shows while a field differs from the default times. It sets and stores them and moves the focus to "Vormittag von" ("Morning from").

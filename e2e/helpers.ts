@@ -344,12 +344,63 @@ export async function passEventTime(page: Page, ms: number): Promise<void> {
 /** Waits until the next press can't be the second one of a double press (docs/dev/en/reference/calendar-interaction.md, "Double press"). */
 export const afterDoublePress = (page: Page): Promise<void> => page.waitForTimeout(550);
 
+/**
+ * Closes the dialog the way Chromium and the Firefox ESR do on an Escape without a user activation since the last
+ * one: a `cancel` event the page can't prevent, then the close.
+ */
+export async function forceClose(dialog: Locator): Promise<void> {
+  await dialog.evaluate((element: HTMLDialogElement) => {
+    element.dispatchEvent(new Event("cancel", { cancelable: false }));
+    element.close();
+  });
+}
+
 // The specs run in Node; the project has no @types/node.
 declare const Buffer: { from(text: string): unknown };
 
 /** A JSON file for `setInputFiles`, with the given name and text. */
 export function jsonFile(name: string, text: string): { name: string; mimeType: string; buffer: unknown } {
   return { name, mimeType: "application/json", buffer: Buffer.from(text) };
+}
+
+/** A calendar file to pick, with `text`. */
+export function icsFile(name: string, text: string): { name: string; mimeType: string; buffer: unknown } {
+  return { name, mimeType: "text/calendar", buffer: Buffer.from(text) };
+}
+
+/** The id and the name of the plan of the fixtures `urlaub-2028.urlaub.json` (revision 2) and `urlaub-2028-alt.urlaub.json` (revision 1). */
+export const PLAN_2028 = "e2e-urlaub-2028";
+
+/**
+ * A calendar file of restlos for a plan over 2028 as the writer writes it (docs/dev/en/reference/calendar-file.md,
+ * "Format"): an all-day event of a full day of leave for each of `days`. The event of a day in `moved` lies a week
+ * later than its span, as after a move in a calendar. `head` replaces the calendar's own properties.
+ */
+export function ownIcs(
+  name: string,
+  options: { readonly revision?: number; readonly days: readonly string[]; readonly moved?: readonly string[]; readonly head?: readonly string[] },
+): { name: string; mimeType: string; buffer: unknown } {
+  const compact = (iso: string, later = 0): string => {
+    const [year, month, day] = iso.split("-").map(Number) as [number, number, number];
+    return new Date(Date.UTC(year, month - 1, day + later)).toISOString().slice(0, 10).replaceAll("-", "");
+  };
+  const head = options.head ?? ["X-WR-CALNAME:Urlaub 2028", `X-RESTLOS-PLAN:"${PLAN_2028}"`, `X-RESTLOS-REVISION:${String(options.revision ?? 2)}`, "X-RESTLOS-PERIOD:2028-01/2028-12"];
+  const events = options.days.flatMap((iso, index) => {
+    const shift = options.moved?.includes(iso) === true ? 7 : 0;
+    return [
+      "BEGIN:VEVENT",
+      `UID:e2e-${String(index)}@restlos`,
+      "DTSTAMP:20261126T120000Z",
+      `DTSTART;VALUE=DATE:${compact(iso, shift)}`,
+      `DTEND;VALUE=DATE:${compact(iso, shift + 1)}`,
+      "SUMMARY:Urlaub",
+      "TRANSP:OPAQUE",
+      `X-RESTLOS-SPAN:${iso} 0 1 leave`,
+      "END:VEVENT",
+    ];
+  });
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//restlos//restlos-urlaubsplaner//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", ...head, ...events, "END:VCALENDAR"];
+  return icsFile(name, lines.map((line) => `${line}\r\n`).join(""));
 }
 
 /** The text of the example plan, the page's data block. */
@@ -409,6 +460,20 @@ export async function slowWorker(page: Page, options: { messageDelay?: number; s
       }
     };
   }, options);
+}
+
+/** Records the type of each Blob whose URL the page makes from here on, as a download does; returns what reads them. */
+export async function recordDownloadTypes(page: Page): Promise<() => Promise<readonly string[]>> {
+  const types = await page.evaluateHandle(() => {
+    const made: string[] = [];
+    const original = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (blob: Blob | MediaSource): string => {
+      if (blob instanceof Blob) made.push(blob.type);
+      return original(blob);
+    };
+    return made;
+  });
+  return () => types.jsonValue();
 }
 
 /**
@@ -530,7 +595,7 @@ export async function dropFiles(page: Page, files: { name: string; text: string 
 }
 
 /**
- * The text of a download, read in the page through a file input of its own: the specs run without Node's types.
+ * The text of a download, read in the page through a file input of its own: the specs have only the few Node declarations under `tests/`.
  * The input is removed again, so the app's file input stays the only one.
  */
 export async function downloadedText(page: Page, download: Download): Promise<string> {

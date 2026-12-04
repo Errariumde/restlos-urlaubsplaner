@@ -464,7 +464,7 @@ describe("onrecovery", () => {
 });
 
 describe("the channel", () => {
-  it.each(NAMES)("posts %s and applies only the language, the mode, the shortcuts and the recovery copies' switch", async (name) => {
+  it.each(NAMES)("posts %s and applies only the language, the mode, the shortcuts, the recovery copies' switch and the half-day times", async (name) => {
     const a = await loaded(storeOf());
     const storeB = storeOf();
     const b = await loaded(storeB);
@@ -472,7 +472,7 @@ describe("the channel", () => {
     if (name === "recovery") a.adopt(name, false);
     else a.set(name, CHOSEN[name]);
     expect(ends.a.posted).toEqual([{ name, value: CHOSEN[name] }]);
-    expect(b.values).toEqual(["language", "mode", "shortcuts", "recovery"].includes(name) ? { ...DEFAULTS, [name]: CHOSEN[name] } : DEFAULTS);
+    expect(b.values).toEqual(["language", "mode", "shortcuts", "recovery", "halves"].includes(name) ? { ...DEFAULTS, [name]: CHOSEN[name] } : DEFAULTS);
     await settle();
     expect(ends.b.posted).toEqual([]);
     expect(storeB.updates).toEqual([]);
@@ -501,7 +501,7 @@ describe("the channel", () => {
     expect(b.values.language).toBeUndefined();
   });
 
-  it.each([null, 5, "mode", {}, { name: "mode" }, { name: "mode", value: "blue" }, { name: "language", value: "en-XA" }, { name: "language" }, { name: "shortcuts", value: 1 }, { name: "recovery", value: 0 }, { name: "constructor", value: 1 }])(
+  it.each([null, 5, "mode", {}, { name: "mode" }, { name: "mode", value: "blue" }, { name: "language", value: "en-XA" }, { name: "language" }, { name: "shortcuts", value: 1 }, { name: "recovery", value: 0 }, { name: "constructor", value: 1 }, { name: "halves", value: { morning: { from: 720, to: 480 }, afternoon: { from: 750, to: 990 } } }, { name: "halves", value: "08:00" }])(
     "ignores the message %j",
     async (message) => {
       const state = await loaded(storeOf({ language: "de", mode: "dark" }));

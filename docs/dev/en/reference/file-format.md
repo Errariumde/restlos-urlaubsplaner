@@ -83,7 +83,7 @@ Keys in the order the app writes them:
 | Key | Required | Meaning |
 | --- | --- | --- |
 | `id` | yes | That file's `id`. |
-| `name` | yes | A text up to 200 characters, for display: that file's `contract.name`. |
+| `name` | yes | A text up to 200 characters, for display: that file's `contract.name`, or for a [calendar file](calendar-file.md#reading-back) of an `otherPlan` source its calendar's name. |
 | `revision` | yes | That file's `revision` when it was read. |
 
 ## Contract
@@ -241,6 +241,8 @@ In the plan that holds the source, a span is free time that never costs. Mandato
 
 Nothing else of the other plan is stored: no notes, contract or allowance. The import also gives the other plan's period (`period`, its `plan.range`), which the [Kalenderquellen dialog](calendar-sources.md#leave-from-another-plan) names the new source after; the source doesn't store it. Because each plan stores what the other actually charged, a shared day is charged in exactly one plan, also when two plans import each other. The import is refused with the reader's refusal, with `notAPlan` for a rule set, with `selfImport` for a file whose `id` is the current plan's, the plan itself or a copy of it, before anything is computed, and with `limitExceeded` (`entriesPerSource`) when the plan charged more than 2000 spans. For "Update source" it gives notices: `differentPlan` when the file has another `id` than the plan imported before, `olderRevision` when its `revision` is lower than before, and `outdatedCopyOfCurrent` when it contains an older copy of the current plan as a source of its own.
 
+A [calendar file](calendar-file.md) that restlos wrote holds the same spans. `readOwnIcs` reads it back into the same entries and plan reference, with `X-WR-CALNAME` as the name; [Reading back](calendar-file.md#reading-back) has the rules. The worker reads a text that begins with `BEGIN:VCALENDAR` that way, and any other text as a plan file ([Worker](architecture.md#worker)).
+
 ## Templates
 
 `templates` holds at most 20 own PDF templates:
@@ -251,11 +253,11 @@ Nothing else of the other plan is stored: no notes, contract or allowance. The i
 | `origin` | no | Plan files only: the `id` of the rule set the template was copied from. |
 | `name` | yes | Text up to 200 characters. |
 | `api` | yes | Whole number from 1: the version of the template data interface. |
-| `typst` | yes | The Typst versions the template needs (`">=0.13"`), up to 200 characters. |
+| `typst` | yes | The Typst versions the template needs (`">=0.14"`), up to 200 characters. |
 | `typ` | yes | The template's Typst source, at most 512 KB in UTF-8. |
-| `images` | no, `[]` | List of images; at most 1 MB per image and 2 MB per template, decoded. |
+| `images` | no, `[]` | List of images; at most 1 MB per image and 2 MB per template, decoded. An image over a limit drops only itself. |
 
-An image of `images` (a problem in it drops its template):
+An image of `images` (a problem of its shape drops its template):
 
 | Key | Required | Meaning |
 | --- | --- | --- |
@@ -263,7 +265,26 @@ An image of `images` (a problem in it drops its template):
 | `type` | yes | `"image/png"`, `"image/jpeg"` or `"image/svg+xml"`. |
 | `data` | yes | The image in Base64. |
 
-The reader checks only the shape and the limits; what a template contains is defined with the templates. Images go only to Typst or into an `<img>` element; an SVG is never inserted as markup.
+Of the template's text the reader checks only the shape and the size; what a template contains, and how each one is exported on its own as a Typst project, is in [Own templates](typst-export.md#own-templates). Images go only to Typst or into an `<img>` element; an SVG is never inserted as markup.
+
+Each image of a valid shape is decoded once and checked in this order. One that fails a check drops only itself, with the Error `imageDropped` at the image (`dropped` is the image's path) and `data.reason`, and the template is kept with its other images. As with every Error, the open asks before it opens the file without the image, the plan counts as changed until it is saved, and a save writes the file without it:
+
+1. `imageBytes`: it is over 1 MB decoded.
+2. `templateImageBytes`: an image before it took the kept images over 2 MB together, so it and every later image drop.
+3. `key`: its key is the key of an image kept before it, compared ignoring case: `Logo.png` after `logo.png` drops.
+4. `type`: its bytes don't start as its type's do. A PNG starts with the bytes `89 50 4E 47 0D 0A 1A 0A`, a JPEG with `FF D8 FF`. An SVG is UTF-8 text without a NUL whose first tag, after an optional XML declaration, comments and whitespace (space, tab, CR, LF), is `<svg` in lower case, since XML names are case-sensitive; a byte order mark before it fails.
+5. `svg`: an SVG holds, in any case, `<!DOCTYPE`, `<!ENTITY`, an element `image`, `script` or `foreignObject` with or without a namespace prefix (such as `<svg:script`), an `href` or `xlink:href` whose quoted value doesn't start with `#`, a `url(` whose target doesn't start with `#`, an `@import` anywhere, so in a `<style>` element or a `style` attribute too, or a character reference (`&#`) inside a tag or a `<style>` element. A `<!DOCTYPE` where the root should start counts here too.
+6. `templateImageBytes`: it takes the kept images over 2 MB together.
+
+The **key** of an image is what a template names in `rl-image(data, key)` and the file name under `images/` in the project zip ([The library](typst-export.md#the-library)). `imageKey(name)` in `src/engine/file/image-key.ts` makes it from the image's `name`:
+
+1. NFKD, with combining marks removed.
+2. Every character outside `A-Z`, `a-z`, `0-9`, `.`, `_` and `-` becomes `_`, then runs of `_` become one.
+3. Leading `.`, `_` and `-` are removed, the result is cut to 100 characters, and the dots at its end are removed, since Windows strips them from a file name.
+4. A base name (before the first `.`) that is a Windows device name (`con`, `prn`, `aux`, `nul`, `com1` to `com9`, `lpt1` to `lpt9`, in any case) gets a leading `_`, within the 100 characters and again without dots at the end.
+5. Nothing left becomes `image`.
+
+So `Logo Firma.PNG` has the key `Logo_Firma.PNG`, `Ä.png` and `A.png` both `A.png`, `../x.png` `x.png`, `a.png.` `a.png`, `...` `image` and `con.png` `_con.png`. The key of a key is the key itself. A key keeps its case; two images clash when their keys are equal ignoring case, since the zip unpacked on Windows or macOS would put both into one file. The checks of the bytes are `imageProblem` and `decodeBase64` in `src/engine/file/image-check.ts`.
 
 ## Color scheme
 
@@ -432,7 +453,8 @@ Each value is in `subject` only when it is valid itself: an `id` that is a valid
 | `unknownReference` | Error | A rule cites a key that `contract.references` doesn't have (`data.reference`) | the citation dropped, the rule kept |
 | `textTooLong` | Error | A text over its limit (`data.limit`), in a language map at that language's key | an optional text that is only shown (a rule's `label` or `note`, an entry's `name`, `contract.name` and `description`) is dropped alone; a required one drops the part that holds it |
 | `sourceTooLarge` | Error | A source with more than 2000 entries, or one of its entries with more than 400 `except` dates (`data.limit`: `entriesPerSource` or `exceptPerEntry`) | that source dropped |
-| `templateTooLarge` | Error | A `typ` over 512 KB, an image over 1 MB or a template's images over 2 MB together (`data.limit`: `typBytes`, `imageBytes` or `templateImageBytes`) | that template dropped |
+| `templateTooLarge` | Error | A `typ` over 512 KB (`data.limit`: `typBytes`) | that template dropped |
+| `imageDropped` | Error | A template image that fails one of the image checks of [Templates](#templates), at the image (`data.reason`: `imageBytes`, `templateImageBytes`, `key`, `type` or `svg`; `data.name`: the image's `name`) | that image dropped, the template kept |
 | `unknownLocalRule` | Error | An option the holiday data doesn't define for the selected state, for example after a local rule was renamed or removed, or any option in a rule set without `state` | the option dropped |
 | `personalSourceInRuleSet` | Error | An `otherPlan` or `needed` source in a rule set (`data.type`) | that source dropped |
 | `invalidMinUnit` | Warning | `minUnit` present but invalid | `"1/2"` used |
@@ -460,14 +482,14 @@ Every key of an entry is checked, also after a problem, in the order the app wri
 
 What an Error drops (`dropped`) is the entry that holds the value: a rule, reference, source, source entry, template, leave day, override or note, also for a problem inside its `match` or its required texts. The exceptions:
 
-- a problem in an image drops its template;
+- a problem in the shape of an image (a missing or invalid `name`, `type` or `data`, Base64 that isn't valid) drops its template;
 - a problem in the `ruleSet` reference drops `ruleSet`; one in a source's `plan` or `color` drops that source;
 - values that are only shown drop only themselves: an invalid or over-long `label` or `note` of a rule, a rule's `references` that isn't a list, and an invalid or over-long `name` of a source entry;
 - `unknownField` drops only the key itself, and `unknownReference` and a citation that isn't a string only that citation;
 - `contract.region.options` that isn't a map drops `contract.region.options`; one invalid option, and `unknownLocalRule`, drop only that option;
 - an invalid `state` that isn't required (see [Region](#region)) drops `contract.region.state`;
 - an invalid `theme`, `contract.references`, `contract.name` or `description` drops that key, and `contract.rules`, `sources`, `templates`, `plan.days`, `plan.overrides` or `plan.notes` that isn't a list drops that list;
-- `sourceTooLarge` and `personalSourceInRuleSet` drop that source, `templateTooLarge` that template;
+- `sourceTooLarge` and `personalSourceInRuleSet` drop that source, `templateTooLarge` that template, and `imageDropped` only that image;
 - a problem in a required part of the file itself drops the whole file, `""`, and refuses it ([`invalidCore`](#refused)).
 
 An entry that is dropped, and a refused file, report their Errors, not their Warnings and Infos.
@@ -500,7 +522,7 @@ Steps: `checkSteps(file, positions)` gives the same hints in steps, one step per
 | Source days after expanding all entries over the computation window | 50,000 in total | refused (`limitExceeded`) |
 | Plan period | 36 months | refused (`limitExceeded`) |
 | `typ` of one template | 512 KB | that template dropped (`templateTooLarge`) |
-| One image / all images of a template | 1 MB / 2 MB decoded | that template dropped (`templateTooLarge`) |
+| One image / all images of a template | 1 MB / 2 MB decoded | that image dropped (`imageDropped`), the image that goes over 2 MB and every later one |
 | Names, labels, reference titles and versions / descriptions, notes | 200 / 2000 characters | the text dropped, or the entry when the text is required (`textTooLong`) |
 | IDs and reference keys / URLs | 200 / 2000 characters | invalid: that entry dropped (`invalidValue`), an over-long file `id` refused (`invalidCore`) |
 | Settings file | 64 KiB (UTF-8), checked before parsing | refused (`tooLarge` of `readSettings`) |

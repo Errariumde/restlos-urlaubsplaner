@@ -17,7 +17,7 @@ export type RefusalCode =
 /** Codes of what is not loaded; every such report entry says in `dropped` what. */
 export const ERROR_CODES = [
   "unknownField", "missingValue", "invalidValue", "duplicateDate", "duplicateId", "unknownReference",
-  "textTooLong", "sourceTooLarge", "templateTooLarge", "unknownLocalRule", "personalSourceInRuleSet",
+  "textTooLong", "sourceTooLarge", "templateTooLarge", "imageDropped", "unknownLocalRule", "personalSourceInRuleSet",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 /** Codes of what is loaded, changed (Warning) or unchanged (Info). */

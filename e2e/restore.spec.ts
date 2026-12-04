@@ -12,6 +12,7 @@ import {
   exampleText,
   expectNoPageProblems,
   expectNoWarnings,
+  forceClose,
   hintLive,
   jsonFile,
   openApp,
@@ -19,6 +20,7 @@ import {
   openThroughInput,
   passEventTime,
   patientLookUps,
+  recordDownloadTypes,
   slowWorker,
   stopEventTime,
   stubSavePicker,
@@ -760,11 +762,13 @@ test.describe("the list", () => {
       const download = await waiting;
       return [download.suggestedFilename(), await downloadedText(page, download)];
     };
+    const types = await recordDownloadTypes(page);
     expect(await saved("Broken")).toEqual(["restlos-Broken.urlaub.json", "not a plan"]);
     await expect(status(page)).toHaveText("Downloaded as restlos-Broken.urlaub.json. The copy stays until you discard it.");
     await expect(within(page, "Broken", "Save as file")).toBeFocused();
     expect(await saved("Future")).toEqual(["restlos-Future.json", JSON.stringify(NEWER.raw)]);
     expect((await saved("Unnamed copy"))[0]).toBe("restlos-copy.json");
+    expect(await types()).toEqual(["application/json", "application/json", "application/json"]);
     expect(await keys(page)).toEqual(["a", "b", "c"]);
     await within(page, "Future", "Discard").click();
     await expect(discardDialog(page)).toContainText("The copy “Future”, 3 November 2026, 10:59, will be deleted. This can't be undone. What is only in it is lost.");
@@ -1388,7 +1392,7 @@ test.describe("a file of its plan", () => {
       const [key, copy] = await offered(page);
       if (way === "Escape") await page.keyboard.press("Escape");
       else if (way === "Cancel") await button(fileDialog(page), "Cancel").click();
-      else await page.evaluate(() => document.querySelector<HTMLDialogElement>("dialog[open]")!.close());
+      else await forceClose(page.locator("dialog[open]"));
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(title(page)).toHaveText("restlos");
       await expectFree(page, { [key]: copy });
@@ -1522,7 +1526,7 @@ test.describe("a file of its plan", () => {
       await expect(dialog(page)).toContainText("Reading the copy…");
       await expect(button(dialog(page), "Cancel")).toBeFocused();
       if (way === "Escape") await page.keyboard.press("Escape");
-      else await page.evaluate(() => document.querySelector<HTMLDialogElement>("dialog[open]")!.close());
+      else await forceClose(page.locator("dialog[open]"));
       await expect(openFile(page)).toBeFocused();
       expect(await page.evaluate(() => document.querySelector("dialog[open]")?.matches(":modal"))).toBe(true);
       await expectFree(page, { [key]: copy });

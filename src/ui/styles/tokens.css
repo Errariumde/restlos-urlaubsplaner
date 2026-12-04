@@ -94,6 +94,14 @@
     --r-accent-7: light-dark(oklch(50% 0.1 30), oklch(72% 0.1 30));
     --r-accent-8: light-dark(oklch(50% 0.02 250), oklch(75% 0.02 250));
 
+    /* Paper (docs/dev/en/reference/print.md, "Paper"): the print root takes the light value of every role above, and
+       these for the paper, the ink, the grid's lines and the thinner text of days without work, the same in both modes. */
+    --r-print-paper: white;
+    --r-print-ink: black;
+    /* Grey of 40 % and 60 % black. */
+    --r-print-line: oklch(68.3% 0 0);
+    --r-print-muted: oklch(51% 0 0);
+
     /* Scales */
     --space-1: 0.25rem;
     --space-2: 0.5rem;

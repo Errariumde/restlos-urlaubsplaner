@@ -1,0 +1,277 @@
+{
+  "api": 1,
+  "language": "en",
+  "heading": "Leave overview 2027",
+  "period": {
+    "from": {
+      "iso": "2027-01-01",
+      "text": "01/01/2027"
+    },
+    "to": {
+      "iso": "2027-12-31",
+      "text": "31/12/2027"
+    },
+    "text": "Jan – Dec 2027"
+  },
+  "texts": {
+    "sheet.overview.col.from": "From",
+    "sheet.overview.col.to": "To",
+    "sheet.overview.col.days": "Days",
+    "sheet.overview.col.kind": "Kind",
+    "sheet.overview.col.note": "Note",
+    "sheet.overview.col.left": "Left",
+    "sheet.overview.kind.leave": "Leave",
+    "sheet.overview.kind.mandatory": "Mandatory leave",
+    "sheet.overview.sign.name": "Name",
+    "sheet.overview.sign.substitute": "Substitute",
+    "sheet.overview.sign.signature": "Date, signature",
+    "sheet.overview.sign.manager": "Date, manager's signature",
+    "sheet.overview.gap": "not listed",
+    "sheet.overview.footnote": "Only days with required work count; 1 day is a full day of required work. “Left” subtracts all leave up to the end of the row, including leave not listed.",
+    "sheet.mark.leave": "L",
+    "sheet.mark.mandatory": "M",
+    "sheet.mark.otherPlan": "O",
+    "sheet.mark.holiday": "H",
+    "sheet.mark.off": ".",
+    "sheet.legend.off": "Off",
+    "calendar.weekShort": "Wk",
+    "sheet.week.1": "Wk 1",
+    "sheet.week.2": "Wk 2",
+    "sheet.week.3": "Wk 3",
+    "sheet.week.4": "Wk 4",
+    "sheet.week.5": "Wk 5",
+    "sheet.week.6": "Wk 6",
+    "sheet.week.7": "Wk 7",
+    "sheet.week.8": "Wk 8",
+    "sheet.week.9": "Wk 9",
+    "sheet.week.10": "Wk 10",
+    "sheet.week.11": "Wk 11",
+    "sheet.week.12": "Wk 12",
+    "sheet.week.13": "Wk 13",
+    "sheet.week.14": "Wk 14",
+    "sheet.week.15": "Wk 15",
+    "sheet.week.16": "Wk 16",
+    "sheet.week.17": "Wk 17",
+    "sheet.week.18": "Wk 18",
+    "sheet.week.19": "Wk 19",
+    "sheet.week.20": "Wk 20",
+    "sheet.week.21": "Wk 21",
+    "sheet.week.22": "Wk 22",
+    "sheet.week.23": "Wk 23",
+    "sheet.week.24": "Wk 24",
+    "sheet.week.25": "Wk 25",
+    "sheet.week.26": "Wk 26",
+    "sheet.week.27": "Wk 27",
+    "sheet.week.28": "Wk 28",
+    "sheet.week.29": "Wk 29",
+    "sheet.week.30": "Wk 30",
+    "sheet.week.31": "Wk 31",
+    "sheet.week.32": "Wk 32",
+    "sheet.week.33": "Wk 33",
+    "sheet.week.34": "Wk 34",
+    "sheet.week.35": "Wk 35",
+    "sheet.week.36": "Wk 36",
+    "sheet.week.37": "Wk 37",
+    "sheet.week.38": "Wk 38",
+    "sheet.week.39": "Wk 39",
+    "sheet.week.40": "Wk 40",
+    "sheet.week.41": "Wk 41",
+    "sheet.week.42": "Wk 42",
+    "sheet.week.43": "Wk 43",
+    "sheet.week.44": "Wk 44",
+    "sheet.week.45": "Wk 45",
+    "sheet.week.46": "Wk 46",
+    "sheet.week.47": "Wk 47",
+    "sheet.week.48": "Wk 48",
+    "sheet.week.49": "Wk 49",
+    "sheet.week.50": "Wk 50",
+    "sheet.week.51": "Wk 51",
+    "sheet.week.52": "Wk 52",
+    "sheet.week.53": "Wk 53",
+    "sheet.weekday.1": "Mon",
+    "sheet.weekday.2": "Tue",
+    "sheet.weekday.3": "Wed",
+    "sheet.weekday.4": "Thu",
+    "sheet.weekday.5": "Fri",
+    "sheet.weekday.6": "Sat",
+    "sheet.weekday.7": "Sun",
+    "sheet.month.1": "January",
+    "sheet.month.2": "February",
+    "sheet.month.3": "March",
+    "sheet.month.4": "April",
+    "sheet.month.5": "May",
+    "sheet.month.6": "June",
+    "sheet.month.7": "July",
+    "sheet.month.8": "August",
+    "sheet.month.9": "September",
+    "sheet.month.10": "October",
+    "sheet.month.11": "November",
+    "sheet.month.12": "December",
+    "sheet.name.overview": "Leave overview",
+    "sheet.name.band": "Year band",
+    "sheet.name.tiles": "Month tiles",
+    "typ.check.sheet": "This template needs the sheet “{sheet}”. Choose it in restlos under “Print…” and export again.",
+    "typ.check.field": "The data has no field “{path}”. This template needs data version {api}.",
+    "typ.check.api": "This template needs data version {api}. The data has version {data}."
+  },
+  "images": {},
+  "sheet": "overview",
+  "overview": {
+    "name": "",
+    "date": {
+      "iso": "2027-01-01",
+      "text": "01/01/2027"
+    },
+    "stand": "As of 01/01/2027",
+    "signatures": true,
+    "lines": [
+      {
+        "kind": "leave",
+        "from": {
+          "iso": "2027-01-07",
+          "text": "07/01/2027"
+        },
+        "to": {
+          "iso": "2027-01-08",
+          "text": "08/01/2027"
+        },
+        "days": {
+          "units": 960,
+          "text": "2"
+        },
+        "note": "",
+        "left": {
+          "units": 13440,
+          "text": "28"
+        }
+      },
+      {
+        "kind": "leave",
+        "from": {
+          "iso": "2027-03-30",
+          "text": "30/03/2027"
+        },
+        "to": {
+          "iso": "2027-04-02",
+          "text": "02/04/2027"
+        },
+        "days": {
+          "units": 1920,
+          "text": "4"
+        },
+        "note": "",
+        "left": {
+          "units": 11520,
+          "text": "24"
+        }
+      },
+      {
+        "kind": "leave",
+        "from": {
+          "iso": "2027-05-07",
+          "text": "07/05/2027"
+        },
+        "to": {
+          "iso": "2027-05-07",
+          "text": "07/05/2027"
+        },
+        "days": {
+          "units": 480,
+          "text": "1"
+        },
+        "note": "",
+        "left": {
+          "units": 11040,
+          "text": "23"
+        }
+      },
+      {
+        "kind": "leave",
+        "from": {
+          "iso": "2027-05-28",
+          "text": "28/05/2027"
+        },
+        "to": {
+          "iso": "2027-05-28",
+          "text": "28/05/2027"
+        },
+        "days": {
+          "units": 480,
+          "text": "1"
+        },
+        "note": "",
+        "left": {
+          "units": 10560,
+          "text": "22"
+        }
+      },
+      {
+        "kind": "leave",
+        "from": {
+          "iso": "2027-08-02",
+          "text": "02/08/2027"
+        },
+        "to": {
+          "iso": "2027-08-13",
+          "text": "13/08/2027"
+        },
+        "days": {
+          "units": 4800,
+          "text": "10"
+        },
+        "note": "",
+        "left": {
+          "units": 5760,
+          "text": "12"
+        }
+      },
+      {
+        "kind": "mandatory",
+        "from": {
+          "iso": "2027-12-27",
+          "text": "27/12/2027"
+        },
+        "to": {
+          "iso": "2027-12-30",
+          "text": "30/12/2027"
+        },
+        "days": {
+          "units": 1920,
+          "text": "4"
+        },
+        "note": "",
+        "left": {
+          "units": 3840,
+          "text": "8"
+        }
+      }
+    ],
+    "sum": {
+      "leave": {
+        "units": 8640,
+        "text": "18"
+      },
+      "mandatory": {
+        "units": 1920,
+        "text": "4"
+      },
+      "text": "Total: 22 (leave 18, mandatory leave 4)"
+    },
+    "allowance": {
+      "allowance": {
+        "units": 14400,
+        "text": "30"
+      },
+      "planned": {
+        "units": 10560,
+        "text": "22"
+      },
+      "remaining": {
+        "units": 3840,
+        "text": "8"
+      },
+      "over": false,
+      "text": "Allowance 30 · Planned 22 · Left 8 (as planned by me)"
+    }
+  }
+}

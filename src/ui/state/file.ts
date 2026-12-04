@@ -6,7 +6,7 @@
 // The save that runs them, with the worker's commit, is `app.save` (./app.svelte.ts).
 import type { FileHandle } from "../files/opening.ts";
 import { pageDownload, pageSavePicker } from "../files/scopes.ts";
-import { askToWrite, download, hasSavePicker, showSavePicker, writeText } from "../files/writing.ts";
+import { askToWrite, download, hasSavePicker, JSON_TYPE, showSavePicker, writeText } from "../files/writing.ts";
 import { i18n } from "../i18n/i18n.svelte.ts";
 
 /**
@@ -55,6 +55,6 @@ export async function writeOut(handle: FileHandle | undefined, text: string, nam
       console.error(error);
     }
   }
-  download(pageDownload, text, name);
+  download(pageDownload, text, name, JSON_TYPE);
   return { name, downloaded: true };
 }

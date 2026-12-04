@@ -56,7 +56,7 @@ export function entrySentence(entry: ListedEntry, i18n: I18n): string {
     case "sourceTooLarge":
       return t("open.entry.sourceTooLarge", { limit: word(data, "limit") });
     case "templateTooLarge":
-      return t("open.entry.templateTooLarge", { limit: word(data, "limit") });
+      return t("open.entry.templateTooLarge");
     case "unknownReference":
       return t("open.entry.unknownReference", { reference: word(data, "reference") });
     case "unknownLocalRule":
@@ -69,6 +69,8 @@ export function entrySentence(entry: ListedEntry, i18n: I18n): string {
       return t("open.entry.invalidMinUnit");
     case "partSuggested":
       return t("open.entry.partSuggested", { part: word(data, "part") });
+    case "imageDropped":
+      return t("open.entry.imageDropped", { reason: word(data, "reason"), name: word(data, "name") });
     case "notMultipleOfMinUnit":
       return t("open.entry.notMultipleOfMinUnit");
     case "neverApplies":

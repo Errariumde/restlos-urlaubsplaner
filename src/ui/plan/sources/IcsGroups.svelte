@@ -7,9 +7,9 @@ SPDX-License-Identifier: EUPL-1.2
   import Checkbox from "../../controls/Checkbox.svelte";
   import Select from "../../controls/Select.svelte";
   import { i18n } from "../../i18n/i18n.svelte.ts";
-  import type { IcsExtent } from "../../../engine/file/ics.ts";
+  import type { IcsChoiceExtent } from "../../../engine/file/ics-source.ts";
   import type { IcsGroupView } from "../../worker/protocol.ts";
-  import { EXTENTS, type IcsListKind, type IcsPageState } from "./ics-page.svelte.ts";
+  import type { IcsListKind, IcsPageState } from "./ics-page.svelte.ts";
 
   // One list of the iCal import page's groups (docs/dev/en/reference/calendar-sources.md, "iCal import"): "Alle" and
   // "Keine", then a checkbox per group with its lines and, while it is checked and the meaning has one, its extent.
@@ -29,7 +29,13 @@ SPDX-License-Identifier: EUPL-1.2
   const uid = $props.id();
   const headingId = `${uid}-heading`;
 
-  const extentOptions = $derived(EXTENTS.map((extent) => ({ value: extent, label: i18n.t("sources.ics.extentOption", { extent }) })));
+  /** The group's extents as the page offers them, "Wie exportiert" first for a group of a source's file. */
+  function optionsOf(group: IcsGroupView): readonly { value: string; label: string }[] {
+    return ics.extentsOf(group).map((extent) => ({
+      value: extent,
+      label: extent === "exported" ? ics.exportedLabel(group) : i18n.t("sources.ics.extentOption", { extent }),
+    }));
+  }
 </script>
 
 <!-- A group only with its heading: one list has none, and a group without a name says nothing. -->
@@ -64,9 +70,9 @@ SPDX-License-Identifier: EUPL-1.2
             <Select
               label={i18n.t("sources.ics.extent")}
               labelledby="{linesId}-name"
-              options={extentOptions}
+              options={optionsOf(group)}
               value={ics.extentOf(group)}
-              onchange={(value: string) => ics.setExtent(group.name, value as IcsExtent)}
+              onchange={(value: string) => ics.setExtent(group.name, value as IcsChoiceExtent)}
             />
           </div>
         {/if}

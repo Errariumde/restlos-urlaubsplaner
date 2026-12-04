@@ -49,12 +49,14 @@ In the day detail, the leave bar takes the arrow keys, Home, End, Space and Ente
 | --- | --- | --- |
 | Ctrl+O | opens the app's Open dialog, whose button opens the file picker | [File operations, Open dialog](file-operations.md#open-dialog) |
 | Ctrl+S | saves; in the example, saves as an own file | [File operations, Save](file-operations.md#save) |
+| Ctrl+P | the browser's print, which prints the sheet of the view, or with the print dialog open the dialog's sheet | [Print, Mount rules](print.md#mount-rules) |
 
 - Ctrl+O works on the start screen and on the main screen, Ctrl+S on the main screen; both also while the focus is in a field.
-- The browser's own Open and "Save page" never come: both keys are taken over (`preventDefault`) on both screens, also when they do nothing. In the Firefox ESR no "Save page" dialog appears (feasibility test K1, Ctrl+S taken over).
-- While a modal dialog is open, both keys do nothing, and Ctrl+S does nothing on the start screen. The key handler is in `src/ui/files/FileLayer.svelte`.
+- The browser's own Open and "Save page" never come: Ctrl+O and Ctrl+S are taken over (`preventDefault`) on both screens, also when they do nothing. In the Firefox ESR no "Save page" dialog appears (feasibility test K1, Ctrl+S taken over).
+- While a modal dialog is open, Ctrl+O and Ctrl+S do nothing, and Ctrl+S does nothing on the start screen. The key handler is in `src/ui/files/FileLayer.svelte`.
 - Ctrl+S does what the [Save button](controls.md#save-button) does, and nothing while a file opens, a save runs or the prompt over unsaved changes shows.
-- With Shift or Alt they do nothing. A held key acts once.
+- With Shift or Alt, Ctrl+O and Ctrl+S do nothing. A held key acts once.
+- Ctrl+P isn't taken over: the browser prints, and the page mounts the [sheet of the view](print.md#the-sheet-of-the-view) before. With the print dialog open, it prints the [dialog's sheet](print.md#the-dialogs-sheet) instead.
 - **Without a key:** Save as and Close are only in the [File menu](controls.md#file-menu), or in the [More menu](controls.md#more-menu) on the compact toolbar. Open and Save are also buttons.
 
 ## Matching keys

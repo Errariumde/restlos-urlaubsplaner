@@ -1,0 +1,277 @@
+{
+  "api": 1,
+  "language": "de",
+  "heading": "Urlaubsübersicht 2027",
+  "period": {
+    "from": {
+      "iso": "2027-01-01",
+      "text": "01.01.2027"
+    },
+    "to": {
+      "iso": "2027-12-31",
+      "text": "31.12.2027"
+    },
+    "text": "Jan – Dez 2027"
+  },
+  "texts": {
+    "sheet.overview.col.from": "Von",
+    "sheet.overview.col.to": "Bis",
+    "sheet.overview.col.days": "Tage",
+    "sheet.overview.col.kind": "Art",
+    "sheet.overview.col.note": "Hinweis",
+    "sheet.overview.col.left": "Übrig",
+    "sheet.overview.kind.leave": "Urlaub",
+    "sheet.overview.kind.mandatory": "Pflichturlaub",
+    "sheet.overview.sign.name": "Name",
+    "sheet.overview.sign.substitute": "Vertretung",
+    "sheet.overview.sign.signature": "Datum, Unterschrift",
+    "sheet.overview.sign.manager": "Datum, Unterschrift Führungskraft",
+    "sheet.overview.gap": "nicht aufgeführt",
+    "sheet.overview.footnote": "Gezählt werden nur Tage mit Soll; 1 Tag ist ein ganzer Tag Soll. „Übrig“ zieht allen Urlaub bis zum Ende der Zeile ab, auch nicht aufgeführten.",
+    "sheet.mark.leave": "U",
+    "sheet.mark.mandatory": "P",
+    "sheet.mark.otherPlan": "A",
+    "sheet.mark.holiday": "F",
+    "sheet.mark.off": ".",
+    "sheet.legend.off": "Frei",
+    "calendar.weekShort": "KW",
+    "sheet.week.1": "KW 1",
+    "sheet.week.2": "KW 2",
+    "sheet.week.3": "KW 3",
+    "sheet.week.4": "KW 4",
+    "sheet.week.5": "KW 5",
+    "sheet.week.6": "KW 6",
+    "sheet.week.7": "KW 7",
+    "sheet.week.8": "KW 8",
+    "sheet.week.9": "KW 9",
+    "sheet.week.10": "KW 10",
+    "sheet.week.11": "KW 11",
+    "sheet.week.12": "KW 12",
+    "sheet.week.13": "KW 13",
+    "sheet.week.14": "KW 14",
+    "sheet.week.15": "KW 15",
+    "sheet.week.16": "KW 16",
+    "sheet.week.17": "KW 17",
+    "sheet.week.18": "KW 18",
+    "sheet.week.19": "KW 19",
+    "sheet.week.20": "KW 20",
+    "sheet.week.21": "KW 21",
+    "sheet.week.22": "KW 22",
+    "sheet.week.23": "KW 23",
+    "sheet.week.24": "KW 24",
+    "sheet.week.25": "KW 25",
+    "sheet.week.26": "KW 26",
+    "sheet.week.27": "KW 27",
+    "sheet.week.28": "KW 28",
+    "sheet.week.29": "KW 29",
+    "sheet.week.30": "KW 30",
+    "sheet.week.31": "KW 31",
+    "sheet.week.32": "KW 32",
+    "sheet.week.33": "KW 33",
+    "sheet.week.34": "KW 34",
+    "sheet.week.35": "KW 35",
+    "sheet.week.36": "KW 36",
+    "sheet.week.37": "KW 37",
+    "sheet.week.38": "KW 38",
+    "sheet.week.39": "KW 39",
+    "sheet.week.40": "KW 40",
+    "sheet.week.41": "KW 41",
+    "sheet.week.42": "KW 42",
+    "sheet.week.43": "KW 43",
+    "sheet.week.44": "KW 44",
+    "sheet.week.45": "KW 45",
+    "sheet.week.46": "KW 46",
+    "sheet.week.47": "KW 47",
+    "sheet.week.48": "KW 48",
+    "sheet.week.49": "KW 49",
+    "sheet.week.50": "KW 50",
+    "sheet.week.51": "KW 51",
+    "sheet.week.52": "KW 52",
+    "sheet.week.53": "KW 53",
+    "sheet.weekday.1": "Mo",
+    "sheet.weekday.2": "Di",
+    "sheet.weekday.3": "Mi",
+    "sheet.weekday.4": "Do",
+    "sheet.weekday.5": "Fr",
+    "sheet.weekday.6": "Sa",
+    "sheet.weekday.7": "So",
+    "sheet.month.1": "Januar",
+    "sheet.month.2": "Februar",
+    "sheet.month.3": "März",
+    "sheet.month.4": "April",
+    "sheet.month.5": "Mai",
+    "sheet.month.6": "Juni",
+    "sheet.month.7": "Juli",
+    "sheet.month.8": "August",
+    "sheet.month.9": "September",
+    "sheet.month.10": "Oktober",
+    "sheet.month.11": "November",
+    "sheet.month.12": "Dezember",
+    "sheet.name.overview": "Urlaubsübersicht",
+    "sheet.name.band": "Jahresband",
+    "sheet.name.tiles": "Monatskacheln",
+    "typ.check.sheet": "Diese Vorlage braucht das Blatt „{sheet}“. Wähle es in restlos unter „Drucken…“ und exportiere neu.",
+    "typ.check.field": "Die Daten haben kein Feld „{path}“. Diese Vorlage braucht Daten-Version {api}.",
+    "typ.check.api": "Diese Vorlage braucht Daten-Version {api}. Die Daten haben Version {data}."
+  },
+  "images": {},
+  "sheet": "overview",
+  "overview": {
+    "name": "",
+    "date": {
+      "iso": "2027-01-01",
+      "text": "01.01.2027"
+    },
+    "stand": "Stand: 01.01.2027",
+    "signatures": true,
+    "lines": [
+      {
+        "kind": "leave",
+        "from": {
+          "iso": "2027-01-07",
+          "text": "07.01.2027"
+        },
+        "to": {
+          "iso": "2027-01-08",
+          "text": "08.01.2027"
+        },
+        "days": {
+          "units": 960,
+          "text": "2"
+        },
+        "note": "",
+        "left": {
+          "units": 13440,
+          "text": "28"
+        }
+      },
+      {
+        "kind": "leave",
+        "from": {
+          "iso": "2027-03-30",
+          "text": "30.03.2027"
+        },
+        "to": {
+          "iso": "2027-04-02",
+          "text": "02.04.2027"
+        },
+        "days": {
+          "units": 1920,
+          "text": "4"
+        },
+        "note": "",
+        "left": {
+          "units": 11520,
+          "text": "24"
+        }
+      },
+      {
+        "kind": "leave",
+        "from": {
+          "iso": "2027-05-07",
+          "text": "07.05.2027"
+        },
+        "to": {
+          "iso": "2027-05-07",
+          "text": "07.05.2027"
+        },
+        "days": {
+          "units": 480,
+          "text": "1"
+        },
+        "note": "",
+        "left": {
+          "units": 11040,
+          "text": "23"
+        }
+      },
+      {
+        "kind": "leave",
+        "from": {
+          "iso": "2027-05-28",
+          "text": "28.05.2027"
+        },
+        "to": {
+          "iso": "2027-05-28",
+          "text": "28.05.2027"
+        },
+        "days": {
+          "units": 480,
+          "text": "1"
+        },
+        "note": "",
+        "left": {
+          "units": 10560,
+          "text": "22"
+        }
+      },
+      {
+        "kind": "leave",
+        "from": {
+          "iso": "2027-08-02",
+          "text": "02.08.2027"
+        },
+        "to": {
+          "iso": "2027-08-13",
+          "text": "13.08.2027"
+        },
+        "days": {
+          "units": 4800,
+          "text": "10"
+        },
+        "note": "",
+        "left": {
+          "units": 5760,
+          "text": "12"
+        }
+      },
+      {
+        "kind": "mandatory",
+        "from": {
+          "iso": "2027-12-27",
+          "text": "27.12.2027"
+        },
+        "to": {
+          "iso": "2027-12-30",
+          "text": "30.12.2027"
+        },
+        "days": {
+          "units": 1920,
+          "text": "4"
+        },
+        "note": "",
+        "left": {
+          "units": 3840,
+          "text": "8"
+        }
+      }
+    ],
+    "sum": {
+      "leave": {
+        "units": 8640,
+        "text": "18"
+      },
+      "mandatory": {
+        "units": 1920,
+        "text": "4"
+      },
+      "text": "Summe: 22 (Urlaub 18, Pflichturlaub 4)"
+    },
+    "allowance": {
+      "allowance": {
+        "units": 14400,
+        "text": "30"
+      },
+      "planned": {
+        "units": 10560,
+        "text": "22"
+      },
+      "remaining": {
+        "units": 3840,
+        "text": "8"
+      },
+      "over": false,
+      "text": "Kontingent 30 · Geplant 22 · Übrig 8 (laut eigener Planung)"
+    }
+  }
+}

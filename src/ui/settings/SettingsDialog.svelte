@@ -205,6 +205,12 @@ SPDX-License-Identifier: EUPL-1.2
     if (open) untrack(() => page.storageChanged());
   });
 
+  // Half-day times another tab set show in the fields.
+  $effect(() => {
+    void settings.values.halves;
+    if (open) untrack(() => page.halvesChanged());
+  });
+
   const recoveryOn = $derived(settings.values.recovery);
 
   $effect(() => {

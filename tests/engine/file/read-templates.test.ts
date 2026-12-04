@@ -16,11 +16,25 @@ const reportOf = (result: ReturnType<typeof readFile>) => {
   return result.report;
 };
 const template = (extra: Record<string, unknown> = {}) => ({ id: "t1", name: { de: "Kalender", en: "Calendar" }, api: 1, typst: ">=0.13", typ: "#let x = 1", ...extra });
-const png = (bytes: number) => ({ name: "logo.png", type: "image/png", data: "A".repeat((bytes / 3) * 4) });
+/** A PNG of `bytes` bytes, a multiple of 3 from 9: its eight magic bytes, then zeros. */
+const png = (bytes: number, name = "logo.png") => ({ name, type: "image/png", data: `iVBORw0KGgoA${"A".repeat(((bytes - 9) / 3) * 4)}` });
+/** Node's `btoa`, which the project's lib types lack. */
+const btoa = (binary: string): string => (globalThis as unknown as { btoa(binary: string): string }).btoa(binary);
+/** A PNG of exactly `bytes` bytes, at least 8: its magic bytes, then zeros. */
+const pngOf = (bytes: number, name: string) => ({ name, type: "image/png", data: btoa(`\x89PNG\r\n\x1a\n${"\0".repeat(bytes - 8)}`) });
+/** An SVG of `bytes` bytes, at least 60, padded with spaces. */
+const svg = (bytes: number, name = "a.svg") => {
+  const text = '<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>';
+  return { name, type: "image/svg+xml", data: btoa(text.padEnd(bytes, " ")) };
+};
+const SUBJECT = { id: "t1", name: { de: "Kalender", en: "Calendar" } };
+/** The report entry of the image at `index` of the first template, dropped for `reason`. */
+const dropped = (index: number, name: string, reason: string) => ({ code: "imageDropped", path: `templates[0].images[${String(index)}]`, dropped: `templates[0].images[${String(index)}]`, data: { reason, name }, subject: SUBJECT });
+const MB = 1_048_576;
 
 describe("templates", () => {
   it("loads a template with two PNG images", () => {
-    const images = [png(30), { ...png(30), name: "b.png" }];
+    const images = [png(30), png(30, "b.png")];
     const result = read({ templates: [template({ images })] });
     expect(codes(result)).toEqual([]);
     expect(fileOf(result).templates).toEqual([template({ images })]);
@@ -46,18 +60,15 @@ describe("templates", () => {
       { code: "invalidValue", path: "templates[0].typst", dropped: "templates[0]", subject: { id: "t1", name: { de: "Kalender", en: "Calendar" } } },
     ]);
   });
-  it("accepts an image of 1 MB and rejects 1 MB + 1 byte decoded", () => {
+  it("keeps an image of 1 MB and drops only an image of 1 MB + 1 byte decoded", () => {
     expect(codes(read({ templates: [template({ images: [png(1_048_575)] })] }))).toEqual([]);
-    const result = read({ templates: [template({ images: [{ name: "x.png", type: "image/png", data: "A".repeat(1_398_104) }] })] });
-    expect(codes(result)).toEqual(["templateTooLarge@templates[0]"]);
-  });
-  it("rejects three images of 1 MB", () => {
-    const image = (name: string) => ({ name, type: "image/png", data: "A".repeat(1_398_100) });
-    const result = read({ templates: [template({ images: [image("a"), image("b"), image("c")] })] });
-    expect(codes(result)).toEqual(["templateTooLarge@templates[0]"]);
+    const large = pngOf(MB + 1, "x.png");
+    const result = read({ templates: [template({ images: [large, png(30, "b.png")] })] });
+    expect(reportOf(result)).toEqual([dropped(0, "x.png", "imageBytes")]);
+    expect(fileOf(result).templates[0]?.images).toEqual([png(30, "b.png")]);
   });
   it("counts padding when decoding the size", () => {
-    expect(codes(read({ templates: [template({ images: [{ name: "x.png", type: "image/png", data: "QQ==" }] })] }))).toEqual([]);
+    expect(codes(read({ templates: [template({ images: [{ name: "x.png", type: "image/png", data: "iVBORw0KGgo=" }] })] }))).toEqual([]);
   });
   it.each([
     ["an image of type image/gif", { name: "x.gif", type: "image/gif", data: "QQ==" }, "invalidValue", "type"],
@@ -92,7 +103,7 @@ describe("templates", () => {
     expect(codes(read({ templates: [template({ colour: 1 })] }))).toEqual(["unknownField@templates[0].colour"]);
   });
   it("reports an unknown field of an image", () => {
-    const images = [{ name: "x.png", type: "image/png", data: "QQ==", alt: "x" }];
+    const images = [{ ...png(30, "x.png"), alt: "x" }];
     expect(codes(read({ templates: [template({ images })] }))).toEqual(["unknownField@templates[0].images[0].alt"]);
   });
   it("reports origin of a template in a rule set as unknown and drops it", () => {
@@ -108,6 +119,86 @@ describe("templates", () => {
   it("refuses 21 templates", () => {
     const templates = Array.from({ length: 21 }, (_, i) => template({ id: `t${String(i)}` }));
     expect(read({ templates })).toMatchObject({ ok: false, refusal: { code: "limitExceeded", path: "templates", data: { limit: "templates" } } });
+  });
+});
+
+describe("template images", () => {
+  const NINE_TENTHS = 943_719; // 0.9 MB, a multiple of 3
+
+  it("keeps images of 0.9 MB and 0.9 MB and drops a third one and every later one (templateImageBytes)", () => {
+    const images = [png(NINE_TENTHS, "a.png"), png(NINE_TENTHS, "b.png"), png(NINE_TENTHS, "c.png"), png(30, "d.png")];
+    const result = read({ templates: [template({ images })] });
+    expect(reportOf(result)).toEqual([dropped(2, "c.png", "templateImageBytes"), dropped(3, "d.png", "templateImageBytes")]);
+    expect(fileOf(result).templates[0]?.images?.map((image) => image.name)).toEqual(["a.png", "b.png"]);
+  });
+  it("keeps images of exactly 2 MB together", () => {
+    const images = [pngOf(MB, "a.png"), pngOf(MB, "b.png"), pngOf(9, "c.png")];
+    const result = read({ templates: [template({ images })] });
+    expect(reportOf(result)).toEqual([dropped(2, "c.png", "templateImageBytes")]);
+    expect(fileOf(result).templates[0]?.images?.map((image) => image.name)).toEqual(["a.png", "b.png"]);
+  });
+  it("drops an image of 1.2 MB alone (imageBytes) and doesn't count it", () => {
+    const images = [png(1_258_293, "big.png"), png(NINE_TENTHS, "a.png"), png(NINE_TENTHS, "b.png")];
+    const result = read({ templates: [template({ images })] });
+    expect(reportOf(result)).toEqual([dropped(0, "big.png", "imageBytes")]);
+    expect(fileOf(result).templates[0]?.images?.map((image) => image.name)).toEqual(["a.png", "b.png"]);
+  });
+  it("drops an image whose key an earlier image has (key)", () => {
+    const result = read({ templates: [template({ images: [png(30, "A.png"), png(30, "Ä.png"), png(30, "B.png")] })] });
+    expect(reportOf(result)).toEqual([dropped(1, "Ä.png", "key")]);
+    expect(fileOf(result).templates[0]?.images?.map((image) => image.name)).toEqual(["A.png", "B.png"]);
+  });
+  it("compares keys ignoring case: `Logo.png` after `logo.png` drops (key)", () => {
+    const result = read({ templates: [template({ images: [png(30, "logo.png"), png(30, "Logo.png"), png(30, "LOGO.PNG.")] })] });
+    expect(reportOf(result)).toEqual([dropped(1, "Logo.png", "key"), dropped(2, "LOGO.PNG.", "key")]);
+    expect(fileOf(result).templates[0]?.images?.map((image) => image.name)).toEqual(["logo.png"]);
+  });
+  it("compares keys only with the images it keeps", () => {
+    const result = read({ templates: [template({ images: [{ ...png(30, "A.png"), type: "image/jpeg" }, png(30, "Ä.png")] })] });
+    expect(reportOf(result)).toEqual([dropped(0, "A.png", "type")]);
+    expect(fileOf(result).templates[0]?.images?.map((image) => image.name)).toEqual(["Ä.png"]);
+  });
+  it.each([
+    ["a JPEG named as a PNG", { name: "x.png", type: "image/png", data: "/9j/4AAQ" }, "type"],
+    ["a PNG named as an SVG", { name: "x.svg", type: "image/svg+xml", data: "iVBORw0KGgo=" }, "type"],
+    ["an SVG with a NUL", { name: "x.svg", type: "image/svg+xml", data: btoa('<svg xmlns="http://www.w3.org/2000/svg">\u0000</svg>') }, "type"],
+    ["an SVG with an image of a file", { name: "x.svg", type: "image/svg+xml", data: btoa('<svg xmlns="http://www.w3.org/2000/svg"><image href="file:///etc/passwd"/></svg>') }, "svg"],
+    ["an SVG with a DOCTYPE", { name: "x.svg", type: "image/svg+xml", data: btoa('<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg"/>') }, "svg"],
+    ["an SVG with a link elsewhere", { name: "x.svg", type: "image/svg+xml", data: btoa('<svg xmlns="http://www.w3.org/2000/svg"><use xlink:href="http://a/b#c"/></svg>') }, "svg"],
+    ["an SVG with a style that loads", { name: "x.svg", type: "image/svg+xml", data: btoa('<svg xmlns="http://www.w3.org/2000/svg" style="background:url(http://a)"/>') }, "svg"],
+  ])("drops only %s, and the template stays with its other images", (_, image, reason) => {
+    const result = read({ templates: [template({ images: [png(30, "a.png"), image, svg(60, "b.svg")] }), template({ id: "t2" })] });
+    expect(reportOf(result)).toEqual([dropped(1, image.name, reason)]);
+    const file = fileOf(result);
+    expect(file.templates.map((one) => one.id)).toEqual(["t1", "t2"]);
+    expect(file.templates[0]?.images?.map((one) => one.name)).toEqual(["a.png", "b.svg"]);
+  });
+  it("reports an image's drop as an Error, also of a template it drops for another reason", () => {
+    const result = read({ templates: [template({ api: 0, images: [{ name: "x.png", type: "image/png", data: "/9j/4AAQ" }] })] });
+    expect(codes(result)).toEqual(["invalidValue@templates[0].api", "imageDropped@templates[0].images[0]"]);
+    expect(fileOf(result).templates).toEqual([]);
+  });
+  it.each([
+    ["a missing data", { name: "x.png", type: "image/png" }, "missingValue", "data"],
+    ["bad Base64", { name: "x.png", type: "image/png", data: "iVBORw0KGgo" }, "invalidValue", "data"],
+    ["an unknown type", { name: "x.gif", type: "image/gif", data: "R0lG" }, "invalidValue", "type"],
+  ])("still drops the template for %s, a broken file", (_, image, code, key) => {
+    const result = read({ templates: [template({ images: [png(30), image] }), template({ id: "t2" })] });
+    expect(reportOf(result)).toEqual([{ code, path: `templates[0].images[1].${key}`, dropped: "templates[0]", subject: SUBJECT }]);
+    expect(fileOf(result).templates.map((one) => one.id)).toEqual(["t2"]);
+  });
+  it("drops only a JPEG of 1.5 MB (imageBytes)", () => {
+    const jpeg = { name: "photo.jpg", type: "image/jpeg", data: btoa(`\xff\xd8\xff\xe0${"\0".repeat(1_572_864 - 4)}`) };
+    const result = read({ templates: [template({ images: [jpeg, png(30, "b.png")] })] });
+    expect(reportOf(result)).toEqual([dropped(0, "photo.jpg", "imageBytes")]);
+    expect(fileOf(result).templates[0]?.images).toEqual([png(30, "b.png")]);
+  });
+  it("gives templateTooLarge only for a typ over 512 KB", () => {
+    const result = read({ templates: [template({ typ: "a".repeat(524_289), images: [pngOf(MB + 1, "x.png")] })] });
+    expect(reportOf(result)).toEqual([
+      { code: "templateTooLarge", path: "templates[0]", dropped: "templates[0]", data: { limit: "typBytes" }, subject: SUBJECT },
+      dropped(0, "x.png", "imageBytes"),
+    ]);
   });
 });
 

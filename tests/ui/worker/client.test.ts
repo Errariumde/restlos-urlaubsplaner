@@ -339,6 +339,9 @@ describe("startEngine", () => {
     worker().answer(2, { type: "icsRefused", refusal: "tooManyEvents" });
     expect(await read).toEqual({ ok: true, calendarName: "Kalender", groups: [group], skipped: [] });
     expect(await again).toEqual({ ok: false, refusal: "tooManyEvents" });
+    const own = engine.icsRead({ text: "BEGIN:VCALENDAR", zone: "UTC", halves: { morning: { from: 480, to: 720 }, afternoon: { from: 750, to: 990 } } });
+    worker().answer(3, { type: "icsRead", own: true, groups: [group], skipped: [] });
+    expect(await own).toEqual({ ok: true, own: true, groups: [group], skipped: [] });
   });
 
   it("sends an iCal add with plain copies, resolves with its state and rejects a refusal with its reason", async () => {
@@ -369,11 +372,11 @@ describe("startEngine", () => {
 
   it("reads another plan, resolves with its read or its refusal", async () => {
     const { engine, worker } = setUp();
-    const read = engine.otherPlanRead("{ plan }");
-    const refused = engine.otherPlanRead("{");
+    const read = engine.otherPlanRead("{ plan }", "Urlaub");
+    const refused = engine.otherPlanRead("{", "Urlaub");
     expect(worker().received).toEqual([
-      { id: 1, type: "otherPlanRead", text: "{ plan }" },
-      { id: 2, type: "otherPlanRead", text: "{" },
+      { id: 1, type: "otherPlanRead", text: "{ plan }", unnamed: "Urlaub" },
+      { id: 2, type: "otherPlanRead", text: "{", unnamed: "Urlaub" },
     ]);
     const plan = { id: "other", name: "Other", revision: 2 };
     const period = { from: { year: 2026, month: 1 }, to: { year: 2026, month: 12 } };
@@ -382,9 +385,15 @@ describe("startEngine", () => {
     worker().answer(2, { type: "otherPlanRefused", refusal: { code: "notJson", data: { line: 1, column: 2 } } });
     expect(await read).toEqual({ ok: true, plan, period, notices, days: 4, existing: { id: "urlaub", name: "Urlaub" } });
     expect(await refused).toEqual({ ok: false, refusal: { code: "notJson", data: { line: 1, column: 2 } } });
-    const without = engine.otherPlanRead("{ plan }");
+    const without = engine.otherPlanRead("{ plan }", "Urlaub");
     worker().answer(3, { type: "otherPlanRead", plan, period, notices: [], days: 0 });
     expect(await without).toEqual({ ok: true, plan, period, notices: [], days: 0 });
+    const edited = engine.otherPlanRead("BEGIN:VCALENDAR", "Urlaub");
+    worker().answer(4, { type: "otherPlanRead", plan, period, notices: [], days: 2, changed: 3 });
+    expect(await edited).toEqual({ ok: true, plan, period, notices: [], days: 2, changed: 3 });
+    const notOwn = engine.otherPlanRead("BEGIN:VCALENDAR", "Urlaub");
+    worker().answer(5, { type: "otherPlanRefused", refusal: { code: "notOwnIcs" } });
+    expect(await notOwn).toEqual({ ok: false, refusal: { code: "notOwnIcs" } });
   });
 
   it("sends another plan's add and replace with plain copies, resolves with the state and rejects a refusal with its reason", async () => {
@@ -757,13 +766,130 @@ describe("startEngine", () => {
     ]);
   });
 
-  it("sends an open's unsaved flag", () => {
-    const first = setUp();
-    void first.engine.open("{}", false, undefined, true);
-    expect(first.worker().received[0]).toEqual({ id: 1, type: "open", text: "{}", example: false, unsaved: true });
-    const second = setUp();
-    void second.engine.open("{}", true);
-    expect(second.worker().received[0]).toMatchObject({ unsaved: false });
+  it.each(["saved", "changed", "never"] as const)("sends what is opened: %s", (as) => {
+    const { engine, worker } = setUp();
+    void engine.open("{}", false, undefined, as);
+    expect(worker().received[0]).toEqual({ id: 1, type: "open", text: "{}", example: false, as });
+  });
+
+  it("opens a saved file by default", () => {
+    const { engine, worker } = setUp();
+    void engine.open("{}", true);
+    expect(worker().received[0]).toEqual({ id: 1, type: "open", text: "{}", example: true, as: "saved" });
+  });
+
+  it("icsEvents is queued like apply, sends plain copies and makes no hint stale", async () => {
+    const { engine, worker } = setUp();
+    const order: string[] = [];
+    const inFlight = engine.preview([day(1)]).then((value) => (order.push("preview"), value));
+    const waiting = engine.preview([day(2)]);
+    const options = { timed: true, stretches: false, holidays: true };
+    const halves = { morning: { from: 480, to: 720 }, afternoon: { from: 750, to: 990 } };
+    const proxied = <T extends object>(value: T): T => new Proxy({ ...value, extra: () => 1 }, {});
+    const asked = engine.icsEvents(proxied(options), proxied({ morning: proxied(halves.morning), afternoon: proxied(halves.afternoon) }), "Europe/Berlin")
+      .then((value) => (order.push("icsEvents"), value));
+    expect(worker().received[1]).toEqual({ id: 2, type: "icsEvents", options, halves, zone: "Europe/Berlin" });
+    const made = { plan: { id: "p", revision: 1, period: { from: { year: 2027, month: 1 }, to: { year: 2027, month: 12 } } }, placed: [], zone: "UTC", leftOut: 2, unsaved: true };
+    worker().answer(2, { type: "icsEvents", made });
+    await Promise.resolve();
+    expect(order).toEqual([]);
+    worker().answer(1);
+    expect(await inFlight).toBeDefined();
+    expect(await asked).toEqual(made);
+    expect(order).toEqual(["preview", "icsEvents"]);
+    worker().answer(3);
+    expect(await waiting).toBeDefined();
+  });
+
+  it("rejects an icsEvents the worker can't answer, and one after the engine stopped", async () => {
+    const { engine, worker } = setUp();
+    const ask = () => engine.icsEvents({ timed: false, stretches: false, holidays: false }, { morning: { from: 480, to: 720 }, afternoon: { from: 750, to: 990 } }, "UTC");
+    const asked = ask();
+    worker().answer(1, { type: "failed", message: "No plan is open" });
+    await expect(asked).rejects.toThrow("No plan is open");
+    engine.stop();
+    await expect(ask()).rejects.toThrow("The engine was stopped");
+  });
+
+  it("printOverview is queued like apply, sends a plain copy of the ticked ids and makes no hint stale", async () => {
+    const { engine, worker } = setUp();
+    const order: string[] = [];
+    const inFlight = engine.preview([day(1)]).then((value) => (order.push("preview"), value));
+    const waiting = engine.preview([day(2)]);
+    const ticked = new Proxy(["leave:1", "mandatory:2"], {});
+    const asked = engine.printOverview(ticked).then((value) => (order.push("printOverview"), value));
+    expect(worker().received[1]).toEqual({ id: 2, type: "printOverview", ticked: ["leave:1", "mandatory:2"] });
+    const all = engine.printOverview(undefined);
+    expect(worker().received[2]).toEqual({ id: 3, type: "printOverview" });
+    const made = { rows: [], lines: [], sum: { leave: 0, mandatory: 0 }, totals: { allowance: 480, planned: 0, remaining: 480 } };
+    worker().answer(2, { type: "printOverview", made });
+    await Promise.resolve();
+    expect(order).toEqual([]);
+    worker().answer(1);
+    expect(await inFlight).toBeDefined();
+    expect(await asked).toEqual(made);
+    expect(order).toEqual(["preview", "printOverview"]);
+    worker().answer(3, { type: "printOverview", made });
+    expect(await all).toEqual(made);
+    worker().answer(4);
+    expect(await waiting).toBeDefined();
+  });
+
+  it("rejects a printOverview the worker can't answer, and one after the engine stopped", async () => {
+    const { engine, worker } = setUp();
+    const asked = engine.printOverview(undefined);
+    worker().answer(1, { type: "failed", message: "No plan is open" });
+    await expect(asked).rejects.toThrow("No plan is open");
+    engine.stop();
+    await expect(engine.printOverview([])).rejects.toThrow("The engine was stopped");
+  });
+
+  it("template asks for a template's text and images, resolves undefined for none and makes no hint stale", async () => {
+    const { engine, worker } = setUp();
+    const inFlight = engine.preview([day(1)]);
+    const waiting = engine.preview([day(2)]);
+    const found = engine.template("t1");
+    const none = engine.template("t2");
+    expect(worker().received[1]).toEqual({ id: 2, type: "template", templateId: "t1" });
+    const template = { typ: "#let x = 1", images: [{ name: "a.png", type: "image/png", data: "iVBORw0KGgo=" }] } as const;
+    worker().answer(1);
+    worker().answer(2, { type: "template", template });
+    worker().answer(3, { type: "template" });
+    expect(await inFlight).toBeDefined();
+    expect(await found).toEqual(template);
+    expect(await none).toBeUndefined();
+    worker().answer(4);
+    expect(await waiting).toBeDefined();
+  });
+
+  it("sourceIcsEvents is queued like apply, sends plain copies and makes no hint stale", async () => {
+    const { engine, worker } = setUp();
+    const order: string[] = [];
+    const inFlight = engine.preview([day(1)]).then((value) => (order.push("preview"), value));
+    const waiting = engine.preview([day(2)]);
+    const months = { from: { year: 2027, month: 1 }, to: { year: 2027, month: 12 } };
+    const halves = { morning: { from: 480, to: 720 }, afternoon: { from: 750, to: 990 } };
+    const proxied = <T extends object>(value: T): T => new Proxy({ ...value, extra: () => 1 }, {});
+    const asked = engine
+      .sourceIcsEvents("kita", proxied({ from: proxied(months.from), to: proxied(months.to) }), proxied({ morning: proxied(halves.morning), afternoon: proxied(halves.afternoon) }), "Europe/Berlin")
+      .then((value) => (order.push("sourceIcsEvents"), value));
+    expect(worker().received[1]).toEqual({ id: 2, type: "sourceIcsEvents", sourceId: "kita", months, halves, zone: "Europe/Berlin" });
+    const made = { source: { id: "kita", type: "needed", name: "Kita" }, planId: "p", placed: [], zone: "Europe/Berlin", unsaved: false } as const;
+    worker().answer(2, { type: "sourceIcsEvents", made });
+    worker().answer(1);
+    expect(await inFlight).toBeDefined();
+    expect(await asked).toEqual(made);
+    expect(order).toEqual(["preview", "sourceIcsEvents"]);
+    worker().answer(3);
+    expect(await waiting).toBeDefined();
+  });
+
+  it("rejects a sourceIcsEvents the worker refuses with the refusal's code", async () => {
+    const { engine, worker } = setUp();
+    const halves = { morning: { from: 480, to: 720 }, afternoon: { from: 750, to: 990 } };
+    const asked = engine.sourceIcsEvents("other", { from: { year: 2027, month: 1 }, to: { year: 2027, month: 12 } }, halves, "UTC");
+    worker().answer(1, { type: "failed", message: "Leave from another plan has no calendar file", sourceExport: "otherPlan" });
+    await expect(asked).rejects.toMatchObject({ name: "EngineError", sourceExport: "otherPlan" });
   });
 
   it("sends a plain copy of the setup", () => {

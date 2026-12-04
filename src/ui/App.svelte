@@ -3,17 +3,23 @@ SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
-  import { onDestroy, untrack } from "svelte";
+  import { flushSync, mount, onDestroy, unmount, untrack } from "svelte";
   import { textFor } from "../engine/file/text.ts";
   import { tellsCopyFailed } from "./calendar/hint-line.ts";
   import { DoublePress, type PressEvent } from "./controls/double-press.ts";
   import { modals } from "./controls/modals.svelte.ts";
   import { fileCommands } from "./files/commands.svelte.ts";
   import { buttonsOf } from "./files/opening.ts";
+  import { exportCommands } from "./export/commands.svelte.ts";
+  import IcsDialog from "./export/IcsDialog.svelte";
   import FileLayer from "./files/FileLayer.svelte";
   import NewDialog from "./files/NewDialog.svelte";
   import { i18n } from "./i18n/i18n.svelte.ts";
   import PlanSettingsDialog from "./plan/PlanSettingsDialog.svelte";
+  import { print } from "./print/print.svelte.ts";
+  import PrintDialog from "./print/PrintDialog.svelte";
+  import PrintRoot from "./print/PrintRoot.svelte";
+  import { viewSheet, yearsOf } from "./print/sheet.ts";
   import { planCommands } from "./plan/commands.svelte.ts";
   import SourcesDialog from "./plan/sources/SourcesDialog.svelte";
   import MainScreen from "./screens/MainScreen.svelte";
@@ -60,20 +66,48 @@ SPDX-License-Identifier: EUPL-1.2
   });
 
   $effect(() => {
-    document.title = windowTitle;
+    const heading = print.mounted?.heading.trim();
+    // While a sheet is mounted, its heading comes first: the browser prints the title in the header and names a PDF after it.
+    document.title = heading === undefined || heading === "" ? windowTitle : i18n.t("print.windowTitle", { heading, title: windowTitle });
   });
+
+  // The print root is a direct child of body, outside the app's own element, so print media can show it alone
+  // (docs/dev/en/reference/print.md, "The print root").
+  $effect(() => {
+    const root = mount(PrintRoot, { target: document.body });
+    return () => void unmount(root);
+  });
+
+  /**
+   * Ctrl+P and the browser's print menu (docs/dev/en/reference/print.md, "Mount rules"): without the print dialog's
+   * sheet, the sheet of the view, rendered before the browser lays out the page.
+   */
+  function onbeforeprint(): void {
+    const state = app.state;
+    const sheet =
+      app.screen === "main" && state !== undefined
+        ? viewSheet(app.view, { weeks: app.weeks, align: app.align }, i18n.t("print.wall.headingDefault", { years: yearsOf(state.meta.period) }))
+        : undefined;
+    print.beforePrint(sheet);
+    flushSync();
+  }
 
   /** Keys that only change another input, such as Shift for Shift-click, don't count as keyboard input. */
   const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock"]);
 
-  /** The kind of the last input, for the hint line's resting text (docs/dev/en/reference/calendar-interaction.md, "First steps"). */
+  /**
+   * The kind of the last input, for the hint line's resting text (docs/dev/en/reference/calendar-interaction.md, "First
+   * steps"). Any input after a print also removes the sheet of the view, where no `afterprint` came.
+   */
   function onkeydown(event: KeyboardEvent): void {
+    print.printed();
     settings.noteInput();
     presses.key();
     if (!MODIFIERS.has(event.key)) app.lastInput = "keyboard";
   }
 
   function onpointerdown(event: PointerEvent): void {
+    print.printed();
     settings.noteInput();
     app.lastInput = event.pointerType === "touch" || event.pointerType === "pen" ? "touch" : "mouse";
   }
@@ -141,6 +175,8 @@ SPDX-License-Identifier: EUPL-1.2
   ondropcapture={() => settings.noteInput()}
   onpagehide={() => app.recovery?.hidden()}
   {onpageshow}
+  {onbeforeprint}
+  onafterprint={() => print.printed()}
 />
 <svelte:document onvisibilitychange={onhidden} />
 
@@ -158,4 +194,6 @@ SPDX-License-Identifier: EUPL-1.2
   created={planCommands.sourcesCreated}
   onclose={() => planCommands.closeSources()}
 />
+<IcsDialog open={exportCommands.icsOpen} opener={exportCommands.opener} onclose={() => exportCommands.closeIcs()} />
+<PrintDialog open={exportCommands.printOpen} opener={exportCommands.opener} onclose={() => exportCommands.closePrint()} />
 <SettingsDialog open={settingsCommands.open} opener={settingsCommands.opener} onclose={() => settingsCommands.close()} />

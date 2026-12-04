@@ -9,6 +9,8 @@ SPDX-License-Identifier: EUPL-1.2
   interface Option {
     value: string;
     label: string;
+    /** Shown but not choosable, such as an option whose text says why. */
+    disabled?: boolean | undefined;
   }
 
   interface Props {
@@ -60,7 +62,7 @@ SPDX-License-Identifier: EUPL-1.2
       <option value="" disabled selected>{placeholder}</option>
     {/if}
     {#each options as option (option.value)}
-      <option value={option.value} selected={option.value === value}>{option.label}</option>
+      <option value={option.value} selected={option.value === value} disabled={option.disabled}>{option.label}</option>
     {/each}
   </select>
   {#if hint}

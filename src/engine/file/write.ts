@@ -167,7 +167,8 @@ export function writeSource(source: FileSource, withOrigin: boolean): Json {
   ]);
 }
 
-function writeTemplate(template: Template, withOrigin: boolean): Json {
+/** A template as the file writes it; with `withOrigin`, as a plan file does, with its `origin`. */
+export function writeTemplate(template: Template, withOrigin: boolean): Json {
   return ordered([
     ["id", template.id],
     ["origin", withOrigin ? template.origin : undefined],
@@ -222,6 +223,11 @@ const indentedText = (json: Json): string => `${JSON.stringify(json, null, 2)}\n
 
 /** A UTF-16 unit has at most 3 bytes, so the bytes of most texts needn't be counted. */
 const isTooLarge = (text: string): boolean => text.length * 3 > LIMITS.fileBytes && utf8Length(text) > LIMITS.fileBytes;
+
+/** The bytes in UTF-8 of the file written without indentation, the smallest form `writeFile` writes. */
+export function compactBytes(file: AnyFile): number {
+  return utf8Length(`${JSON.stringify(fileJson(file))}\n`);
+}
 
 /** The text with indentation, whatever its size. */
 export function writeIndented(file: AnyFile): string {

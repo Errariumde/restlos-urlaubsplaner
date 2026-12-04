@@ -42,6 +42,7 @@ The roles of the surfaces, the text and the controls:
 | overlays | `--r-shadow` for the popover's shadow, `--r-backdrop` for the sheet's and the dialog's backdrop |
 | day numbers | `--r-on-leave` on leave, `--r-on-mandatory` on mandatory leave, `--r-leave-aura` for the halo around digits on leave, which is the surface colour |
 | patterns | `--r-day-pattern` for the hatches and dots of the day types |
+| paper | `--r-print-paper`, `--r-print-ink`, `--r-print-line`, `--r-print-muted` for the printed sheets ([Paper](print.md#paper)) |
 
 ## Colour schemes
 
@@ -52,7 +53,7 @@ A colour scheme gives every colour role one value for light and one for dark mod
 The mode is light, dark or automatic. Automatic follows `prefers-color-scheme`, also when it changes while the app is open.
 
 - The main screen's toolbar sets the mode with "Darstellung" ("Color mode"): "Hell", "Dunkel" and "Automatisch" ("Light", "Dark" and "Auto"). It is automatic until the user chooses another. The device remembers the choice ([What is stored where](files.md#what-is-stored-where)), and the next start shows it once the stored settings are read or the wait for them is over. When the wait ends first, the first content is in the automatic mode; a late read may still set the stored one.
-- Each token in the tables under [Colour roles](#colour-roles) is `light-dark(<light>, <dark>)`. The exceptions are `--r-on-primary`, which is `white` in both modes, and `--r-leave-aura`, which is `var(--r-surface)`. The mixed colours below and the fills under [Patterns](#patterns) are built from these tokens.
+- Each token in the tables under [Colour roles](#colour-roles) is `light-dark(<light>, <dark>)`. The exceptions are `--r-on-primary`, which is `white` in both modes, `--r-leave-aura`, which is `var(--r-surface)`, and the paper's four tokens, which are the same in both modes. The mixed colours below and the fills under [Patterns](#patterns) are built from these tokens.
 - The mode is `color-scheme` on `<html>`: `light`, `dark`, or `light dark` for automatic (`src/ui/App.svelte`). `light dark` is also the default in `src/ui/styles/base.css`. With `light dark` the browser picks each value by `prefers-color-scheme`, without a script.
 - Three colours are `color-mix()` in oklab of other roles and follow the mode with them:
   - `--r-mandatory-stripe`, the second stripe of mandatory leave: 72 % mandatory leave, the rest the text colour;

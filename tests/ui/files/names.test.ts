@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 import { describe, expect, it } from "vitest";
-import { baseName, safeBase, saveAsName, saveName } from "../../../src/ui/files/names.ts";
+import { baseName, fileYears, safeBase, saveAsName, saveName } from "../../../src/ui/files/names.ts";
 
 const count = (s: string): number => [...s].length;
 
@@ -50,6 +50,17 @@ describe("safeBase", () => {
     expect(safeBase("中".repeat(66) + " .b")).toBe("中".repeat(66));
   });
 
+  it("drops marks and format characters left without their base character", () => {
+    expect(safeBase("🎉")).toBe("restlos");
+    expect(safeBase("🎉\uFE0F")).toBe("restlos");
+    expect(safeBase("🏖\uFE0F Urlaub 👨\u200D👩\u200D👧")).toBe("Urlaub");
+    expect(safeBase("Plan \u0301")).toBe("Plan");
+    expect(safeBase("\u0301Plan")).toBe("Plan");
+    expect(safeBase("Cafe\u0301")).toBe("Café");
+    expect(saveAsName("🎉\uFE0F", 2027)).toBe("restlos_2027.urlaub.json");
+    expect(baseName("🎉\uFE0F.urlaub.json")).toBe("restlos");
+  });
+
   it("falls back to restlos for an empty result", () => {
     expect(safeBase("")).toBe("restlos");
     expect(safeBase("///")).toBe("restlos");
@@ -66,6 +77,13 @@ describe("safeBase", () => {
     expect(safeBase("COM10")).toBe("COM10");
     expect(safeBase("CONSOLE")).toBe("CONSOLE");
     expect(safeBase("conx")).toBe("conx");
+  });
+});
+
+describe("fileYears", () => {
+  it("names one calendar year alone and two with the dash between them", () => {
+    expect(fileYears({ from: { year: 2027, month: 1 }, to: { year: 2027, month: 12 } }, "-")).toBe("2027");
+    expect(fileYears({ from: { year: 2027, month: 4 }, to: { year: 2028, month: 3 } }, "–")).toBe("2027–2028");
   });
 });
 

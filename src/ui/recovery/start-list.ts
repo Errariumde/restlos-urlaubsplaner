@@ -4,7 +4,7 @@
 // The recovery copies of this page's start screen. `main.ts` shows the list before the screen, with the stored settings.
 import { modals } from "../controls/modals.svelte.ts";
 import { pageDownload } from "../files/scopes.ts";
-import { download } from "../files/writing.ts";
+import { download, JSON_TYPE } from "../files/writing.ts";
 import { i18n } from "../i18n/i18n.svelte.ts";
 import { app } from "../state/app.svelte.ts";
 import type { Recovery } from "./recovery.svelte.ts";
@@ -34,7 +34,7 @@ export const restoreList = new RestoreList({
   busy: () => app.occupied || modals.count > 0,
   discard: async (rows) => recovery().discard(rows),
   export: async (row) => recovery().exported(row, i18n.t("restore.exportName")),
-  download: ({ name, text }) => download(pageDownload, text, name),
+  download: ({ name, text }) => download(pageDownload, text, name, JSON_TYPE),
   at: () => {
     const active = document.activeElement;
     const row = active?.closest<HTMLElement>("[data-copy]")?.dataset.copy;

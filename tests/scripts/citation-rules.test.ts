@@ -119,7 +119,7 @@ describe("checkCitations", () => {
     ]);
   });
 
-  it("skips docs/superpowers, CHANGELOG.md, done issues and its own test", () =>
+  it("skips docs/superpowers, CHANGELOG.md, done issues, its own test and the vendored Typst packages", () =>
     expect(
       checkCitations([
         spec,
@@ -127,6 +127,7 @@ describe("checkCitations", () => {
         { path: "CHANGELOG.md", text: "docs/gone.md\n" },
         { path: "issues/0001-x.md", text: "---\nstatus: done\n---\ndocs/gone.md\n" },
         { path: "tests/scripts/citation-rules.test.ts", text: "docs/gone.md\n" },
+        { path: "tests/fixtures/typst/packages/preview/based/0.2.0/README.md", text: "![x](assets/gone.svg)\n" },
       ]),
     ).toEqual([]));
 

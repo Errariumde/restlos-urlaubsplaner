@@ -73,9 +73,9 @@ const EVERY_PART = JSON.stringify({
       typst: ">=0.13",
       typ: "= Request\n",
       images: [
-        { name: "logo.png", type: "image/png", data: "AAAA" },
-        { name: "logo.jpg", type: "image/jpeg", data: "AAAA" },
-        { name: "logo.svg", type: "image/svg+xml", data: "AAAA" },
+        { name: "logo.png", type: "image/png", data: "iVBORw0KGgo=" },
+        { name: "logo.jpg", type: "image/jpeg", data: "/9j/4AAQ" },
+        { name: "logo.svg", type: "image/svg+xml", data: "PHN2Zy8+" },
       ],
     },
     { id: "bare", name: "Bare", api: 1, typst: "0.13", typ: "" },
@@ -165,7 +165,7 @@ describe("fingerprint", () => {
   // hash, what `writeFile` writes, or what the reader makes of the same text changed.
   it.each<readonly [string, string, string | undefined]>([
     ["the base text", text(), "1:0338618abc127e94"],
-    ["every part of a plan file", EVERY_PART, "1:3a246023fff21b36"],
+    ["every part of a plan file", EVERY_PART, "1:99587a2a9716023c"],
     ...EXAMPLES.map((path) => [path, readFileSync(path, "utf8"), PINNED_EXAMPLES[path]] as const),
   ])("has a pinned value for %s", (_what, written, pinned) => {
     expect(fingerprint(read(written))).toBe(pinned);

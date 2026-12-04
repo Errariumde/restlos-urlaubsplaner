@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
+import { decodeBase64, decodedBytes, imageProblem } from "./image-check";
+import { imageKey } from "./image-key";
 import { LIMITS, textLength, utf8Length } from "./limits";
 import { parseId } from "./read-contract";
 import { Refused, Report, at, checkKeys, child, isPrototypeKey, isRecord, readOptional, readRequired, type Parse } from "./report";
@@ -13,9 +15,7 @@ const MAX_THEME_DEPTH = 32;
 
 /** Decoded size of Base64 text, or undefined when it is not valid Base64. */
 function decodedSize(data: string): number | undefined {
-  if (data.length % 4 !== 0 || !BASE64.test(data)) return undefined;
-  const padding = data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0;
-  return (data.length / 4) * 3 - padding;
+  return data.length % 4 !== 0 || !BASE64.test(data) ? undefined : decodedBytes(data);
 }
 
 /** A string of 1 to 200 code points. */
@@ -28,7 +28,7 @@ const base64: Parse<{ data: string; bytes: number }> = (value) => {
   return bytes === undefined ? undefined : { data: value, bytes };
 };
 
-/** One image of a template; every problem drops the template, `dropped`. */
+/** One image of a template; every problem of its shape drops the template, `dropped`. */
 function readImage(value: unknown, path: string, report: Report, dropped: string): { image: TemplateImage; bytes: number } | undefined {
   if (!isRecord(value)) {
     report.error("invalidValue", path, dropped);
@@ -43,8 +43,10 @@ function readImage(value: unknown, path: string, report: Report, dropped: string
 }
 
 /**
- * The images of a template. Every image is checked; the first size over a limit is reported once, as
- * `templateTooLarge` of the template.
+ * The images of a template. An image of a broken shape drops the template; one that fails a check of its own
+ * drops only itself, with `imageDropped` and its reason: over 1 MB decoded (`imageBytes`), the one that takes the
+ * kept images over 2 MB together and every later one (`templateImageBytes`), the key of an image kept before it
+ * (`key`), or its bytes (`type`, `svg`). Each image is decoded once, for its content check.
  */
 function readImages(value: unknown, path: string, report: Report, templatePath: string): TemplateImage[] | undefined {
   if (!Array.isArray(value)) {
@@ -52,17 +54,42 @@ function readImages(value: unknown, path: string, report: Report, templatePath: 
     return undefined;
   }
   const images: TemplateImage[] = [];
+  const keys = new Set<string>();
   let total = 0;
-  let tooLarge = false;
+  let full = false;
   for (let i = 0; i < value.length; i++) {
-    const read = readImage(value[i], at(path, i), report, templatePath);
+    const imagePath = at(path, i);
+    const read = readImage(value[i], imagePath, report, templatePath);
     if (!read) continue;
-    total += read.bytes;
-    if (!tooLarge && (read.bytes > LIMITS.imageBytes || total > LIMITS.templateImageBytes)) {
-      report.error("templateTooLarge", templatePath, templatePath, { limit: read.bytes > LIMITS.imageBytes ? "imageBytes" : "templateImageBytes" });
-      tooLarge = true;
+    const { image, bytes } = read;
+    const drop = (reason: "type" | "svg" | "imageBytes" | "templateImageBytes" | "key") => report.error("imageDropped", imagePath, imagePath, { reason, name: image.name });
+    if (bytes > LIMITS.imageBytes) {
+      drop("imageBytes");
+      continue;
     }
-    images.push(read.image);
+    if (full) {
+      drop("templateImageBytes");
+      continue;
+    }
+    // Keys name files in the project zip, which a file system may compare ignoring case.
+    const key = imageKey(image.name).toLowerCase();
+    if (keys.has(key)) {
+      drop("key");
+      continue;
+    }
+    const problem = imageProblem(image, decodeBase64(image.data));
+    if (problem) {
+      drop(problem);
+      continue;
+    }
+    if (total + bytes > LIMITS.templateImageBytes) {
+      full = true;
+      drop("templateImageBytes");
+      continue;
+    }
+    total += bytes;
+    keys.add(key);
+    images.push(image);
   }
   return images;
 }
@@ -97,7 +124,8 @@ function readTemplate(value: unknown, path: string, kind: "plan" | "ruleSet", id
 
 /**
  * Reads `templates`. A missing list reads as empty. Anything but a list is dropped and reads as empty too; more
- * than 20 templates are refused. A template that is invalid or over its limits is dropped with a report entry.
+ * than 20 templates are refused. A template that is invalid or whose `typ` is over its limit is dropped with a
+ * report entry; an image that fails its checks drops only itself.
  */
 export function readTemplates(value: unknown, path: string, kind: "plan" | "ruleSet", report: Report, positions: Map<string, number> = new Map()): Template[] {
   if (value === undefined) return [];

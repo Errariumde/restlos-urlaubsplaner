@@ -4,19 +4,24 @@
 // The open plan inside the engine worker: the file, its history of plan files with undo and redo, and the computed result;
 // also opening a file in steps: reading, the check, and the list of the report and the hints; and saving it in
 // two steps: writing the text, then committing once the page has written it; building a new plan from the setup,
-// with the holiday data the setup shows, or from the rule set read before; writing next year's file; and reading an
-// iCal file and adding its chosen groups as a calendar source; and reading another plan's file and adding or
-// replacing it as leave from another plan.
+// with the holiday data the setup shows, or from the rule set read before; writing next year's file; reading an iCal
+// file and adding its chosen groups as a calendar source; reading another plan's file and adding or replacing it as
+// leave from another plan; the events of the plan's calendar file; and the plan's own templates.
 // Pure: the message loop lives in serve.ts, the worker wiring (`self`) in engine-worker.ts.
 import { countries } from "../../data/holidays/index.ts";
 import { computePlan, periodBounds } from "../../engine/counting/plan.ts";
 import type { DayResult, PlanResult, Problem } from "../../engine/counting/plan.ts";
-import type { LeaveDay, PlanInput } from "../../engine/counting/types.ts";
-import { WEEKDAYS, type DayNumber, type Weekday } from "../../engine/days.ts";
+import type { LeaveDay, PlanInput, PlanPeriod } from "../../engine/counting/types.ts";
+import { daysInMonth, WEEKDAYS, type DayNumber, type Weekday } from "../../engine/days.ts";
 import { checkCount, checkSteps, type CheckEntry } from "../../engine/file/check.ts";
 import { applyEdit, EditError, type PlanEdit } from "../../engine/file/edit.ts";
+import { icsEvents, type IcsEventOptions } from "../../engine/export/ics-events.ts";
+import { overviewLines, overviewRows } from "../../engine/export/overview.ts";
+import { readBackEntries, sourceEvents } from "../../engine/export/source-events.ts";
 import { fingerprint } from "../../engine/file/fingerprint.ts";
-import type { IcsGroup, IcsRead } from "../../engine/file/ics.ts";
+import { decodedBytes } from "../../engine/file/image-check.ts";
+import { imageKey } from "../../engine/file/image-key.ts";
+import type { IcsGroup, IcsHalves, IcsRead } from "../../engine/file/ics.ts";
 import { sourceFromIcs, type IcsChoice } from "../../engine/file/ics-source.ts";
 import { LIMITS, utf8Length } from "../../engine/file/limits.ts";
 import { planInput } from "../../engine/file/model.ts";
@@ -33,13 +38,16 @@ import {
 import { importOtherPlan, type OtherPlanImport } from "../../engine/file/other-plan.ts";
 import { readFile } from "../../engine/file/read.ts";
 import { fitsMinUnit } from "../../engine/file/read-plan.ts";
-import { prepareSave, writeContract, writeFile, writeRangeMonths, writeSource } from "../../engine/file/write.ts";
+import { prepareSave, writeContract, writeFile, writeRangeMonths, writeSource, writeTemplate } from "../../engine/file/write.ts";
 import type { ReportEntry, ReportSubject } from "../../engine/file/report.ts";
 import { SEVERITY, type Severity } from "../../engine/file/severity.ts";
-import type { AnyFile, FileSource, OtherPlanRef, PlanFile, RuleSetFile, Text } from "../../engine/file/types.ts";
+import type { AnyFile, FileSource, OtherPlanRef, PlanFile, RuleSetFile, Template, Text } from "../../engine/file/types.ts";
 import type { CountryData } from "../../engine/holidays/types.ts";
 import { UNITS_PER_DAY, parseWeight, type Units } from "../../engine/weight.ts";
+import { placeEvents, placeSourceEvents } from "../../export/ics/place.ts";
+import { readOwnIcs, startsAsCalendar, type OwnIcsImport } from "../../import/ical/own.ts";
 import { readIcs } from "../../import/ical/read.ts";
+import { templateCalls, templateHead } from "../print/typst/load.ts";
 import {
   MAX_LISTED,
   MAX_OFF_UNIT,
@@ -48,13 +56,16 @@ import {
   type DirectRequest,
   type Hint,
   type IcsAddSetup,
+  type IcsExport,
   type IcsGroupView,
+  type IcsSourceExport,
   type IcsReadOptions,
   type IcsReadOutcome,
   type LeaveChange,
   type ListedEntry,
   type NextFile,
   type NextLeftOut,
+  type OpenedAs,
   type OpenedFile,
   type OpenList,
   type OpenOutcome,
@@ -64,14 +75,18 @@ import {
   type PlanIdentity,
   type PlanMeta,
   type PlanState,
+  type PrintOverview,
   type Response,
   type RuleSetMeta,
   type SaveMode,
   type SettingsCheck,
+  type SourceExportRefusal,
   type SettingsEdit,
   type SetupData,
   type Snapshot,
   type StepLabel,
+  type TemplateMeta,
+  type TemplateText,
   type Written,
 } from "./protocol.ts";
 
@@ -148,23 +163,30 @@ function sameSources(a: readonly FileSource[], b: readonly FileSource[]): boolea
   return a.every((source, i) => samePart(source, b[i] as FileSource, (s) => writeSource(s, true)));
 }
 
-/** Whether the terms and the sources of two plan files mean the same; the leave is compared apart. */
+function sameTemplates(a: readonly Template[], b: readonly Template[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  return a.every((template, i) => samePart(template, b[i] as Template, (t) => writeTemplate(t, true)));
+}
+
+/** Whether the terms, the sources and the templates of two plan files mean the same; the leave is compared apart. */
 function sameTerms(a: PlanFile, b: PlanFile): boolean {
   return (
     a.plan.allowance === b.plan.allowance &&
     samePart(a.plan.range, b.plan.range, writeRangeMonths) &&
     samePart(a.contract, b.contract, (c) => writeContract(c, true)) &&
-    sameSources(a.sources, b.sources)
+    sameSources(a.sources, b.sources) &&
+    sameTemplates(a.templates, b.templates)
   );
 }
 
-/** Whether the counting input of `a` serves `b`: the parts `planInput` and `metaOf` read are the same objects. */
+/** Whether the counting input and the meta of `a` serve `b`: the parts `planInput` and `metaOf` read are the same objects. */
 function sameInputParts(a: PlanFile, b: PlanFile): boolean {
-  return a.contract === b.contract && a.sources === b.sources && a.plan.range === b.plan.range && a.plan.allowance === b.plan.allowance;
+  return a.contract === b.contract && a.sources === b.sources && a.templates === b.templates && a.plan.range === b.plan.range && a.plan.allowance === b.plan.allowance;
 }
 
 /** The edits that change neither the counting input nor the result, only the meta. */
-const LOOKS_ONLY: ReadonlySet<StepLabel["kind"]> = new Set(["sourceColor", "sourceVisible"]);
+const LOOKS_ONLY: ReadonlySet<StepLabel["kind"]> = new Set(["sourceColor", "sourceVisible", "templateAdd", "templateReplace", "templateRemove", "templateImages"]);
 
 /** The edits whose consecutive steps on the same source merge into one. */
 const MERGING: ReadonlySet<StepLabel["kind"]> = new Set(["sourceRename", "sourceColor"]);
@@ -182,7 +204,45 @@ function labelOf(edit: PlanEdit, name: Text): StepLabel {
 
 /** The source an edit changes, if it changes one. */
 function sourceOf(edit: PlanEdit): string | undefined {
-  return edit.kind === "settings" ? undefined : edit.kind === "sourceAdd" ? edit.source.id : edit.id;
+  switch (edit.kind) {
+    case "settings":
+    case "templateAdd":
+    case "templateReplace":
+    case "templateRemove":
+    case "templateImages":
+      return undefined;
+    case "sourceAdd":
+      return edit.source.id;
+    default:
+      return edit.id;
+  }
+}
+
+/** The meta of each template the session has seen; a template is never changed, only replaced. */
+const TEMPLATE_METAS = new WeakMap<Template, TemplateMeta>();
+
+/**
+ * What the page sees of `template`. Its `sheet` is undefined, too, when the header names another `api` than the
+ * template's field: the writers check the header's against the data's, so the page never offers what they refuse.
+ */
+function templateMeta(template: Template): TemplateMeta {
+  const known = TEMPLATE_METAS.get(template);
+  if (known !== undefined) return known;
+  const { id, name, api, typst, typ, images = [] } = template;
+  const head = templateHead(typ);
+  const meta: TemplateMeta = {
+    id,
+    name,
+    api,
+    typst,
+    sheet: head?.api === api ? head.sheet : undefined,
+    imageKeys: images.map((image) => imageKey(image.name)),
+    imageBytes: images.reduce((total, image) => total + decodedBytes(image.data), 0),
+    typBytes: utf8Length(typ),
+    calls: templateCalls(typ),
+  };
+  TEMPLATE_METAS.set(template, meta);
+  return meta;
 }
 
 /** The result's day, if the result has it. */
@@ -214,6 +274,7 @@ function metaOf(file: PlanFile, example: boolean): PlanMeta {
     terms: { country: region.country, state: region.state, options: region.options ?? {}, week: file.contract.week },
     sources: file.sources.map(({ id, name, type, color, visible }) => ({ id, name, type, color, visible })),
     rules: file.contract.rules.map(({ id, label }) => ({ id, label })),
+    templates: file.templates.map(templateMeta),
     example,
   };
 }
@@ -308,7 +369,7 @@ function countryMeta(country: CountryData): CountryMeta {
  * no length or over more than one day has none.
  */
 function groupView(group: IcsGroup): IcsGroupView {
-  const { name, count, first, last, timed, expanded, suggested } = group;
+  const { name, count, first, last, timed, expanded, suggested, exported } = group;
   let offHalf = group.spans.find((span) => span.times !== undefined && span.suggested === undefined)?.times;
   offHalf ??= group.repeats.find((repeat) => repeat.times !== undefined && repeat.suggested === undefined)?.times;
   const times = group.spans.find((span) => span.times !== undefined)?.times ?? group.repeats.find((repeat) => repeat.times !== undefined)?.times;
@@ -323,8 +384,33 @@ function groupView(group: IcsGroup): IcsGroupView {
     ...(offHalf === undefined ? {} : { offHalf: { from: offHalf.from, to: offHalf.to } }),
     ...(times === undefined ? {} : { times: { from: times.from, to: times.to } }),
     repeats: expanded || group.repeats.length > 0,
+    ...(exported === undefined ? {} : { exported: { take: exported.take, ...(exported.part === undefined ? {} : { part: exported.part }) } }),
   };
 }
+
+const EXPORT_REFUSALS: Record<SourceExportRefusal, string> = {
+  unknownSource: "The plan has no such source",
+  otherPlan: "Leave from another plan has no calendar file of its own",
+  monthsOrder: "The first month comes after the last",
+  tooManyEvents: "The file would give the source more entries than it may hold",
+};
+
+/** A `sourceIcsEvents` the worker refuses: `refusal` says why the source has no calendar file. */
+export class SourceExportError extends Error {
+  readonly refusal: SourceExportRefusal;
+
+  constructor(refusal: SourceExportRefusal) {
+    super(EXPORT_REFUSALS[refusal]);
+    this.name = "SourceExportError";
+    this.refusal = refusal;
+  }
+}
+
+/**
+ * The most entries the read-back of a source's file may give: the iCal import reads at most `LIMITS.icsEvents`
+ * events, and a source holds at most `LIMITS.entriesPerSource` entries.
+ */
+const SOURCE_EXPORT_ENTRIES = Math.min(LIMITS.icsEvents, LIMITS.entriesPerSource);
 
 /** The id an iCal source gets before `applyEdit` makes it free when it is taken. */
 const ICS_FALLBACK_ID = "calendar";
@@ -368,7 +454,7 @@ interface Reading {
   readonly file: AnyFile;
   readonly report: readonly ReportEntry[];
   readonly example: boolean;
-  readonly unsaved: boolean;
+  readonly as: OpenedAs;
   readonly total: number;
   readonly steps: Generator<readonly CheckEntry[], void, undefined>;
   readonly subjects: Generator<ReportSubject | undefined, void, undefined>;
@@ -407,9 +493,11 @@ interface Opened {
   meta: PlanMeta;
   /**
    * Changed until the first save, whatever the leave: the read report has an Error, so the open plan lacks what
-   * was dropped; or the plan was never saved, because `create` built it or it was opened unsaved.
+   * was dropped; or the plan was never saved, because `create` built it or it was opened as changed or as never saved.
    */
   unsaved: boolean;
+  /** No file of the plan exists, so a save gives it a new id; until the first save. */
+  neverSaved: boolean;
   /** The newest file written and not yet committed; an older token commits nothing. */
   saving: { readonly token: number; readonly file: PlanFile; readonly fingerprint: string; readonly copy: boolean } | undefined;
   /** Plan files from the oldest kept to the newest; `at` is the current one. */
@@ -440,9 +528,9 @@ export class Session {
    * One open per worker: the page starts a fresh worker for every Open and every New. A second read or `create`
    * on the same session replaces the first without a word, and a refusal clears the plan opened before.
    *
-   * `unsaved`: the plan counts as changed until its first save, as a plan that was never saved.
+   * Opened `as` "changed" or "never", the plan counts as changed until its first save.
    */
-  read(text: string, example: boolean, unsaved = false): { readonly refused: OpenRefusal } | { readonly total: number } {
+  read(text: string, example: boolean, as: OpenedAs = "saved"): { readonly refused: OpenRefusal } | { readonly total: number } {
     this.#clear();
     const read = readFile(text);
     if (!read.ok) {
@@ -460,7 +548,7 @@ export class Session {
       file: read.file,
       report: read.report,
       example,
-      unsaved,
+      as,
       total,
       steps: checkSteps(read.file, read.positions),
       subjects: checkSubjects(read.file),
@@ -506,14 +594,14 @@ export class Session {
       return { kind: "ruleSet", list, ruleSet: ruleSetMeta(file) };
     }
     // Every Error of the report is in the list's counts; the check's hints are only Warnings.
-    this.#openModel(file, reading.example, reading.unsaved || list.counts.error > 0);
+    this.#openModel(file, reading.example, reading.as !== "saved" || list.counts.error > 0, reading.as === "never");
     const partSuggested = reading.report.some(({ code }) => code === "partSuggested");
     return { kind: "plan", state: this.#state(), list, ...(partSuggested ? { partSuggested } : {}) };
   }
 
   /** Reads, checks and opens a file at once: for the tests and the bundled example. */
-  open(text: string, example: boolean, unsaved = false): OpenOutcome {
-    const read = this.read(text, example, unsaved);
+  open(text: string, example: boolean, as: OpenedAs = "saved"): OpenOutcome {
+    const read = this.read(text, example, as);
     if ("refused" in read) return { kind: "refused", refusal: read.refused };
     this.checkSome(() => false);
     return this.finish(false);
@@ -591,7 +679,7 @@ export class Session {
   /** Opens a plan the worker built, unsaved, with an empty list: the path of `create` and `plan`. */
   #openNew(file: PlanFile): OpenedFile {
     writtenWithinLimit(file);
-    this.#openModel(file, false, true);
+    this.#openModel(file, false, true, true);
     return { kind: "plan", state: this.#state(), list: listOf([], [], false) };
   }
 
@@ -599,7 +687,7 @@ export class Session {
    * Opens the plan's model: the one path of `finish`, `create` and `plan`. Builds the model first and only then
    * replaces what the session held, so a model that throws changes nothing.
    */
-  #openModel(file: PlanFile, example: boolean, unsaved: boolean): void {
+  #openModel(file: PlanFile, example: boolean, unsaved: boolean, neverSaved: boolean): void {
     const input = planInput(file);
     const opened: Opened = {
       file,
@@ -608,6 +696,7 @@ export class Session {
       input,
       meta: metaOf(file, example),
       unsaved,
+      neverSaved,
       saving: undefined,
       history: [{ file, label: { kind: "opened" } }],
       at: 0,
@@ -637,17 +726,17 @@ export class Session {
   }
 
   /**
-   * Applies an edit of the plan's terms or sources as one undo step; `names` is the label's name of the source,
-   * in German and English. An edit whose file means the same as the current step's adds no step. A rename or a
-   * colour edit of the source the step before edited the same way merges into that step, unless an undo, a redo
-   * or a save came between them; a merged step whose file means the same as the step before it is dropped. Throws
-   * an EditError for an edit the reader would refuse, and the plan stays as it was.
+   * Applies an edit of the plan's terms, sources or templates as one undo step; `names` is the label's name of the
+   * source or template, in German and English. An edit whose file means the same as the current step's adds no
+   * step. A rename or a colour edit of the source the step before edited the same way merges into that step, unless
+   * an undo, a redo or a save came between them; a merged step whose file means the same as the step before it is
+   * dropped. Throws an EditError for an edit the reader would refuse, and the plan stays as it was.
    */
   edit(edit: PlanEdit, names: { readonly de: string; readonly en: string }): PlanState {
     const open = this.#current();
     const before = this.#step();
     const file = applyEdit(before.file, edit);
-    // An edit never changes the leave, so the terms and the sources say whether anything changed.
+    // An edit never changes the leave, so the terms, the sources and the templates say whether anything changed.
     if (file === before.file || sameTerms(file, before.file)) return this.#state();
     const source = sourceOf(edit);
     const merge = open.fresh === before && MERGING.has(edit.kind) && before.label.kind === edit.kind && before.source === source;
@@ -685,8 +774,8 @@ export class Session {
       return { ok: false, refusal: read.refusal };
     }
     this.#ics = { text, read };
-    const { calendarName, groups, skipped } = read;
-    return { ok: true, ...(calendarName === undefined ? {} : { calendarName }), groups: groups.map(groupView), skipped };
+    const { calendarName, own, groups, skipped } = read;
+    return { ok: true, ...(calendarName === undefined ? {} : { calendarName }), ...(own === true ? { own } : {}), groups: groups.map(groupView), skipped };
   }
 
   /**
@@ -706,10 +795,13 @@ export class Session {
    * Reads another plan's file as leave from another plan for the current plan (`importOtherPlan`) and keeps the
    * result when it succeeds; a refused read drops the kept one. `existing` is the current step's source of leave
    * from the plan read, found by the plan's `id`: its `plan` is the plan imported before, for the notices. `days`
-   * counts the days of the current step's plan period that hold a span of the read. Throws without an open
-   * plan.
+   * counts the days of the current step's plan period that hold a span of the read. A text that begins as a
+   * calendar is read as a calendar file of restlos (`readOwnIcs`), with `unnamed` as the plan's name when the
+   * calendar has none, refused with `unreadableIcs` when it doesn't parse and with `notOwnIcs` when it isn't one of
+   * restlos; `changed` counts its events with spans that
+   * aren't taken, given when above 0. Throws without an open plan.
    */
-  otherPlanRead(text: string): OtherPlanReadOutcome {
+  otherPlanRead(text: string, unnamed: string): OtherPlanReadOutcome {
     const current = this.#currentFile();
     // The lookup tells which source holds the plan read; the import asks it once, with the read file's id.
     const found: { source?: OtherPlanSource | undefined } = {};
@@ -717,7 +809,12 @@ export class Session {
       found.source = current.sources.find((source): source is OtherPlanSource => source.type === "otherPlan" && source.plan.id === id);
       return found.source?.plan;
     };
-    const imported = importOtherPlan(text, { id: current.id, revision: current.revision }, lookup);
+    const of = { id: current.id, revision: current.revision };
+    let imported: OtherPlanImport | OwnIcsImport;
+    if (startsAsCalendar(text)) {
+      const own = readOwnIcs(text, of, lookup, unnamed);
+      imported = typeof own === "string" ? { ok: false, refusal: { code: own === "notIcs" ? "unreadableIcs" : "notOwnIcs" } } : own;
+    } else imported = importOtherPlan(text, of, lookup);
     if (!imported.ok) {
       this.#otherPlan = undefined;
       return { ok: false, refusal: imported.refusal };
@@ -726,6 +823,7 @@ export class Session {
     this.#otherPlan = { plan, entries };
     const bounds = periodBounds(current.plan.range);
     const existing = found.source;
+    const changed = "changed" in imported ? imported.changed : 0;
     return {
       ok: true,
       plan,
@@ -733,6 +831,7 @@ export class Session {
       notices,
       days: daysWithin(entries, bounds.from, bounds.to),
       ...(existing === undefined ? {} : { existing: { id: existing.id, name: existing.name } }),
+      ...(changed > 0 ? { changed } : {}),
     };
   }
 
@@ -861,6 +960,7 @@ export class Session {
     open.file = saving.file;
     open.fingerprint = saving.fingerprint;
     open.unsaved = false;
+    open.neverSaved = false;
     if (saving.copy && open.meta.example) open.meta = { ...open.meta, example: false };
     return this.#state();
   }
@@ -877,6 +977,60 @@ export class Session {
   snapshot(): Snapshot {
     const base = this.fingerprint();
     return { text: writeFile(this.#currentFile()), changed: this.#changed(), base };
+  }
+
+  /** The events of the calendar file of the current step, with the half-day times in `zone`; commits nothing. */
+  icsEvents(options: IcsEventOptions, halves: IcsHalves, zone: string): IcsExport {
+    const open = this.#current();
+    const { plan } = this.#step().file;
+    const { events, leftOut } = icsEvents(open.result, plan.days, options);
+    const of = { id: open.file.id, revision: open.file.revision, period: plan.range };
+    return { plan: of, placed: placeEvents(of, events, halves, zone), zone, leftOut, unsaved: open.neverSaved || open.meta.example };
+  }
+
+  /**
+   * The text and the images of the current step's template `id`, or undefined when the plan has none of that id;
+   * commits nothing.
+   */
+  template(id: string): TemplateText | undefined {
+    const found = this.#step().file.templates.find((template) => template.id === id);
+    return found === undefined ? undefined : { typ: found.typ, images: found.images ?? [] };
+  }
+
+  /** The leave overview of the current step, with the lines for the `ticked` row ids, or for all rows without them; commits nothing. */
+  printOverview(ticked: readonly string[] | undefined): PrintOverview {
+    const plan = overviewRows(this.#current().result);
+    return { ...plan, ...overviewLines(plan, new Set(ticked ?? plan.rows.map((row) => row.id))) };
+  }
+
+  /**
+   * The events of the calendar file of the current step's source `sourceId` for the chosen `months`, with the half-day
+   * times in `zone`; commits nothing. Throws a SourceExportError for an unknown source, for leave from another plan,
+   * for months whose first comes after their last, and for a file whose read-back would give more entries than the
+   * iCal import reads events (`LIMITS.icsEvents`) or a source holds (`LIMITS.entriesPerSource`), so that every file it
+   * gives can be added again ("Wie exportiert"); a RangeError for a month that doesn't exist. Such a file is refused
+   * before any event is placed.
+   */
+  sourceIcsEvents(sourceId: string, months: PlanPeriod, halves: IcsHalves, zone: string): IcsSourceExport {
+    const open = this.#current();
+    const { file } = this.#step();
+    const source = file.sources.find((candidate) => candidate.id === sourceId);
+    if (source === undefined) throw new SourceExportError("unknownSource");
+    if (source.type === "otherPlan") throw new SourceExportError("otherPlan");
+    for (const { year, month } of [months.from, months.to]) daysInMonth(year, month); // throws RangeError for a bad month
+    const index = ({ year, month }: PlanPeriod["from"]): number => year * 12 + month;
+    if (index(months.from) > index(months.to)) throw new SourceExportError("monthsOrder");
+    const { events, leftOut } = sourceEvents(source, file.plan.range, months);
+    if (readBackEntries(events) > SOURCE_EXPORT_ENTRIES) throw new SourceExportError("tooManyEvents");
+    const placed = placeSourceEvents({ planId: open.file.id, sourceId: source.id }, events, halves, zone);
+    return {
+      source: { id: source.id, type: source.type, name: source.name },
+      planId: open.file.id,
+      placed,
+      zone,
+      ...(leftOut === 0 ? {} : { leftOut }),
+      unsaved: open.neverSaved || open.meta.example,
+    };
   }
 
   /**
@@ -1000,8 +1154,8 @@ export class Session {
 }
 
 /**
- * The answer to one direct request; an exception becomes `failed`, with the reason of a BuildError as `reason` and
- * that of an EditError as `edit`. Any other exception, such as no rule set or no plan open, has no reason.
+ * The answer to one direct request; an exception becomes `failed`, with the reason of a BuildError as `reason`,
+ * that of an EditError as `edit` and that of a SourceExportError as `sourceExport`. Any other exception, such as no rule set or no plan open, has no reason.
  */
 export function respond(session: Session, request: DirectRequest): Response {
   const { id } = request;
@@ -1018,16 +1172,16 @@ export function respond(session: Session, request: DirectRequest): Response {
       case "icsRead": {
         const read = session.icsRead(request);
         if (!read.ok) return { id, type: "icsRefused", refusal: read.refusal };
-        const { calendarName, groups, skipped } = read;
-        return { id, type: "icsRead", ...(calendarName === undefined ? {} : { calendarName }), groups, skipped };
+        const { calendarName, own, groups, skipped } = read;
+        return { id, type: "icsRead", ...(calendarName === undefined ? {} : { calendarName }), ...(own === true ? { own } : {}), groups, skipped };
       }
       case "icsAdd":
         return { id, type: "state", state: session.icsAdd(request.choices, request.setup, request.names) };
       case "otherPlanRead": {
-        const read = session.otherPlanRead(request.text);
+        const read = session.otherPlanRead(request.text, request.unnamed);
         if (!read.ok) return { id, type: "otherPlanRefused", refusal: read.refusal };
-        const { plan, period, notices, days, existing } = read;
-        return { id, type: "otherPlanRead", plan, period, notices, days, ...(existing === undefined ? {} : { existing }) };
+        const { plan, period, notices, days, existing, changed } = read;
+        return { id, type: "otherPlanRead", plan, period, notices, days, ...(existing === undefined ? {} : { existing }), ...(changed === undefined ? {} : { changed }) };
       }
       case "otherPlanAdd":
         return { id, type: "state", state: session.otherPlanAdd(request.setup, request.names) };
@@ -1049,6 +1203,16 @@ export function respond(session: Session, request: DirectRequest): Response {
         return { id, type: "fingerprint", plan: session.fingerprint() };
       case "snapshot":
         return { id, type: "snapshot", snapshot: session.snapshot() };
+      case "icsEvents":
+        return { id, type: "icsEvents", made: session.icsEvents(request.options, request.halves, request.zone) };
+      case "sourceIcsEvents":
+        return { id, type: "sourceIcsEvents", made: session.sourceIcsEvents(request.sourceId, request.months, request.halves, request.zone) };
+      case "printOverview":
+        return { id, type: "printOverview", made: session.printOverview(request.ticked) };
+      case "template": {
+        const template = session.template(request.templateId);
+        return template === undefined ? { id, type: "template" } : { id, type: "template", template };
+      }
       case "setupData":
         return { id, type: "setupData", data: session.setupData() };
       case "create":
@@ -1062,6 +1226,7 @@ export function respond(session: Session, request: DirectRequest): Response {
     const message = error instanceof Error ? error.message : String(error);
     if (error instanceof BuildError) return { id, type: "failed", message, reason: error.reason };
     if (error instanceof EditError) return { id, type: "failed", message, edit: error.reason };
+    if (error instanceof SourceExportError) return { id, type: "failed", message, sourceExport: error.refusal };
     return { id, type: "failed", message };
   }
 }

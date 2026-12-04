@@ -7,19 +7,35 @@
 // more than 5 % over tests/perf/baseline.json. AGENTS.md (Hard rules, Performance): engine code that processes
 // input of variable size gets a scenario here in the same commit.
 
-import { computePlan } from "../../src/engine/counting/plan";
-import { dayFromYmd, isoFromDay } from "../../src/engine/days";
+import { computePlan, type PlanResult } from "../../src/engine/counting/plan";
+import type { LeaveDay } from "../../src/engine/counting/types";
+import { dayFromIso, dayFromYmd, isoFromDay, weekdayOf } from "../../src/engine/days";
+import { icsEvents, type HolidayEvent, type LeaveEvent } from "../../src/engine/export/ics-events";
+import { overviewLines, overviewRows } from "../../src/engine/export/overview";
+import { sourceEvents, type ExportedSource } from "../../src/engine/export/source-events";
 import { checkRules } from "../../src/engine/file/check";
 import { applyEdit } from "../../src/engine/file/edit";
+import { decodeBase64, encodeBase64, imageProblem } from "../../src/engine/file/image-check";
 import { planInput } from "../../src/engine/file/model";
 import { nextPlanFile, planFromRuleSet, type NextSetup, type PersonalSetup } from "../../src/engine/file/new";
 import { readFile } from "../../src/engine/file/read";
-import type { AnyFile, FileSource, PlanFile, RuleSetFile } from "../../src/engine/file/types";
+import type { AnyFile, FileSource, PlanFile, RuleSetFile, Template } from "../../src/engine/file/types";
 import { fingerprint } from "../../src/engine/file/fingerprint";
 import { DEFAULT_HALVES, type IcsGroup, type IcsOptions } from "../../src/engine/file/ics";
 import { sourceFromIcs } from "../../src/engine/file/ics-source";
 import { toRuleSet, writeFile } from "../../src/engine/file/write";
+import { placeEvents } from "../../src/export/ics/place";
+import type { SheetKind } from "../../src/export/typst/header";
+import { projectFiles } from "../../src/export/typst/project";
+import { singleFile, type TypstFileData, type TypstTemplate } from "../../src/export/typst/single";
+import { zipStore } from "../../src/export/typst/zip";
+import { writeIcs } from "../../src/export/ics/write";
+import { readOwnIcs } from "../../src/import/ical/own";
 import { readIcs } from "../../src/import/ical/read";
+import { IntlMessageFormat } from "intl-messageformat";
+import de from "../../src/ui/i18n/de.json";
+import { typstData } from "../../src/ui/print/typst/data";
+import { loadTemplate, templateCalls } from "../../src/ui/print/typst/load";
 import { Session } from "../../src/ui/worker/session";
 import { planFile } from "../engine/file/helpers";
 import {
@@ -202,7 +218,7 @@ function otherPlanRead(text: string): void {
   const session = new Session();
   const opened = session.open(CURRENT_2028, false);
   if (opened.kind !== "plan") throw new Error(`perf scenario plan doesn't open (${opened.kind})`);
-  const outcome = session.otherPlanRead(text);
+  const outcome = session.otherPlanRead(text, "Urlaub");
   if (!outcome.ok) throw new Error(`perf scenario input is refused (${outcome.refusal.code})`);
   if (outcome.days === 0) throw new Error("perf scenario input has no day in the plan period");
 }
@@ -248,6 +264,385 @@ function settingsCheck(text: string): void {
   if (check.outside === 0 || check.offUnitCount === 0 || check.freeDays === 0) {
     throw new Error("perf scenario check found no leave day to count");
   }
+}
+
+/** How often the scenario of the events repeats its work, which then outweighs the read of its input and V8's compilation. */
+const EVENT_RUNS = 200;
+
+/** The range of n months (n <= 36) from 2027 with leave on each of its days, as a plan file writes them. */
+function longRun(n: number): { readonly range: { readonly from: string; readonly to: string }; readonly days: readonly { readonly date: string; readonly take: string }[] } {
+  const first = dayFromYmd(2027, 1, 1);
+  const end = dayFromYmd(2027 + Math.floor(n / 12), (n % 12) + 1, 1);
+  const days = Array.from({ length: end - first }, (_, i) => ({ date: isoFromDay(first + i), take: "1" }));
+  return { range: { from: "2027-01", to: isoFromDay(end - 1).slice(0, 7) }, days };
+}
+
+/**
+ * The computed result of a plan of n months (n <= 36) with leave on each of its days, for the events of its calendar
+ * file: one run of days over the whole period. A day holds only what the events read.
+ */
+function icsEventsInput(n: number): string {
+  const file = read(planFile({ ...longRun(n) }));
+  if (file.kind !== "plan") throw new Error("perf scenario input is not a plan file");
+  const result = computePlan(planInput(file));
+  const shown = result.days.map(({ day, inPeriod, facts, required, evaluation }) => ({
+    day, inPeriod, facts: { holidays: facts.holidays }, required: { value: required.value }, evaluation: { cost: evaluation.cost, charged: evaluation.charged },
+  }));
+  return JSON.stringify({ result: { days: shown }, leave: file.plan.days });
+}
+
+/** The events of a computed plan with runs of days and with times, both with holidays. Throws if the leave isn't one run of days. */
+function eventsOf(text: string): void {
+  const { result, leave } = JSON.parse(text) as { result: PlanResult; leave: LeaveDay[] };
+  for (let i = 0; i < EVENT_RUNS; i++) {
+    for (const timed of [false, true]) {
+      const { events } = icsEvents(result, leave, { timed, stretches: true, holidays: true });
+      const runs = events.filter((event) => event.kind === "leave").length;
+      if (timed ? runs < 2 : runs !== 1) throw new Error("perf scenario input is not one run of days");
+    }
+  }
+}
+
+/** The events of `icsEventsInput(n)` with runs of days and with times, for the text of its calendar file. */
+function icsWriteInput(n: number): string {
+  const { result, leave } = JSON.parse(icsEventsInput(n)) as { result: PlanResult; leave: LeaveDay[] };
+  return JSON.stringify([false, true].map((timed) => icsEvents(result, leave, { timed, stretches: true, holidays: true }).events));
+}
+
+/** How often the scenarios of the text and of the request repeat their work, for the same reason as `EVENT_RUNS`. */
+const WRITE_RUNS = 20;
+
+/** The text of the calendar files of `icsWriteInput`. Throws if an input has no leave event. */
+function textOf(text: string): void {
+  const plan = { id: "plan", revision: 1, period: { from: { year: 2027, month: 1 }, to: { year: 2029, month: 12 } } };
+  const files = JSON.parse(text) as (LeaveEvent | HolidayEvent)[][];
+  for (let i = 0; i < WRITE_RUNS; i++) {
+    for (const events of files) {
+      const placed = placeEvents(plan, events, DEFAULT_HALVES, "Europe/Berlin");
+      const ics = writeIcs({ plan, name: "Urlaub", stamp: "20270101T000000Z", zone: "Europe/Berlin", events: placed.map((event) => ({ placed: event, title: "Urlaub", uid: "uid" })) });
+      if (!ics.includes("X-RESTLOS-SPAN")) throw new Error("perf scenario input has no leave event");
+    }
+  }
+}
+
+/** A plan of n months (n <= 36) with leave on each of its days. */
+const longRunPlan = (n: number): string => planFile({ ...longRun(n) });
+
+/**
+ * The worker's answers to a request for the events of the calendar file, with runs of days and with times, both with
+ * holidays, as a dialog asks while its choices change. Throws if they hold no leave.
+ */
+function icsRequest(text: string): void {
+  const { session } = opened(text);
+  for (let i = 0; i < WRITE_RUNS; i++) {
+    for (const timed of [false, true]) {
+      const { placed } = session.icsEvents({ timed, stretches: true, holidays: true }, DEFAULT_HALVES, "Europe/Berlin");
+      if (!placed.some(({ event }) => event.kind === "leave")) throw new Error("perf scenario plan has no placed leave");
+    }
+  }
+}
+
+/**
+ * A plan of n months (n <= 36) with leave on each of its days but Fridays, and ½ in the morning on Wednesdays: a row of
+ * the leave overview per week, each with a partial day.
+ */
+function weeklyRunsPlan(n: number): string {
+  const { range, days } = longRun(n);
+  const weekly = days.flatMap((day) => {
+    const weekday = weekdayOf(dayFromIso(day.date));
+    if (weekday === "fri") return [];
+    return [weekday === "wed" ? { ...day, take: "1/2", part: "start" } : day];
+  });
+  return planFile({ range, days: weekly });
+}
+
+/** The computed result of `weeklyRunsPlan(n)`, for the leave overview. A day holds only what the overview reads. */
+function overviewInput(n: number): string {
+  const file = read(weeklyRunsPlan(n));
+  if (file.kind !== "plan") throw new Error("perf scenario input is not a plan file");
+  const result = computePlan(planInput(file));
+  const shown = result.days.map(({ day, inPeriod, required, evaluation }) => ({
+    day, inPeriod, required: { value: required.value }, evaluation: { cost: evaluation.cost, charged: evaluation.charged },
+  }));
+  return JSON.stringify({ days: shown, totals: result.totals });
+}
+
+/** The rows of the leave overview of a computed plan, and the lines with every other row ticked. Throws without rows that have partial days. */
+function overviewOf(text: string): void {
+  const result = JSON.parse(text) as PlanResult;
+  for (let i = 0; i < EVENT_RUNS; i++) {
+    const overview = overviewRows(result);
+    if (overview.rows.length < 2 || !overview.rows.some((row) => row.partial.length > 0)) throw new Error("perf scenario input gives no rows with partial days");
+    overviewLines(overview, new Set(overview.rows.filter((_, k) => k % 2 === 0).map((row) => row.id)));
+  }
+}
+
+/**
+ * The worker's answers to a request for the leave overview, with all rows and with every other row ticked, as the
+ * print dialog asks while its ticks change. Throws if the plan gives fewer than two rows.
+ */
+function printRequest(text: string): void {
+  const { session } = opened(text);
+  for (let i = 0; i < WRITE_RUNS; i++) {
+    const all = session.printOverview(undefined);
+    if (all.lines.length < 2) throw new Error("perf scenario plan gives fewer than two rows");
+    session.printOverview(all.rows.filter((_, k) => k % 2 === 0).map((row) => row.id));
+  }
+}
+
+/**
+ * How often the scenario of the Typst data repeats the builder, for the same reason as `EVENT_RUNS`: the plan's read and
+ * the overview's answers happen once, before the runs, so the builder's work outweighs them.
+ */
+const TYPST_RUNS = 10;
+
+/** The German catalog's messages, each parsed once, as the page keeps them. */
+const formatters = new Map<string, IntlMessageFormat>();
+function translate(key: string, args?: Record<string, string | number>): string {
+  let formatter = formatters.get(key);
+  if (formatter === undefined) {
+    formatter = new IntlMessageFormat((de as Record<string, string>)[key] ?? key, "de");
+    formatters.set(key, formatter);
+  }
+  return String(formatter.format(args));
+}
+
+/**
+ * The data the Typst templates read, for the leave overview with every other row ticked and for both wall sheets with
+ * calendar weeks, the sources and the allowance line, as the print dialog's download builds it. Throws if the plan gives
+ * no rows with partial days.
+ */
+function typstDataOf(text: string): void {
+  const session = new Session();
+  const outcome = session.open(text, false);
+  if (outcome.kind !== "plan") throw new Error(`perf scenario plan doesn't open (${outcome.kind})`);
+  const { result, meta } = outcome.state;
+  const all = session.printOverview(undefined);
+  if (all.rows.length < 2 || !all.rows.some((row) => row.partial.length > 0)) throw new Error("perf scenario plan gives no rows with partial days");
+  const overview = session.printOverview(all.rows.filter((_, k) => k % 2 === 0).map((row) => row.id));
+  const input = { result, meta, period: meta.period, language: "de", t: translate, locale: "de" } as const;
+  for (let i = 0; i < TYPST_RUNS; i++) {
+    typstData({ sheet: "overview", heading: "Urlaubsübersicht", name: "Alex", signatures: true, date: result.period.from, overview }, input);
+    for (const sheet of ["band", "tiles"] as const) typstData({ sheet, heading: "Urlaub", weeks: true, align: true, sources: true, allowance: true }, input);
+  }
+}
+
+/** The data of `typstDataOf` for `weeklyRunsPlan(n)`: the leave overview's, the year band's and the month tiles', as a JSON list. */
+function typstWriteInput(n: number): string {
+  const session = new Session();
+  const outcome = session.open(weeklyRunsPlan(n), false);
+  if (outcome.kind !== "plan") throw new Error(`perf scenario plan doesn't open (${outcome.kind})`);
+  const { result, meta } = outcome.state;
+  const all = session.printOverview(undefined);
+  const overview = session.printOverview(all.rows.filter((_, k) => k % 2 === 0).map((row) => row.id));
+  const input = { result, meta, period: meta.period, language: "de", t: translate, locale: "de" } as const;
+  return JSON.stringify([
+    typstData({ sheet: "overview", heading: "Urlaubsübersicht", name: "Alex", signatures: true, date: result.period.from, overview }, input),
+    ...(["band", "tiles"] as const).map((sheet) => typstData({ sheet, heading: "Urlaub", weeks: true, align: true, sources: true, allowance: true }, input)),
+  ]);
+}
+
+/** A template for each sheet, as the writers check it, and a library of a few lines: their size doesn't grow with the plan. */
+const TYPST_LIBRARY = '#let rl-t(data, key) = data.texts.at(key)\n';
+const typstTemplate = (sheet: SheetKind): TypstTemplate => ({
+  id: sheet,
+  name: sheet,
+  text: `#import "restlos.typ": *\n// restlos-template: api=1 typst=0.14 sheet=${sheet} name=${sheet}\n#let sheet(data: none, body) = body\n`,
+});
+
+/** How often the scenario of the Typst writers repeats its work: twice is enough to outweigh the read of its input. */
+const TYPST_WRITE_RUNS = 2;
+
+/** The single file and the project zip of each data of `typstWriteInput`, `TYPST_WRITE_RUNS` times. Throws for a list without the three sheets' data. */
+function typstWrite(text: string): void {
+  const all = JSON.parse(text) as TypstFileData[];
+  if (all.length !== 3) throw new Error("perf scenario input has no data of the three sheets");
+  const readme = { name: "LIESMICH.txt", text: "Typst\n" } as const;
+  for (let i = 0; i < TYPST_WRITE_RUNS; i++) {
+    for (const data of all) {
+      const template = typstTemplate(data.sheet);
+      singleFile({ library: TYPST_LIBRARY, template, data, images: false });
+      zipStore(projectFiles({ library: TYPST_LIBRARY, template, data, images: {}, readme }));
+    }
+  }
+}
+
+/** The bytes of one image of `typstImagesInput` for each n: two images of 2048 × n bytes, 1 MB together at 16 × the base. */
+const TYPST_IMAGE_BYTES = 2048;
+
+/**
+ * The year band's data of `typstWriteInput(1)` and an own template's two images in Base64, as the plan file stores
+ * them, as a JSON object: the images grow with n, the data doesn't.
+ */
+function typstImagesInput(n: number): string {
+  const [, band] = JSON.parse(typstWriteInput(1)) as TypstFileData[];
+  const bytes = new Uint8Array(TYPST_IMAGE_BYTES * n);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = (i * 31 + 7) % 251;
+  const data = encodeBase64(bytes);
+  return JSON.stringify({ data: band, images: { "logo.png": data, "stamp.png": data } });
+}
+
+/**
+ * An own template with images written as the download writes it: the single file with the images as Base64 in its
+ * data, and the project zip with the decoded images under `images/`. Throws for an input without the two images.
+ */
+function typstImagesWrite(text: string): void {
+  const { data, images } = JSON.parse(text) as { data: TypstFileData; images: Record<string, string> };
+  const keys = Object.keys(images);
+  if (keys.length !== 2) throw new Error("perf scenario input has not the two images");
+  const template = typstTemplate(data.sheet);
+  const base64 = Object.fromEntries(keys.map((key) => [key, { base64: images[key]! }]));
+  singleFile({ library: TYPST_LIBRARY, template, data: { ...data, images: base64 }, images: true });
+  const bytes = Object.fromEntries(keys.map((key) => [key, decodeBase64(images[key]!)]));
+  zipStore(projectFiles({ library: TYPST_LIBRARY, template, data, images: bytes, readme: { name: "LIESMICH.txt", text: "Typst\n" } }));
+}
+
+/** The plan on screen of `ownIcs:longRun`, which reads another plan's calendar file. */
+const OWN_ICS_CURRENT = { id: "current", revision: 1 };
+
+/** How often the scenario of the read back repeats its work, for the same reason as `EVENT_RUNS`. */
+const OWN_ICS_RUNS = 10;
+
+/**
+ * The calendar files of `longRunPlan(n)` as the app writes them, one with an event per day and one with times, as a
+ * JSON list of their texts: n months (n <= 36) of leave on each working day.
+ */
+function ownIcsInput(n: number): string {
+  const file = read(longRunPlan(n));
+  if (file.kind !== "plan") throw new Error("perf scenario input is not a plan file");
+  const result = computePlan(planInput(file));
+  const plan = { id: file.id, revision: file.revision, period: file.plan.range };
+  return JSON.stringify(
+    [false, true].map((timed) => {
+      const { events } = icsEvents(result, file.plan.days, { timed, stretches: false, holidays: true });
+      const placed = placeEvents(plan, events, DEFAULT_HALVES, "Europe/Berlin");
+      return writeIcs({ plan, name: "Urlaub", stamp: "20270101T000000Z", zone: "Europe/Berlin", events: placed.map((event, i) => ({ placed: event, title: "Urlaub", uid: String(i) })) });
+    }),
+  );
+}
+
+/** The read of the calendar files of `ownIcsInput` as leave from another plan. Throws if one isn't taken whole. */
+function ownIcsRead(text: string): void {
+  const files = JSON.parse(text) as string[];
+  for (let i = 0; i < OWN_ICS_RUNS; i++) {
+    for (const ics of files) {
+      const result = readOwnIcs(ics, OWN_ICS_CURRENT, undefined, "Urlaub");
+      if (typeof result === "string" || !result.ok) throw new Error("perf scenario input is refused");
+      if (result.entries.length === 0 || result.changed !== 0) throw new Error("perf scenario input isn't taken whole");
+    }
+  }
+}
+
+/** The 36 months of the scenarios of a source's calendar file. */
+const SOURCE_MONTHS = { from: { year: 2027, month: 1 }, to: { year: 2029, month: 12 } } as const;
+
+/**
+ * A plan of 36 months from 2027 with one source of mandatory leave of n entries (n <= 2000), in turn: a whole day, a
+ * quarter day, a yearly date with an exception, a week of a month on three weekdays every year, and half days over
+ * three days. They spread over the 36 months, so the events have single days, yearly and weekly repeats and times.
+ */
+function sourceLongRunPlan(n: number): string {
+  const first = dayFromYmd(2027, 1, 1);
+  const entries = Array.from({ length: n }, (_, i) => {
+    const date = isoFromDay(first + ((i * 7) % (3 * 365)));
+    const month = (i % 12) + 1;
+    const day = (i % 22) + 1;
+    switch (i % 5) {
+      case 0:
+        return { date, take: "1" };
+      case 1:
+        return { date, take: "1/4", part: "start" };
+      case 2:
+        return { match: { type: "fixed", month, day }, validFrom: 2027, except: [isoFromDay(dayFromYmd(2028, month, day))], take: "1" };
+      case 3:
+        return { match: { type: "range", from: { type: "fixed", month, day }, to: { type: "fixed", month, day: day + 6 }, weekdays: ["mon", "wed", "fri"] }, take: "1" };
+      default:
+        return { match: { type: "range", from: { type: "once", date }, days: 3 }, take: "1/2", part: "end" };
+    }
+  });
+  const source = { id: "kita", name: "Kita", type: "mandatory", color: { slot: "accent-1" }, visible: true, entries };
+  return planFile({ range: { from: "2027-01", to: "2029-12" } }, { sources: [source] });
+}
+
+/** The source of `sourceLongRunPlan(n)` as the reader loads it. */
+function sourceLongRunInput(n: number): string {
+  const file = read(sourceLongRunPlan(n));
+  if (file.kind !== "plan") throw new Error("perf scenario input is not a plan file");
+  return JSON.stringify(file.sources[0]);
+}
+
+/** The events of a source's calendar file over 36 months. Throws if they hold no repeat or no timed event. */
+function sourceEventsOf(text: string): void {
+  const source = JSON.parse(text) as ExportedSource;
+  for (let i = 0; i < OWN_ICS_RUNS; i++) {
+    const { events } = sourceEvents(source, SOURCE_MONTHS, SOURCE_MONTHS);
+    if (!events.some((event) => event.repeat !== undefined) || !events.some((event) => event.position !== undefined)) {
+      throw new Error("perf scenario source has no repeat or no timed event");
+    }
+  }
+}
+
+/**
+ * The months of a request for a source's calendar file: the first year of the 36, whose events stay under the most
+ * entries a source's file may give at both sizes the gate measures, so that every event is placed.
+ */
+const REQUEST_MONTHS = { from: { year: 2027, month: 1 }, to: { year: 2027, month: 12 } } as const;
+
+/** The worker's answers to a request for the events of a source's calendar file over 12 months. Throws if they hold no repeat. */
+function sourceIcsRequest(text: string): void {
+  const { session } = opened(text);
+  for (let i = 0; i < OWN_ICS_RUNS; i++) {
+    const { placed } = session.sourceIcsEvents("kita", REQUEST_MONTHS, DEFAULT_HALVES, "Europe/Berlin");
+    if (!placed.some(({ event }) => event.repeat !== undefined)) throw new Error("perf scenario source has no placed repeat");
+  }
+}
+
+/**
+ * A plan file with 20 templates, each with two SVG images of 64 × n bytes that the reader keeps: an XML declaration,
+ * a comment, and `<use>` elements with local links and a local `url()`, so the content check scans every byte. At
+ * 16 × the base the file is near its size limit.
+ */
+function templateImagesPlan(n: number): string {
+  const head = '<?xml version="1.0" encoding="UTF-8"?>\n<!-- made for the perf gate -->\n<svg xmlns="http://www.w3.org/2000/svg">';
+  const element = '<use href="#a" style="fill:url(#g)"/>\n';
+  const tail = "</svg>";
+  const size = 64 * n;
+  const body = element.repeat(Math.floor((size - head.length - tail.length) / element.length));
+  const text = `${head}${body}${tail}`.padEnd(size, " ");
+  // The SVG is ASCII: each character is one byte for `btoa`.
+  const data = (globalThis as unknown as { btoa(binary: string): string }).btoa(text);
+  const templates = Array.from({ length: 20 }, (_, i) => ({
+    id: `t${String(i)}`,
+    name: `Vorlage ${String(i)}`,
+    api: 1,
+    typst: ">=0.14",
+    typ: '#import "restlos.typ": *\n',
+    images: ["a.svg", "b.svg"].map((name) => ({ name, type: "image/svg+xml", data })),
+  }));
+  return planFile({}, { templates });
+}
+
+/** The first two lines of a template of the leave overview. */
+const TEMPLATE_HEAD = '#import "restlos.typ": *\n// restlos-template: api=1 typst=0.14 sheet=overview name=Perf\n';
+
+/** A template's text of `bytes` bytes, at least the head's: lines with calls, a comment and code. */
+function templateText(bytes: number): string {
+  const lines = '#image("logo.png")\n// a comment with read("x")\n#let d = json(bytes("{}"))\n#csv("rows.csv")\n';
+  return (TEMPLATE_HEAD + lines.repeat(Math.ceil(bytes / lines.length))).slice(0, bytes);
+}
+
+/**
+ * A plan with 19 templates and the 20th to add, each with a text of 512 × n bytes and a PNG of 1024 × n bytes: at
+ * 16 × the base, the file with the 20th is near its size limit, which the edit checks by writing it.
+ */
+function templateAddInput(n: number): string {
+  const node = globalThis as unknown as { btoa(binary: string): string };
+  const data = node.btoa(`\x89PNG\r\n\x1a\n${"\0".repeat(1024 * n - 8)}`);
+  const typ = templateText(512 * n);
+  const template = (i: number): Template => ({ id: `t${String(i)}`, name: `Vorlage ${String(i)}`, api: 1, typst: ">=0.14", typ, images: [{ name: "logo.png", type: "image/png", data }] });
+  const file = read(planFile({}));
+  if (file.kind !== "plan") throw new Error("perf scenario input is not a plan file");
+  return JSON.stringify({ file: { ...file, templates: Array.from({ length: 19 }, (_, i) => template(i)) }, template: template(19) });
 }
 
 const earlyEaster = (n: number): string => entriesPlan(takeEntries(earlyEasterRangesOffWeekday, n));
@@ -300,6 +695,18 @@ export const SCENARIOS: readonly Scenario[] = [
       const result = readFile(text);
       if (result.ok || result.refusal.code !== "notJson" || result.refusal.data === undefined) {
         throw new Error("perf scenario input is not refused as notJson with a position");
+      }
+    },
+  },
+  {
+    name: "readTemplates:images",
+    base: 128,
+    input: templateImagesPlan,
+    run: (text) => {
+      const file = read(text);
+      // Without the images kept, the scenario would measure only their drops.
+      if (file.templates.length !== 20 || file.templates.some((template) => template.images?.length !== 2)) {
+        throw new Error("perf scenario input drops template images");
       }
     },
   },
@@ -393,6 +800,40 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    // The worker's check of a template added to a plan with 19 others: it reads the template back as the reader
+    // would and writes the whole file without indentation for its size.
+    name: "templateEdit:add",
+    base: 16,
+    input: templateAddInput,
+    run: (text) => {
+      const { file, template } = JSON.parse(text) as { file: PlanFile; template: Template };
+      if (applyEdit(file, { kind: "templateAdd", template }).templates.length !== 20) throw new Error("perf scenario template isn't added");
+    },
+  },
+  {
+    // The page's load of a template file of 2048 × n bytes, its limit at 16 × the base, and its calls.
+    name: "templateLoad:large",
+    base: 16,
+    input: (n) => templateText(2048 * n),
+    run: (text) => {
+      if (!("sheet" in loadTemplate(text, "perf.typ"))) throw new Error("perf scenario template is refused");
+      if (templateCalls(text).length !== 2) throw new Error("perf scenario template has other calls");
+    },
+  },
+  {
+    // The Vorlagen page's check of a picked PNG of 4096 × n bytes, its limit of 1 MB at 16 × the base: its magic
+    // bytes and its Base64 for the edit.
+    name: "templateImage:encode",
+    base: 16,
+    input: (n) => `\x89PNG\r\n\x1a\n${"\0".repeat(4096 * n - 8)}`,
+    run: (text) => {
+      const bytes = new Uint8Array(text.length);
+      for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+      const data = encodeBase64(bytes);
+      if (imageProblem({ name: "logo.png", type: "image/png", data }, bytes) !== undefined || data.length !== Math.ceil(bytes.length / 3) * 4) throw new Error("perf scenario image is refused");
+    },
+  },
+  {
     name: "ics:readLimits",
     base: 625,
     input: icsLimits,
@@ -431,6 +872,84 @@ export const SCENARIOS: readonly Scenario[] = [
     base: 125,
     input: limitsPlan,
     run: settingsCheck,
+  },
+  {
+    // The read of the computed plan's JSON is part of the count; the computation isn't.
+    name: "icsEvents:longRun",
+    base: 2,
+    input: icsEventsInput,
+    run: eventsOf,
+  },
+  {
+    // The events' clock times go through Intl; the read of the events' JSON is part of the count.
+    name: "icsWrite:longRun",
+    base: 2,
+    input: icsWriteInput,
+    run: textOf,
+  },
+  {
+    // The worker's whole path; the read of the plan and its first computation are part of the count.
+    name: "icsRequest:longRun",
+    base: 2,
+    input: longRunPlan,
+    run: icsRequest,
+  },
+  {
+    // The read of the computed plan's JSON is part of the count; the computation isn't.
+    name: "overview:longRun",
+    base: 2,
+    input: overviewInput,
+    run: overviewOf,
+  },
+  {
+    // The worker's whole path; the read of the plan and its first computation are part of the count.
+    name: "printRequest:longRun",
+    base: 2,
+    input: weeklyRunsPlan,
+    run: printRequest,
+  },
+  {
+    // The builder on the page, run `TYPST_RUNS` times; the read of the plan, its first computation and the overview's answers are counted once.
+    name: "typstData:longRun",
+    base: 2,
+    input: weeklyRunsPlan,
+    run: typstDataOf,
+  },
+  {
+    // The writers of the Typst export on the page, the single file and the project zip of each sheet's data.
+    name: "typstWrite:longRun",
+    base: 2,
+    input: typstWriteInput,
+    run: typstWrite,
+  },
+  {
+    // The writers of the Typst export with an own template's images: the Base64 through the single file's JSON check,
+    // and the decoded bytes through the zip's CRC. The read of the input and the decode are part of the count.
+    name: "typstWrite:images",
+    base: 16,
+    input: typstImagesInput,
+    run: typstImagesWrite,
+  },
+  {
+    // The worker's read of a calendar file of restlos as leave from another plan; ical.js's parse is part of the count.
+    name: "ownIcs:longRun",
+    base: 2,
+    input: ownIcsInput,
+    run: ownIcsRead,
+  },
+  {
+    // The read of the source's JSON is part of the count.
+    name: "sourceEvents:longRun",
+    base: 100,
+    input: sourceLongRunInput,
+    run: sourceEventsOf,
+  },
+  {
+    // The worker's whole path, with the keys; the read of the plan and its first computation are part of the count.
+    name: "sourceIcsRequest:longRun",
+    base: 100,
+    input: sourceLongRunPlan,
+    run: sourceIcsRequest,
   },
   {
     name: "new:nextLimitsPlan",

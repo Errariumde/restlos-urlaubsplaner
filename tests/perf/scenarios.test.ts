@@ -64,6 +64,54 @@ describe("the scenarios of the performance gate", () => {
     for (const n of [8 * scenario.base, 16 * scenario.base]) expect(() => { scenario.run(scenario.input(n)); }).not.toThrow();
     expect(() => { scenario.run("{"); }).toThrow(/doesn't open/);
   });
+  it("icsEvents:longRun runs at both sizes the gate measures and throws on leave in no run", () => {
+    const scenario = named("icsEvents:longRun");
+    for (const n of [8 * scenario.base, 16 * scenario.base]) expect(() => { scenario.run(scenario.input(n)); }).not.toThrow();
+    expect(() => { scenario.run(JSON.stringify({ result: { days: [] }, leave: [] })); }).toThrow(/not one run of days/);
+  });
+  it("icsWrite:longRun runs at both sizes the gate measures and throws on no leave event", () => {
+    const scenario = named("icsWrite:longRun");
+    for (const n of [8 * scenario.base, 16 * scenario.base]) expect(() => { scenario.run(scenario.input(n)); }).not.toThrow();
+    expect(() => { scenario.run("[[]]"); }).toThrow(/no leave event/);
+  });
+  it("icsRequest:longRun runs at both sizes the gate measures and throws on a plan without leave", () => {
+    const scenario = named("icsRequest:longRun");
+    for (const n of [8 * scenario.base, 16 * scenario.base]) expect(() => { scenario.run(scenario.input(n)); }).not.toThrow();
+    expect(() => { scenario.run(planFile()); }).toThrow(/no placed leave/);
+  });
+  it("overview:longRun runs at both sizes the gate measures and throws on a plan without rows", () => {
+    const scenario = named("overview:longRun");
+    for (const n of [8 * scenario.base, 16 * scenario.base]) expect(() => { scenario.run(scenario.input(n)); }).not.toThrow();
+    expect(() => { scenario.run(JSON.stringify({ days: [], totals: { allowance: 0, planned: 0, remaining: 0 } })); }).toThrow(/no rows with partial days/);
+  });
+  it("printRequest:longRun runs at both sizes the gate measures and throws on a plan without leave", () => {
+    const scenario = named("printRequest:longRun");
+    for (const n of [8 * scenario.base, 16 * scenario.base]) expect(() => { scenario.run(scenario.input(n)); }).not.toThrow();
+    expect(() => { scenario.run(planFile()); }).toThrow(/fewer than two rows/);
+  });
+  it("typstData:longRun runs at both sizes the gate measures and throws on a plan without rows with partial days", () => {
+    const scenario = named("typstData:longRun");
+    for (const n of [8 * scenario.base, 16 * scenario.base]) expect(() => { scenario.run(scenario.input(n)); }).not.toThrow();
+    expect(() => { scenario.run(planFile()); }).toThrow(/no rows with partial days/);
+  });
+  it("typstWrite:longRun runs at both sizes the gate measures and throws without the three sheets' data", () => {
+    const scenario = named("typstWrite:longRun");
+    for (const n of [8 * scenario.base, 16 * scenario.base]) expect(() => { scenario.run(scenario.input(n)); }).not.toThrow();
+    expect(() => { scenario.run("[]"); }).toThrow(/no data of the three sheets/);
+  });
+  it("sourceEvents:longRun runs at both sizes the gate measures and throws on a source without repeats", () => {
+    const scenario = named("sourceEvents:longRun");
+    for (const n of [8 * scenario.base, 16 * scenario.base]) expect(() => { scenario.run(scenario.input(n)); }).not.toThrow();
+    expect(() => { scenario.run(JSON.stringify({ id: "kita", name: "Kita", type: "info", color: { slot: "accent-1" }, visible: true, entries: [] })); }).toThrow(/no repeat/);
+  });
+  it("sourceIcsRequest:longRun runs at both sizes the gate measures, with every entry kept, and throws on a plan without the source", AT_LIMITS, () => {
+    const scenario = named("sourceIcsRequest:longRun");
+    for (const n of [8 * scenario.base, 16 * scenario.base]) {
+      expect((JSON.parse(named("sourceEvents:longRun").input(n)) as { entries: unknown[] }).entries).toHaveLength(n);
+      expect(() => { scenario.run(scenario.input(n)); }).not.toThrow();
+    }
+    expect(() => { scenario.run(planFile()); }).toThrow(/no such source/);
+  });
   it("session:sourceMoveLimits throws on a plan with fewer than 50 sources", () => {
     const one = planFile({}, { sources: [{ id: "s0", name: "S", type: "info", color: { slot: "accent-1" }, visible: true, entries: [] }] });
     expect(() => { named("session:sourceMoveLimits").run(one); }).toThrow(/doesn't hold 50 sources/);

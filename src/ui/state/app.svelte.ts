@@ -6,6 +6,7 @@
 import workerSource from "virtual:restlos-worker";
 import type { DayNumber } from "../../engine/days.ts";
 import type { PlanPeriod } from "../../engine/counting/types.ts";
+import type { IcsEventOptions } from "../../engine/export/ics-events.ts";
 import type { EditFailure, PlanEdit } from "../../engine/file/edit.ts";
 import type { IcsHalves } from "../../engine/file/ics.ts";
 import type { IcsChoice } from "../../engine/file/ics-source.ts";
@@ -13,7 +14,7 @@ import type { BuildFailure, NewSetup, NextSetup, PersonalSetup } from "../../eng
 import { textFor } from "../../engine/file/text.ts";
 import type { Text } from "../../engine/file/types.ts";
 import type { Units } from "../../engine/weight.ts";
-import { announces, type Status } from "../calendar/status.ts";
+import { announces, type Status, type TemplateResult } from "../calendar/status.ts";
 import { baseName, safeBase, saveAsName, saveName } from "../files/names.ts";
 import { planName, ruleSetSteps } from "../files/new-bases.ts";
 import type { NewAnswers, NewStep } from "../files/new-setup.ts";
@@ -29,7 +30,9 @@ import { EngineError, startEngine, type Engine } from "../worker/client.ts";
 import type {
   Hint,
   IcsAddSetup,
+  IcsExport,
   IcsReadOptions,
+  IcsSourceExport,
   IcsReadOutcome,
   LeaveChange,
   NextFile,
@@ -39,11 +42,15 @@ import type {
   OtherPlanSetup,
   PlanIdentity,
   PlanState,
+  PrintOverview,
   RuleSetMeta,
   SettingsCheck,
   SettingsEdit,
   SetupData,
+  SourceExportRefusal,
   StepLabel,
+  TemplateEdit,
+  TemplateText,
   Written,
 } from "../worker/protocol.ts";
 import { resolved, saveTarget, writeOut, type OpenFile } from "./file.ts";
@@ -191,7 +198,7 @@ class App {
   // The settings the device remembers (settings.svelte.ts): setting one is the user's choice and stores it, so the app
   // never sets one by itself.
 
-  /** The half-day times of the Kalenderquellen dialog's iCal reads: the last four valid times entered. */
+  /** The half-day times of the iCal reads and the calendar file: the last four valid times entered. */
   get halves(): IcsHalves {
     return settings.values.halves;
   }
@@ -904,7 +911,7 @@ class App {
         (done, total) => {
           if (this.#isRestoring(restore, engine)) this.opening = { step: "checking", name, done, total, copy: place };
         },
-        !isDownload(record),
+        record.neverSaved ? "never" : isDownload(record) ? "saved" : "changed",
       );
       if (outcome.kind === "plan") identity = await engine.fingerprint();
     } catch (error) {
@@ -1325,7 +1332,7 @@ class App {
     const engine = this.#start();
     this.#nextEngine = engine;
     try {
-      const outcome = await engine.open(text, false, undefined, true);
+      const outcome = await engine.open(text, false, undefined, "never");
       if (run !== this.#nextRun || engine !== this.#nextEngine) return false;
       if (outcome.kind !== "plan") throw new Error(outcome.kind === "refused" ? outcome.refusal.code : "notAPlan");
       this.#nextEngine = undefined;
@@ -1538,6 +1545,14 @@ class App {
     this.report({ kind: "source", result });
   }
 
+  /**
+   * Shows what the Vorlagen page's last action did, as `sourceResult` does for the Kalenderquellen dialog. It goes as
+   * every status goes: the next preview or change replaces it.
+   */
+  templateResult(result: TemplateResult): void {
+    this.report({ kind: "template", result });
+  }
+
   /** Says after the status that shows that a recovery copy failed; one that the line doesn't announce is left out. */
   reportCopyFailed(): void {
     const { status } = this;
@@ -1577,6 +1592,22 @@ class App {
   }
 
   /**
+   * Edits the plan's templates as one undo step, labelled with `name`, the template's name. Returns as `edit` does,
+   * and like a source edit it reports no status.
+   */
+  async templateEdit(edit: TemplateEdit, name: string): Promise<boolean | EditFailure> {
+    return await this.edit(edit, { de: name, en: name });
+  }
+
+  /**
+   * The text and the images of the template `id` of the plan on screen, for a download, also while a save runs.
+   * `undefined` when the plan has no template of that id, and as for `icsEvents`.
+   */
+  async template(id: string): Promise<TemplateText | undefined> {
+    return await this.#read((engine) => engine.template(id));
+  }
+
+  /**
    * Reads an iCal file in the worker of the plan on screen, for its period and the time zone `zone`, without one the
    * device's; without `text`, the worker reads the text of the last read again with these options. Returns the
    * groups or the refusal. `undefined` while a save runs, a file opens or New is open, when the plan on screen
@@ -1589,12 +1620,46 @@ class App {
   }
 
   /**
-   * Reads another plan's file in the worker of the plan on screen as leave from another plan. Returns the read or
-   * the refusal, and `undefined` as `icsRead` does.
+   * Reads another plan's file, or a calendar file of restlos, in the worker of the plan on screen as leave from
+   * another plan; `unnamed` is the plan's name when the calendar has none. Returns the read or the refusal, and
+   * `undefined` as `icsRead` does.
    */
-  async otherPlanRead(text: string): Promise<OtherPlanReadOutcome | undefined> {
+  async otherPlanRead(text: string, unnamed: string): Promise<OtherPlanReadOutcome | undefined> {
     if (this.#occupied()) return undefined;
-    return await this.#read((engine) => engine.otherPlanRead(text));
+    return await this.#read((engine) => engine.otherPlanRead(text, unnamed));
+  }
+
+  /**
+   * The events of the calendar file of the plan on screen, also while a save runs. `undefined` when another plan took
+   * its place meanwhile, when no plan is open, which is logged, and when the worker failed, which `engineError` shows.
+   */
+  async icsEvents(options: IcsEventOptions, halves: IcsHalves, zone: string): Promise<IcsExport | undefined> {
+    return await this.#read((engine) => engine.icsEvents(options, halves, zone));
+  }
+
+  /**
+   * The leave overview of the plan on screen, with the lines for the `ticked` row ids, or for all rows when `ticked` is
+   * undefined, also while a save runs. `undefined` as for `icsEvents`.
+   */
+  async printOverview(ticked: readonly string[] | undefined): Promise<PrintOverview | undefined> {
+    return await this.#read((engine) => engine.printOverview(ticked));
+  }
+
+  /**
+   * The events of the calendar file of the plan on screen's source `sourceId` for `months`, also while a save runs, or
+   * the worker's refusal (`SourceExportRefusal`), which shows no failure. `undefined` as for `icsEvents`.
+   */
+  async sourceIcsEvents(sourceId: string, months: PlanPeriod, halves: IcsHalves, zone: string): Promise<IcsSourceExport | SourceExportRefusal | undefined> {
+    let engine: Engine | undefined;
+    try {
+      engine = this.#current();
+      const made = await engine.sourceIcsEvents(sourceId, $state.snapshot(months), halves, zone);
+      return engine === this.#engine ? made : undefined;
+    } catch (error) {
+      if (error instanceof EngineError && error.sourceExport !== undefined) return engine === this.#engine ? error.sourceExport : undefined;
+      this.#failed(engine, error);
+      return undefined;
+    }
   }
 
   /** A read in the worker of the plan on screen that changes no plan: `undefined` when the plan changed meanwhile or the read failed. */

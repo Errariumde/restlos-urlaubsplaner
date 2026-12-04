@@ -10,6 +10,7 @@ import { DEFAULT_HALVES, type IcsHalves, type IcsSkip } from "../../../../src/en
 import type { IcsChoice } from "../../../../src/engine/file/ics-source.ts";
 import { LIMITS } from "../../../../src/engine/file/limits.ts";
 import de from "../../../../src/ui/i18n/de.json";
+import en from "../../../../src/ui/i18n/en.json";
 import { IcsPageState } from "../../../../src/ui/plan/sources/ics-page.svelte.ts";
 import { OtherPlanPageState } from "../../../../src/ui/plan/sources/other-page.svelte.ts";
 import type { SourceResult } from "../../../../src/ui/plan/sources/results.ts";
@@ -133,6 +134,7 @@ function setup(options: Options = {}) {
       },
       add: () => Promise.resolve(true),
       replace: () => Promise.resolve(true),
+      toIcs: (picked) => void ics.pick(picked),
       periodText: (period) => String(period.from.year),
       t,
       locale: () => "de",
@@ -148,7 +150,16 @@ function setup(options: Options = {}) {
     ics.reset();
     other.reset();
   };
-  return { list, ics, other, otherTexts, reopen, reads, adds, sources: () => sources, halves: () => halves };
+  /** Another tab sets the half-day times. */
+  const halvesElsewhere = (times: IcsHalves): void => {
+    halves = times;
+    ics.halvesChanged();
+  };
+  /** Another tab sets the half-day times while the page isn't on screen, so its effect doesn't run. */
+  const halvesHidden = (times: IcsHalves): void => {
+    halves = times;
+  };
+  return { list, ics, other, otherTexts, reopen, reads, adds, sources: () => sources, halves: () => halves, halvesElsewhere, halvesHidden };
 }
 
 const checked = (ics: IcsPageState): string[] => [...ics.choices].filter(([, choice]) => choice.checked).map(([name]) => name);
@@ -217,6 +228,37 @@ describe("the first read", () => {
     expect(many.list.page).toBe("list");
   });
 
+  it("says when the file is a leave export of restlos, and preselects nothing", async () => {
+    const { ics } = setup({ outcome: { ok: true, calendarName: "Urlaub 2028", groups: [GROUPS[0]!], skipped: [], own: true } });
+    expect(ics.ownExport).toBeUndefined();
+    await ics.pick(file("Urlaub_2028.ics"));
+    expect(ics.ownExport).toBe("„Urlaub_2028.ics“ ist ein Urlaubsexport von restlos. Ist es dein eigener Urlaub aus einem anderen Plan, nimm „Urlaub aus anderem Plan…“.");
+    expect(ics.type).toBeUndefined();
+    ics.setType("info");
+    await ics.add();
+    ics.again();
+    expect(ics.ownExport).toBe("„Urlaub_2028.ics“ ist ein Urlaubsexport von restlos. Ist es dein eigener Urlaub aus einem anderen Plan, nimm „Urlaub aus anderem Plan…“.");
+    const other = setup();
+    await other.ics.pick(file("Kita.ics"));
+    expect(other.ics.ownExport).toBeUndefined();
+  });
+
+  it("opens from the refusal of another calendar in Urlaub aus anderem Plan… with the file read there", async () => {
+    const { list, ics, other, reads } = setup({ otherRead: () => Promise.resolve({ ok: false, refusal: { code: "notOwnIcs" } }) });
+    const picked = file("Kita.ics", "BEGIN:VCALENDAR\r\nX-WR-CALNAME:Kita\r\nEND:VCALENDAR");
+    await other.pick(picked);
+    expect(list.refusalAction?.label).toBe("Als iCal-Datei hinzufügen…");
+    list.refusalAction?.run();
+    await settle();
+    expect(picked.reads).toBe(1);
+    expect(reads.at(-1)).toMatchObject({ text: "BEGIN:VCALENDAR\r\nX-WR-CALNAME:Kita\r\nEND:VCALENDAR" });
+    expect(list.page).toBe("ics");
+    expect(ics.file).toBe("Kita.ics");
+    expect(ics.focus).toBe("heading");
+    expect(list.refusal).toBeUndefined();
+    expect(list.refusalAction).toBeUndefined();
+  });
+
   it("refuses a file without events the app can add, with what it skipped", async () => {
     const skipped: IcsSkip[] = [
       { reason: "todo", name: "Einkaufen", count: 3 },
@@ -253,6 +295,18 @@ describe("the groups", () => {
     const lines = (name: string): readonly string[] => ics.lines(ics.groups.find((entry) => entry.name === name)!);
     expect(lines("Herbstferien")).toEqual(["2 Termine · 2. Nov. 2026 – 12. März 2027"]);
     expect(lines("Schließtag")).toEqual(["Ein Termin, wiederholt sich · 10. März 2027"]);
+  });
+
+  it("says when a group's repeats were expanded to dates for the chosen months", () => {
+    const { ics } = setup();
+    expect(ics.lines(group("Probe", { count: 3, last: day("2027-03-24"), expanded: true, repeats: true }))).toEqual([
+      "3 Termine, wiederholt sich, nur in den gewählten Monaten · 10. März 2027 – 24. März 2027",
+    ]);
+    expect(ics.lines(group("Probe", { repeats: true }))).toEqual(["Ein Termin, wiederholt sich · 10. März 2027"]);
+    const english = (repeats: string): string =>
+      String(new IntlMessageFormat(en["sources.ics.count"], "en").format({ count: 3, number: "3", repeats, same: "no", first: "Mar 10, 2027", last: "Mar 24, 2027" }));
+    expect(english("expanded")).toBe("3 events, repeats, only in the chosen months · Mar 10, 2027 – Mar 24, 2027");
+    expect(english("yes")).toBe("3 events, repeats · Mar 10, 2027 – Mar 24, 2027");
   });
 
   it("says why a timed group isn't chosen, with its times, and why it suggests no extent", async () => {
@@ -329,6 +383,65 @@ describe("the groups", () => {
       { name: "Schließtag", extent: "full" },
       { name: "Zahnarzt", extent: "full" },
     ]);
+  });
+});
+
+describe("a group of a source's file", () => {
+  // Groups whose events carry their share, as a source's file of restlos writes them.
+  const EXPORTED: readonly IcsGroupView[] = [
+    group("Brückentag", { timed: true, suggested: "start", times: { from: 480, to: 720 }, exported: { take: 240, part: "start" } }),
+    group("Kita", { timed: true, suggested: undefined, exported: { take: "mixed", part: "mixed" } }),
+    group("Betriebsurlaub", { exported: { take: 480 } }),
+    group("Spät", { exported: { take: 120 } }),
+    group("Frei", { exported: { take: 0 } }),
+    group("Nachmittag", { exported: { take: 240, part: "end" } }),
+    group("Herbstferien"),
+  ];
+  const outcome: IcsReadOutcome = { ok: true, calendarName: "Betrieb", groups: EXPORTED, skipped: [] };
+  const named = (ics: IcsPageState, name: string) => ics.groups.find((entry) => entry.name === name)!;
+
+  it("offers Wie exportiert first, with the share as the page writes it, and suggests it; the meaning stays unchosen", async () => {
+    const { ics } = setup({ outcome });
+    await ics.pick(file("Betrieb.ics"));
+    expect(ics.type).toBeUndefined();
+    ics.setType("mandatory");
+    expect(ics.extentsOf(named(ics, "Brückentag"))).toEqual(["exported", "full", "start", "end"]);
+    expect(ics.extentsOf(named(ics, "Herbstferien"))).toEqual(["full", "start", "end"]);
+    expect(EXPORTED.slice(0, 6).map((entry) => ics.exportedLabel(entry))).toEqual([
+      "Wie exportiert (½, vormittags)",
+      "Wie exportiert (verschieden)",
+      "Wie exportiert (ganzer Tag)",
+      "Wie exportiert (¼)",
+      "Wie exportiert (nicht frei)",
+      "Wie exportiert (½, nachmittags)",
+    ]);
+    // A holiday's share of nothing frees no time.
+    expect(new IntlMessageFormat(en["sources.ics.exportedExtent"], "en").format({ kind: "none", share: "0" })).toBe("As exported (not off)");
+    for (const entry of EXPORTED.slice(0, 6)) expect(ics.extentOf(entry)).toBe("exported");
+    expect(ics.extentOf(named(ics, "Herbstferien"))).toBe("full");
+  });
+
+  it("adds a group as exported, or with the extent chosen by hand, and full days for Pflichturlaub without half days", async () => {
+    const { ics, adds } = setup({ outcome });
+    await ics.pick(file("Betrieb.ics"));
+    ics.setType("needed");
+    ics.all("timed");
+    ics.setExtent("Spät", "full");
+    await ics.add();
+    expect(adds[0]?.choices).toEqual([
+      { name: "Brückentag", extent: "exported" },
+      { name: "Kita", extent: "exported" },
+      { name: "Betriebsurlaub", extent: "exported" },
+      { name: "Spät", extent: "full" },
+      { name: "Frei", extent: "exported" },
+      { name: "Nachmittag", extent: "exported" },
+      { name: "Herbstferien", extent: "full" },
+    ]);
+    const whole = setup({ outcome, minUnit: 480 });
+    await whole.ics.pick(file("Betrieb.ics"));
+    whole.ics.setType("mandatory");
+    await whole.ics.add();
+    expect(whole.adds[0]?.choices.every((choice) => choice.extent === "full")).toBe(true);
   });
 });
 
@@ -736,6 +849,87 @@ describe("the half-day times", () => {
     await ics.pick(file("Kita.ics"));
     expect(reads.at(-1)).toMatchObject({ text: "BEGIN:VCALENDAR", halves: { morning: { from: 480, to: 780 }, afternoon: { from: 783, to: 1020 } } });
     expect(ics.times).toEqual({ morningFrom: "08:00", morningTo: "13:00", afternoonFrom: "13:03", afternoonTo: "17:00" });
+  });
+
+  it("set in another tab show in the fields and read the file again", async () => {
+    const { ics, reads, halvesElsewhere } = setup();
+    await ics.pick(file("Kita.ics"));
+    const later = { morning: { from: 480, to: 720 }, afternoon: { from: 750, to: 1050 } };
+    halvesElsewhere(later);
+    await settle();
+    expect(ics.times).toEqual({ morningFrom: "08:00", morningTo: "12:00", afternoonFrom: "12:30", afternoonTo: "17:30" });
+    expect(reads).toHaveLength(2);
+    expect(reads.at(-1)).toMatchObject({ halves: later });
+    halvesElsewhere(later);
+    await settle();
+    expect(reads).toHaveLength(2);
+    // A change of this page's own fields reads once.
+    ics.setTime("afternoonTo", "17:00");
+    halvesElsewhere({ morning: { from: 480, to: 720 }, afternoon: { from: 750, to: 1020 } });
+    await settle();
+    expect(reads).toHaveLength(3);
+  });
+
+  it("set in another tab while a field has an error keep the entry, read the file again and say which times apply", async () => {
+    const { ics, reads, halvesElsewhere } = setup();
+    await ics.pick(file("Kita.ics"));
+    ics.setTime("morningTo", "");
+    expect(ics.fullDayLine).toBe("Noch nicht alle Zeiten stimmen. Bis dahin gelten 08:00–12:00 und 12:30–16:30.");
+    const later = { morning: { from: 480, to: 720 }, afternoon: { from: 750, to: 1050 } };
+    halvesElsewhere(later);
+    await settle();
+    expect(ics.times).toEqual({ morningFrom: "08:00", morningTo: "", afternoonFrom: "12:30", afternoonTo: "16:30" });
+    expect(reads).toHaveLength(2);
+    expect(reads.at(-1)).toMatchObject({ halves: later });
+    expect(ics.fullDayLine).toBe("Noch nicht alle Zeiten stimmen. Bis dahin gelten 08:00–12:00 und 12:30–17:30.");
+    ics.setTime("morningTo", "12:00");
+    await settle();
+    expect(ics.fullDayLine).toBe("Ganzer Tag: 08:00–16:30");
+  });
+
+  it("set in another tab while a pick reads: the page reads the file again with them once it shows", async () => {
+    const worker = deferred();
+    const { list, ics, reads, halvesHidden } = setup({ first: worker.reread });
+    const picking = ics.pick(file("Kita.ics"));
+    await settle();
+    const later = { morning: { from: 480, to: 720 }, afternoon: { from: 750, to: 1050 } };
+    halvesHidden(later);
+    await worker.answer(read(GROUPS));
+    await picking;
+    await settle();
+    expect(ics.times.afternoonTo).toBe("17:30");
+    // Nothing changed on the page that just opened, so the live line says nothing of the read.
+    expect(list.live).toBe("");
+    expect(reads).toHaveLength(2);
+    expect(reads.at(-1)).toEqual({ zone: "Europe/Berlin", from: { year: 2026, month: 11 }, to: { year: 2028, month: 2 }, halves: later });
+  });
+
+  it("set in another tab while the list shows: Weitere Quelle reads the file again with them", async () => {
+    const { list, ics, reads, halvesHidden } = setup();
+    await ics.pick(file("Kita.ics"));
+    ics.setType("info");
+    await ics.add();
+    const later = { morning: { from: 480, to: 720 }, afternoon: { from: 750, to: 1050 } };
+    halvesHidden(later);
+    ics.again();
+    await settle();
+    expect(ics.times.afternoonTo).toBe("17:30");
+    // Nothing changed on the page that just opened, so the live line says nothing of the read.
+    expect(list.live).toBe("");
+    expect(reads).toHaveLength(2);
+    expect(reads.at(-1)).toMatchObject({ halves: later });
+    // With the times unchanged, the next showing reads nothing.
+    ics.cancel();
+    ics.again();
+    await settle();
+    expect(reads).toHaveLength(2);
+  });
+
+  it("set in another tab before a file is read show in the fields", () => {
+    const { ics, reads, halvesElsewhere } = setup();
+    halvesElsewhere({ morning: { from: 420, to: 720 }, afternoon: { from: 750, to: 990 } });
+    expect(ics.times.morningFrom).toBe("07:00");
+    expect(reads).toEqual([]);
   });
 
   it("Standardzeiten sets the defaults, re-reads and moves the focus to the first time", async () => {

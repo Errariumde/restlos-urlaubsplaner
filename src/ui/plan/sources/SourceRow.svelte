@@ -17,7 +17,7 @@ SPDX-License-Identifier: EUPL-1.2
 
   // One row of the Kalenderquellen dialog's list (docs/dev/en/reference/calendar-sources.md, "Rows"): the lane line,
   // the checkbox that shows the source in the calendar, and "Bearbeiten", which opens the panel with the name, the
-  // colour, the move buttons and "Entfernen".
+  // colour, the move buttons, "Als .ics exportieren…" (for leave from another plan a hint in its place) and "Entfernen".
 
   interface Props {
     source: SourceMeta;
@@ -25,9 +25,11 @@ SPDX-License-Identifier: EUPL-1.2
     index: number;
     count: number;
     page: SourcesPage;
+    /** "Als .ics exportieren…": the export page for the source. */
+    onexport: (id: string) => void;
   }
 
-  let { source, index, count, page }: Props = $props();
+  let { source, index, count, page, onexport }: Props = $props();
 
   const uid = $props.id();
   const panelId = `${uid}-panel`;
@@ -42,6 +44,7 @@ SPDX-License-Identifier: EUPL-1.2
   let upButton = $state<HTMLButtonElement>();
   let downButton = $state<HTMLButtonElement>();
   let cancelButton = $state<HTMLButtonElement>();
+  let exportButton = $state<HTMLButtonElement>();
 
   /** The row's control that takes the focus the page asks for. */
   function control(name: RowControl): HTMLElement | undefined {
@@ -58,6 +61,8 @@ SPDX-License-Identifier: EUPL-1.2
         return downButton;
       case "cancel":
         return cancelButton;
+      case "export":
+        return exportButton;
     }
   }
 
@@ -196,7 +201,14 @@ SPDX-License-Identifier: EUPL-1.2
           </div>
         </div>
       {:else}
+        <!-- Leave from another plan has no file of its own: the hint stands in place of the export. -->
+        {#if source.type === "otherPlan"}
+          <p class="field-hint">{i18n.t("sources.export.otherPlan")}</p>
+        {/if}
         <div class="buttons">
+          {#if source.type !== "otherPlan"}
+            <Button bind:element={exportButton} onclick={() => onexport(source.id)}>{i18n.t("sources.export")}</Button>
+          {/if}
           <Button onclick={() => page.askRemove()}>{i18n.t("sources.remove")}</Button>
         </div>
       {/if}

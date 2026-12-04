@@ -5,7 +5,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 # Goals and scope
 
-restlos is a personal vacation planner for one person, delivered as a single HTML file that runs offline. It calculates public holidays, plans leave with a click and shows the allowance live. Exporting the plan as .ics and for a PDF is planned for version 1 ([Roadmap](roadmap.md)).
+restlos is a personal vacation planner for one person, delivered as a single HTML file that runs offline. It calculates public holidays, plans leave with a click and shows the allowance live. It exports the leave as .ics. Exporting the plan for a PDF is planned for version 1 ([Roadmap](roadmap.md)).
 
 A plan file holds everything for one person's planning period, a copy of the rules included. Rules can be shared as a rule set per company or collective agreement. The next year is created as a new file based on the old one.
 

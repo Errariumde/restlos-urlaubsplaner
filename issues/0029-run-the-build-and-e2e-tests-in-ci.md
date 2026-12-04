@@ -35,3 +35,5 @@ The `ui` branch added `npm run build`, the size limit, the component gallery and
 ## Notes
 
 Found while closing the `ui` branch.
+
+Locally the build itself still runs only with the e2e tests (`npm run test:e2e`, `npm run test:e2e:file`), not in `npm run check`. A worker that held `<!--` broke `npm run build` unnoticed for a while; `npm run check` now fails on `<!--`, `<script` and `</script`, in any case, in a `.ts` file under `src/`, and on `fetch(` in a `.ts` or `.svelte` file under `src/` (`scripts/inline-script-rules.ts`), but any other build failure is found only by CI's build step or a local e2e run.

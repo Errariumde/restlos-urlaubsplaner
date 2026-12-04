@@ -10,13 +10,13 @@ What the iCal reader takes from an `.ics` file: the events as day numbers, group
 ## Interface
 
 - **Function:** `readIcs(text, options)` in `src/import/ical/read.ts`. It runs in the worker, outside the engine, and never throws.
-- **Shapes:** `IcsOptions`, `IcsRead`, `IcsGroup`, `IcsSpan`, `IcsRepeat` and `IcsSkip` are engine types in `src/engine/file/ics.ts`.
+- **Shapes:** `IcsOptions`, `IcsRead`, `IcsGroup`, `IcsSpan`, `IcsRepeat`, `IcsExported` and `IcsSkip` are engine types in `src/engine/file/ics.ts`.
 - **Options:**
   - `zone`: the IANA time zone that places timed events on a day. A zone `Intl` doesn't know counts as `UTC`.
   - `range`: the plan period.
   - `from` and `to`: the months of the [read window](#read-window), both optional.
   - `halves`: the half-day times of the glossary's "Halbtagszeiten", in minutes after midnight. Invalid times count as the defaults, `DEFAULT_HALVES`: the morning 08:00–12:00 (480–720) and the afternoon 12:30–16:30 (750–990). Valid times are whole minutes from 0 to 1440, each half ends after it starts, and the morning ends by the afternoon's start.
-- **Result:** `ok: true` with `groups`, `skipped` and `calendarName`, or `ok: false` with a `refusal`.
+- **Result:** `ok: true` with `groups`, `skipped`, `calendarName` and `own`, or `ok: false` with a `refusal`.
 
 ## Limits
 
@@ -36,7 +36,8 @@ A text that `ical.js` can't parse, or that holds no `VCALENDAR`, is refused with
 ## Components
 
 - **Text:** a leading byte order mark is ignored. Lines may end in CRLF or LF, and folded lines are joined. `ical.js` unescapes text values.
-- **Calendars:** every `VCALENDAR` of the text is read. `calendarName` is the first non-empty `X-WR-CALNAME`, trimmed; it is absent when there is none.
+- **Calendars:** every `VCALENDAR` of the text is read. `calendarName` is the first non-empty `X-WR-CALNAME`, without its TEXT escapes and trimmed; it is absent when there is none.
+- **Own export:** `own` is true when the text is a calendar file of restlos, as [Reading back](calendar-file.md#reading-back) tells it: exactly one calendar holds `X-RESTLOS-PLAN`. It is absent otherwise. The events are read as those of any other calendar.
 - **`VEVENT`:** read as described below. Its name is its `SUMMARY`, trimmed, or `""` without one.
 - **`VTODO` and `VJOURNAL`:** skipped as `todo` and `journal`.
 - **`VTIMEZONE`:** see [Time zones](#time-zones).
@@ -121,7 +122,17 @@ Timed events are assigned to their calendar day in a time zone used only during 
 - **`timed`:** one of its events has a clock time.
 - **`expanded`:** one of its repeats is expanded to spans.
 - **`suggested`:** the extent all its spans and repeats suggest; absent when they differ or one suggests none.
+- **`exported`:** see [Shares of a source's file](#shares-of-a-sources-file).
 - **Order:** groups are sorted by `first`, then by name.
+
+## Shares of a source's file
+
+A [source's file](calendar-file.md#a-sources-file) writes each event's share and part. The reader reads them back from the events of a calendar that holds `X-RESTLOS-SOURCE` as its own property, whatever its value:
+
+- **An event's share:** exactly one `X-RESTLOS-TAKE` whose value is a [weight](file-format.md#values), as a fraction or a decimal, and at most one `X-RESTLOS-PART`, `start` or `end` in any case. An event without the share, with a malformed one, or with a malformed or repeated part has none.
+- **A group's share:** when every event of the group has its share, the group has `exported`: `take` is the share all of them carry, or `"mixed"` when they differ, and `part` the part all of them carry, `"mixed"` when they differ, as when one carries a part and another none, and absent when none carries one. Each of the group's spans and repeats then has `exported` with its event's own `take` and `part`; a repeat's occurrences expanded to spans have the repeat's.
+- **Not a share:** `X-RESTLOS-TYPE` alone, which a plan's file writes on its holidays, and the events of any other calendar. A group with one event without its share, such as one whose app properties a calendar dropped, has no `exported`, nor have its spans and repeats.
+- **The rest:** the share changes nothing else of the read: the events are read, repeated and grouped as those of any calendar.
 
 ## Repeats
 
@@ -199,9 +210,9 @@ Every other repeat is expanded: its occurrences that touch the window become spa
 
 `sourceFromIcs(groups, choices, setup)` in `src/engine/file/ics-source.ts` builds a calendar source (`FileSource`) from the groups of a read and the groups the user checked.
 
-- **Choices:** an `IcsChoice` names a checked group and its extent, `full`, `start` or `end`. The extent decides the weight of every entry of that group. The `suggested` extents and the `times` of the read only preset the choice: the source holds no clock times.
+- **Choices:** an `IcsChoice` names a checked group and its extent (`IcsChoiceExtent`), `full`, `start`, `end` or `exported`. `full`, `start` and `end` decide the weight of every entry of that group; with `exported` each entry has the weight of its own span or repeat (below). The `suggested` extents and the `times` of the read only preset the choice: the source holds no clock times.
 - **Setup:** `IcsSourceSetup` gives the source's `type`, `name`, `color` and `id`. The types are `info`, `needed`, `holiday`, `paidClosure` and `mandatory`. The source is visible.
-- **Refused:** a call without a choice, with a name that no group has, or with a name chosen twice throws a `RangeError`.
+- **Refused:** a call without a choice, with a name that no group has, with a name chosen twice, or with `exported` for a group with a span or repeat without `exported` throws a `RangeError`.
 - **Entries:** the checked groups in the order of `groups`; within a group its spans, then its repeats. The file keeps them in its own order ([Entries](file-format.md#entries)).
   - A span of one day is a `date` entry.
   - A span of several days is one match entry: a `range` from a `once` date with `days`. [Match](day-rules-format.md#match) allows a `once` start with `days`, and the reader reads it back as written.
@@ -216,4 +227,5 @@ Every other repeat is expanded: its occurrences that touch the window become spa
   | `info`, `paidClosure` | – | – | – |
 
   For a `holiday` entry, `part` is where the free time lies ([Types](file-format.md#types)): an event at the start of the day frees the start, and the work lies at the end.
+- **Weights as exported:** with `exported`, each span's and repeat's `exported` ([Shares of a source's file](#shares-of-a-sources-file)) gives its entry's weight: `take` for `mandatory` and `needed`, `required` 1 − `take` for `holiday`, whose share is the free one, and nothing for `info` and `paidClosure`; `part` as the event carries it, none without one. A source's file read back this way gives the source's entries with their shares and parts for the chosen months.
 - **Limits:** `sourceFromIcs` checks none. The source is added with `applyEdit`'s `sourceAdd` (`src/engine/file/edit.ts`), which checks the entries, the `except` dates, the source days and the source as the reader would, refuses with an `EditError`, and gives a taken `id` a free one.

@@ -52,21 +52,15 @@ Status: moved to `docs/dev/en/reference/new-plan.md`.
 
 ### Multiple calendar sources (iCal)
 
-Status: partly implemented; built are the reader of single events and repeats, building the source (`sourceFromIcs`) and the worker requests `icsRead` and `icsAdd` (`docs/dev/en/reference/ical-import.md`, "The source", and `docs/dev/en/reference/architecture.md`, "Worker"), and the Kalenderquellen dialog's list with its row actions: show and hide, rename, colour, order by up and down buttons, and remove, and the iCal import page with its first read, the meaning, the groups by name with their extents, the name, the colour and the skipped events, and its re-reads for the half-day times the device remembers, the months and the time zone (`docs/dev/en/reference/calendar-sources.md`, "iCal import"), and the page for leave from another plan's `.urlaub.json`, with its add and its "Ersetzen" of the source that shows that plan, which reports an older `revision` and an older copy of the current plan in the file (`docs/dev/en/reference/calendar-sources.md`, "Leave from another plan"); leave from another plan from an `.ics` file, marking the same day with the same name from several sources or the built-in set as a duplicate, the preview saying when a group's repeats are expanded to dates for the read window, the help naming the sources, the preview of differences of "Update source", the update, the editing of entries, changing the type and the export are not built, planned for version 1.
-
-| Type | Effect on cost |
-| --- | --- |
-| Leave from another plan | The source can also be an .ics file. |
+Status: partly implemented; built are the reader of single events and repeats, building the source (`sourceFromIcs`) and the worker requests `icsRead` and `icsAdd` (`docs/dev/en/reference/ical-import.md`, "The source", and `docs/dev/en/reference/architecture.md`, "Worker"), and the Kalenderquellen dialog's list with its row actions: show and hide, rename, colour, order by up and down buttons, and remove, and the iCal import page with its first read, the meaning, the groups by name with their extents and the line of a group whose repeats were expanded to dates for the months, the name, the colour and the skipped events, and its re-reads for the half-day times the device remembers, the months and the time zone (`docs/dev/en/reference/calendar-sources.md`, "iCal import"), and the page for leave from another plan's `.urlaub.json` or calendar file of restlos, with its add and its "Ersetzen" of the source that shows that plan, which reports an older `revision` and an older copy of the current plan in the file (`docs/dev/en/reference/calendar-sources.md`, "Leave from another plan", and `docs/dev/en/reference/calendar-file.md`, "Reading back"), and the export of every source but leave from another plan as `.ics`, with its repeats as series where iCal can express them and dates for chosen months otherwise, read back "Wie exportiert" (`docs/dev/en/reference/calendar-sources.md`, "Export", and `docs/dev/en/reference/calendar-file.md`, "A source's file"); marking the same day with the same name from several sources or the built-in set as a duplicate, the help naming the sources, the preview of differences of "Update source", the update, the editing of entries and changing the type are not built, planned for version 1.
 
 The same day with the same name from several sources or the built-in set is shown once and marked as a duplicate.
 
-**Import:** update, editing and export are issue 0010 (iCal import and export of calendar sources).
-
-- The preview says when a group's repeats are expanded to dates for the read window.
+**Import:** update and editing are issue 0010 (iCal import and export of calendar sources).
 
 **Update source** imports again. Its preview shows the differences with checkboxes, marks entries the user changed and doesn't preselect those for replacement. For a source from another `.urlaub.json` it reports when the newer file has a different `id` or a lower `revision`, and when that plan itself contains an older copy of the current plan ("plan 2028 contains an older copy of this plan; update it there").
 
-**Editing and export:** entries can be removed, added (by clicking days) and changed (share, part of the day); a source can change its type and be created without any file. Every source can be exported as `.ics`, so the user doesn't maintain it in several programs: a `match` becomes a repeating event where iCal can express it, otherwise dates for a chosen period.
+**Editing:** entries can be removed, added (by clicking days) and changed (share, part of the day); a source can change its type and be created without any file.
 
 The help names sources, in this order:
 
@@ -90,14 +84,13 @@ Status: moved to `docs/dev/en/reference/counting-model.md`.
 
 ### Finer granularity: prepared, offered only in the leave bar
 
-Status: partly implemented; built are the support down to 1/32 day in the engine and the leave bar, and the smallest leave unit in the Plan settings dialog; the rows of the table below and a calendar key and range actions for finer steps are not built, planned for version 1.
+Status: partly implemented; built are the support down to 1/32 day in the engine and the leave bar, the smallest leave unit in the Plan settings dialog, and the shares of an exported source's events (`docs/dev/en/reference/calendar-file.md`, "A source's file"); the rows of the table below and a calendar key and range actions for finer steps are not built, planned for version 1.
 
 The template interface must be built so that planning down to **1/32 day** works everywhere without data migration and without changing the calculation logic. Anyone working on the code must observe this:
 
 | Area | Requirement from version 1 |
 | --- | --- |
 | Display | the central formatting function for shares shows a decimal number instead of mixed fractions, depending on the setting |
-| .ics | Half days as timed events at the half-day times (a device setting), other shares at proportional times on the morning and afternoon blocks, full days as all-day events or, when chosen, at the full day's times; every event with share and part in the title plus the machine-readable fields `X-RESTLOS-TAKE`, `X-RESTLOS-PART` and `X-RESTLOS-TYPE`. The plan stores no working hours. |
 | Templates | The data interface delivers shares as a number and as a fraction string; built-in templates must not contain fixed "half" assumptions. |
 
 What is still missing later is also UI: a calendar key and range actions for finer steps (issue 0048, a calendar key for finer leave steps, and the smallest leave unit in the contract dialog).
@@ -128,9 +121,7 @@ The plan file is operated like a document in a normal desktop editor: New, Open,
 
 ### Content of the files
 
-Status: planned for version 1.
-
-- **Own PDF templates**, individually exportable.
+Status: moved to `docs/dev/en/reference/file-format.md`.
 
 ### File operations (editor behavior)
 
@@ -166,10 +157,10 @@ Status: planned for version 1.
 
 ### Sharing and validation
 
-Status: partly implemented; the contract data rules for .ics and PDF are not built, planned for version 1; the HTML self-copy, planned for version 3.
+Status: partly implemented; the contract data rule for PDF is not built, planned for version 1; the HTML self-copy, planned for version 3.
 
 - **HTML self-copy** (version 3, after feasibility test): a copy of the app with an embedded rule set and without personal settings; opens directly in "New → From rule set".
-- **No contract data in .ics.** In the PDF only on explicit request, and only the contract part without plan and notes.
+- **No contract data in .ics**, apart from what its spans show of a charged day's work (`docs/dev/en/reference/calendar-file.md`, "Contract data", which defines the term). In the PDF only on explicit request, and only the contract part without plan and notes.
 
 ## Operation (UI/UX)
 
@@ -181,11 +172,7 @@ Status: moved to `docs/dev/en/reference/calendar-views.md`.
 
 ### View 2: Month columns
 
-Status: planned for version 1.
-
-**Option "Align by weekday":** the year band template gets the same switch as a template parameter.
-
-**Calendar weeks:** the print templates have the same switch as a parameter.
+Status: moved to `docs/dev/en/reference/print.md`.
 
 ### Day cell: what is shown how
 
@@ -227,12 +214,12 @@ Dismissing a problem of time off needed for one day is not built yet: issue 0043
 
 ### Colors, light and dark mode
 
-Status: planned for version 1.
+Status: partly implemented; the schemes besides "Standard", user schemes, their editor and a print palette for each scheme are not built, planned for version 1.
 
 - **Color scheme:** built in besides "Standard" (`docs/dev/en/reference/colors.md`, "Colour schemes"): "High contrast", "Color vision deficiency" (Okabe-Ito); not changeable, only duplicable.
 - **User schemes** are written with `style.setProperty()`, one value per role for both modes (`docs/dev/en/reference/colors.md`, "Mode").
 - **Editor in version 1:** choose a color per role and mode, preview on a sample month. Contrast check with warning only in version 3.
-- **Print/PDF** uses its own light print palette per scheme.
+- **Print/PDF** uses its own light print palette per scheme. The browser print of "Standard" takes its light values and the paper tokens (`docs/dev/en/reference/print.md`, "Paper").
 
 ### Multilingual support (from the start)
 
@@ -291,57 +278,33 @@ Status: moved to `docs/dev/en/explanation/pdf-with-typst.md`.
 
 ### .ics export (RFC 5545)
 
-Status: planned for version 1.
+Status: partly implemented; built are the export of a plan's leave with its dialog, reading that file back as leave from another plan, and the export of calendar sources with its own machine-readable fields and the `UID`s of their events (`docs/dev/en/reference/calendar-file.md`, and `docs/dev/en/reference/calendar-sources.md`, "Export"); the help is not built, planned for version 1.
 
-- Mandatory: `VERSION:2.0`, `PRODID`, per event `UID` and `DTSTAMP`; TEXT values correctly escaped (`,` `;` `\`, line breaks).
-- Times come from the half-day times, the device setting the import uses too, which the export dialog shows and can change: the morning (08:00–12:00 by default) and the afternoon (12:30–16:30 by default). The full day runs from the morning's start to the afternoon's end. Changed times are remembered on the device as the new defaults; the plan stores no times.
-  - **Full days** are all-day events by default (`DTSTART;VALUE=DATE`, `DTEND` exclusive). A checkbox in the export dialog writes them at the full day's times instead.
-  - **Half days** are timed events at the morning's or the afternoon's times.
-  - **Other shares** get proportional times: the share is laid onto the working time, the morning block followed by the afternoon block, from the day's start for "start" and from its end for "end". With the defaults, ¾ from the start is 08:00–14:30.
-  - **Time zone:** timed events are written in UTC, computed in a time zone used only during the export: the browser's by default, changeable in the export dialog, never stored. No `TZID` or `VTIMEZONE`.
-  - **Round trip:** every event also carries its share and part in the title ("Leave (½, morning)") and the machine-readable fields `X-RESTLOS-TAKE`, `X-RESTLOS-PART` and `X-RESTLOS-TYPE`, so restlos reads its own export back exactly, whatever the times.
-- Default: **one event per leave day**. Stretches as one event are selectable; their `UID` changes when a stretch changes, which the dialog notes.
-- **`UID`:** a one-way hash (SHA-256 via the browser's WebCrypto, `crypto.subtle.digest`) of the plan's random `id` and everything the event says: what it is (own leave, mandatory leave, a holiday exported along, a source's entry), the source or rule it comes from (by `id`), its date or dates or repeat rule, its share and part, and its times. It never contains an element's position in the file. It is not the contract ID, because colleagues with the same rule set share that, and RFC 7986 asks for `UID`s that identify nothing. So only an exact copy gets the same `UID`, and the export writes an exact copy only once. An edit the event doesn't show (a colour, a note) keeps the `UID`; any edit it shows (full ↔ half day, another part, a moved day) gives a new one; "Save as" (a new `id`) gives all new ones. An event never changes under its `UID`. The trade-off is accepted: apps that update events by `UID` show a changed day twice, old and new. The engine supplies the text to hash; the export step, which is asynchronous anyway, calls WebCrypto. The project has no hash code of its own. The exact encoding, and the fixed list of fields per kind of event, are issue 0010's.
-- **Without WebCrypto** (it needs a secure context; `file://` is one in Firefox and Chromium): random `UID`s from `crypto.getRandomValues`. The export dialog then says why and what it means, for example: "This browser doesn't offer the function restlos uses to give calendar events fixed IDs, so this export gets new ones. If you import it into a calendar that still holds an earlier export, every event appears twice: delete that calendar first, or subscribe to the file."
-- Leave: `TRANSP:OPAQUE`, `X-MICROSOFT-CDO-BUSYSTATUS:OOF`. Holidays exported along with it: `TRANSP:TRANSPARENT`, without OOF.
-- Line folding after 75 octets, without splitting UTF-8 characters ("½" is 2 bytes); CRLF.
-- Titles in the current UI language. No contract data in the .ics.
 - The help says openly: import is not synchronization; deleted days must be removed from the calendar by hand, and some programs create duplicates on re-import. From documentation (not tested): Thunderbird refuses an event whose `UID` already exists and stops the import there; Nextcloud's web import refuses existing `UID`s; Google probably updates by `UID` but keeps deleted days; classic Outlook duplicates; Apple doesn't update. The workflow that works everywhere: a separate calendar for restlos, which is deleted and created again before importing a new export. The help doesn't recommend just emptying the calendar, because deleted events may still block their `UID`s (Nextcloud's trash bin; untested). The workflows themselves are issue 0010's.
-- The exported .ics can be loaded again next year as a source "Leave from another plan"; `X-RESTLOS-TYPE` marks mandatory leave, so it comes back too.
-- Calendar sources can be exported as .ics as well (see Multiple calendar sources).
 
 ### PDF: variants
 
-Status: planned for version 1.
+Status: partly implemented; the browser print, the `.typ` export with its download in the print dialog and the built-in templates (`docs/dev/en/reference/typst-export.md`, "The templates") are built and moved, Typst WASM in the page (the Pro HTML) and its feasibility test are not, planned for version 2.
 
 | Variant | Size | Role |
 | --- | --- | --- |
-| Browser print (`@media print`) | \~0 | fallback without Typst |
-| `.typ` export, user compiles with `typst compile` | \~0 | standard HTML |
 | Typst WASM in the page ([typst.ts](https://myriad-dreamin.github.io/typst.ts/cookery/guide/all-in-one.html)) | measure in feasibility test | Pro HTML |
 
 **Pro HTML feasibility test** (before version 2): pass WASM and fonts as bytes instead of loading them from the network; WASM gzip-compressed in a non-executed `<script type="application/octet-stream">`, unpacked with `DecompressionStream` on the first export; measure size and load time from `file://` in Firefox and Chromium. The browser has no system fonts, so fonts are bundled (with the OFL license text). `@preview` packages are not available offline.
 
-**Typst version:** the build pins a Typst version. Templates declare a minimum version; the lower bound is **0.13**, because `pdf.embed` (file attachments in the PDF) was added there ([Typst 0.13 changelog](https://typst.app/docs/changelog/0.13.0/)). The exported `.typ` names the expected version and the bundled font names with fallback.
-
-**Built-in templates** (MIT-0, bilingual): year band A4 landscape (13 months on one page, matches the month columns view), month tiles A4 portrait, request list with stretches, cost, remaining days and signature fields.
-
 ### Own templates: workflow and help
 
-Status: planned for version 1.
+Status: partly implemented; items 1, 2, 4, 5 and 6 are built and moved to `docs/dev/en/reference/typst-export.md`, "The library" and "Own templates", except the compile of a loaded template in the Pro HTML of item 5, which is planned for version 2; the help page and the data interface reference of item 3 in it are not built, planned for version 1.
 
 Own templates are created outside the app. The help page "Create your own PDF template" (offline, bilingual) provides everything needed:
 
-1. **Starter pack for download**: example template (\~40 commented lines) and a file with **example data** in the interface format; plus "Export current plan as data" to test with real data.
-2. **Working with Typst locally**: `typst watch template.typ` shows changes immediately. The help names the required Typst version and the bundled fonts.
 3. **Data interface**: reference of all fields (period, days with required work, selection, sources with colors, holiday names in the current language, stretches, totals, print colors, language, translations), generated from the schema at build time.
-4. **Helper functions** in the bundled library: `t("key")` for translations, date and fraction formatting matching the language.
-5. **Load a finished template**: the app checks the `api` version and the Typst minimum version. In the Pro HTML it is compiled once with example data; errors appear with line numbers. The template is saved in the plan file or rule set.
-6. Built-in templates can be downloaded as a starting point.
+4. **Helper functions** in the bundled library: built as `rl-t(data, key, ..args)` for translations, with dates and amounts as texts in the data's language; moved to `docs/dev/en/reference/typst-export.md`, "The library".
+5. **Load a finished template** in the Pro HTML: it is compiled once with example data; errors appear with line numbers.
 
 ## Architecture, technology and tests
 
-Status: partly implemented; the About / Licenses page, the .ics, PDF and JSON outputs, help, templates and a font in the size budget, the export round trip, mandatory fields and folding parts of the iCal tests and their test with real exported files, the PDF/Typst tests and the other planned parts of the test strategy are not built, planned for version 1; the Pro HTML, planned for version 2.
+Status: partly implemented; the outputs `.ics`, print CSS, `.typ` and the plan file's JSON are built, the About / Licenses page, help and a font in the size budget, the test of the iCal import with real exported files and the other planned parts of the test strategy are not, planned for version 1; the Pro HTML with its PDF made in the page, planned for version 2; the HTML copy, planned for version 3.
 
 ```text
 Architecture: one engine calculates, all outputs read the same state
@@ -370,10 +333,9 @@ All outputs (.ics, PDF, JSON) read the same computed state; no output recalculat
 | --- | --- | --- |
 | Plans | sources "Leave from another plan" (.ics) are displayed and never count | Vitest |
 | Date arithmetic | daylight saving time changes | Vitest |
-| iCal | round trip export → ical.js → same days; mandatory fields; UTF-8-safe folding; real example files (Google, Outlook, Thunderbird) | Vitest + ical.js |
+| iCal | real example files (Google, Outlook, Thunderbird) | Vitest + ical.js |
 | Files | migration | Vitest + fast-check |
 | Colors | contrast of the schemes | small check scripts |
-| PDF/Typst | every template × DE/EN with example data, pinned Typst version | Typst CLI |
 | End-to-end | Pro HTML via `file://` in Firefox (Playwright build), Chromium, WebKit | Playwright |
 | Components, accessibility, keyboard | the component gallery shows every component in the three schemes | Playwright |
 
@@ -395,13 +357,11 @@ Status: moved to `docs/dev/en/explanation/security-choices.md`.
 
 ### Threats and countermeasures
 
-Status: partly implemented; the row for iCal files moved to `docs/dev/en/reference/security.md`; the rows for own Typst templates, data in Typst, the .ics export and an HTML file from a foreign source are not built, planned for version 1.
+Status: partly implemented; the rows for iCal files, the .ics export, data in Typst and own templates in the `.typ` export moved to `docs/dev/en/reference/security.md`; the row for an HTML file from a foreign source is not built, planned for version 1; the row for own Typst templates, which is about running them in the Pro HTML's sandbox, planned for version 2.
 
 | Input / risk | Example | Countermeasure |
 | --- | --- | --- |
 | Own Typst template | endless loop, file or network access | Typst runs as WASM in a Web Worker with a time limit; it only sees the passed data and the bundled fonts, no files, no network |
-| Data in Typst | injecting Typst code via holiday or note names | data is never inserted into Typst source code, but passed as JSON input and read there |
-| .ics export | broken lines due to commas, semicolons, line breaks | RFC 5545 escaping of all TEXT values, tested |
 | HTML file from a foreign source | HTML self-copy or "release" by third parties with malicious code | the help warns: HTML only from the official repository or from people you trust; immutable releases with `SHA256SUMS`, GitHub build provenance (`actions/attest-build-provenance`) and GitHub's release attestation; verification instructions in the README |
 
 ### Content Security Policy
@@ -447,7 +407,6 @@ Status: planned for version 1.
 
 | Workflow | Trigger | Content |
 | --- | --- | --- |
-| `templates` (planned) | only on changes to templates or the Typst version | compile templates × DE/EN with the pinned Typst version |
 | `e2e` (planned) | pull requests with the label `e2e`, before every release, otherwise once a week only if there were commits since the last run | Playwright in Firefox, Chromium, WebKit |
 | `release` (planned) | manual (tag) | build; create a draft GitHub Release, attach standard and Pro HTML, `SHA256SUMS` and the SPDX bill of materials, then publish it (immutable release); Pages version (landing page, web app and documentation website, from one folder in one deploy) on GitHub Pages |
 
@@ -456,15 +415,13 @@ Status: planned for version 1.
 Status: planned for version 1.
 
 - **Playwright browsers:** cached with the Playwright version as key; only WebKit system packages are installed if needed.
-- **Typst CLI:** official release binary of a fixed version, checksum checked against a checked-in value, cached with the version as key.
-- **No pointless runs:** a path filter for `templates`.
 - **Artifacts:** only the build result of `check`, with 3 days retention; releases live in GitHub Releases.
 
 ### Workflow security
 
 Status: planned for version 1.
 
-- Only actions from GitHub itself (`actions/upload-artifact`, `actions/attest-build-provenance`, Pages actions), each pinned by **commit SHA**. Tools without an official GitHub action (Typst CLI) are installed with checksum pinning (see caching).
+- Only actions from GitHub itself (`actions/upload-artifact`, `actions/attest-build-provenance`, Pages actions), each pinned by **commit SHA**. Tools without an official GitHub action are installed with checksum pinning (see caching).
 - Only `release` gets `contents: write`, `pages: write`, `id-token: write` and `attestations: write`.
 
 ## Project operations and contributing

@@ -19,10 +19,44 @@ const ENGINE_NOT_IMPORT = {
   group: ["**/import/**", "**/import"],
   message: "The engine never imports src/import/; the reader imports the engine (docs/dev/en/reference/architecture.md, \"iCal reader\").",
 };
+// The engine's own src/engine/export/ is "../export" from a module one folder down, so the paths into src/export/
+// are told apart by how far they climb: out of src/engine/ and then into export/.
+const ENGINE_NOT_EXPORT_MESSAGE =
+  "The engine never imports src/export/; the writers import the engine (docs/dev/en/reference/architecture.md, \"Calendar file writer\" and \"Typst export writers\").";
+const ENGINE_NOT_EXPORT_TOP = { regex: "^(\\./)?(\\.\\./)+export(/|$)", message: ENGINE_NOT_EXPORT_MESSAGE };
+const ENGINE_NOT_EXPORT = { regex: "^(\\./)?(\\.\\./){2,}export(/|$)", message: ENGINE_NOT_EXPORT_MESSAGE };
+const EXPORT_NOT_READER = {
+  regex: "(^|/)import/ical(/(?!zone$)|$)",
+  message: "The calendar file's writer imports only the time zones of the iCal reader (docs/dev/en/reference/architecture.md, \"Calendar file writer\").",
+};
+const EXPORT_NOT_UI = {
+  group: ["**/ui/**", "**/ui"],
+  message: "The writers of the calendar file and of the Typst export never import the UI (docs/dev/en/reference/architecture.md, \"Calendar file writer\" and \"Typst export writers\").",
+};
 
 const PAGE_NOT_READER = {
   group: ["**/import/ical/**", "**/import/ical"],
   message: "Only the worker imports the iCal reader; on the page it would pull ical.js into the page (docs/dev/en/reference/architecture.md, \"iCal reader\").",
+};
+// The calendar file's modules that the page imports.
+const PAGE_MODULES = ["write", "text", "stamp", "uid"];
+const PAGE_EXPORT = PAGE_MODULES.map((name) => `src/export/ics/${name}.ts`);
+// Any path into src/export/ics/, however it is spelled, but the plain ones of these modules.
+const PAGE_NOT_PLACE = {
+  regex: `^(?!(\\.\\./)+export/ics/(${PAGE_MODULES.join("|")})(\\.ts)?$)(.*/)?export/(.*/)?ics(/|$)`,
+  message: "The page imports only the calendar file's text and ids; its other modules pull in the iCal reader's time zones (docs/dev/en/reference/architecture.md, \"Calendar file writer\").",
+};
+const TYPST_NOT_READER = {
+  group: ["**/import/ical/**", "**/import/ical"],
+  message: "The Typst export writers import nothing of the iCal reader (docs/dev/en/reference/architecture.md, \"Typst export writers\").",
+};
+const TYPST_NOT_PLACE = {
+  regex: "(^|/)(place|clock)(\\.|/|$)",
+  message: "The Typst export writers import neither the calendar file's placing nor its clock times, which pull in the iCal reader's time zones (docs/dev/en/reference/architecture.md, \"Typst export writers\").",
+};
+const TEXT_NOT_PLACE = {
+  regex: "(^|/)(place|clock)(\\.|/|$)",
+  message: "The page imports the calendar file's text, which has no time zones (docs/dev/en/reference/architecture.md, \"Calendar file writer\").",
 };
 // The modules under src/ui/ that run in the worker (docs/dev/en/reference/architecture.md, "Engine").
 const WORKER = ["src/ui/worker/session.ts", "src/ui/worker/serve.ts", "src/ui/worker/engine-worker.ts"];
@@ -74,12 +108,28 @@ export default defineConfig(
     rules: { "no-restricted-imports": ["error", { paths: NODE_PATHS, patterns: NODE_PATTERNS }] },
   },
   {
+    files: ["src/export/**"],
+    rules: { "no-restricted-imports": ["error", { paths: [...NODE_PATHS, ICAL_ONLY], patterns: [...NODE_PATTERNS, EXPORT_NOT_READER, EXPORT_NOT_UI] }] },
+  },
+  {
+    files: ["src/export/typst/**"],
+    rules: { "no-restricted-imports": ["error", { paths: [...NODE_PATHS, ICAL_ONLY], patterns: [...NODE_PATTERNS, TYPST_NOT_READER, EXPORT_NOT_UI, TYPST_NOT_PLACE] }] },
+  },
+  {
+    files: [...PAGE_EXPORT, "src/export/text.ts"],
+    rules: { "no-restricted-imports": ["error", { paths: [...NODE_PATHS, ICAL_ONLY], patterns: [...NODE_PATTERNS, PAGE_NOT_READER, EXPORT_NOT_UI, TEXT_NOT_PLACE] }] },
+  },
+  {
     files: ["src/ui/**"],
     ignores: WORKER,
-    rules: { "no-restricted-imports": ["error", { paths: [...NODE_PATHS, ICAL_ONLY], patterns: [...NODE_PATTERNS, PAGE_NOT_READER] }] },
+    rules: { "no-restricted-imports": ["error", { paths: [...NODE_PATHS, ICAL_ONLY], patterns: [...NODE_PATTERNS, PAGE_NOT_READER, PAGE_NOT_PLACE] }] },
   },
   {
     files: ["src/engine/**"],
-    rules: { "no-restricted-imports": ["error", { paths: [...NODE_PATHS, ICAL_ONLY], patterns: [...NODE_PATTERNS, ENGINE_NOT_IMPORT] }] },
+    rules: { "no-restricted-imports": ["error", { paths: [...NODE_PATHS, ICAL_ONLY], patterns: [...NODE_PATTERNS, ENGINE_NOT_IMPORT, ENGINE_NOT_EXPORT] }] },
+  },
+  {
+    files: ["src/engine/*"],
+    rules: { "no-restricted-imports": ["error", { paths: [...NODE_PATHS, ICAL_ONLY], patterns: [...NODE_PATTERNS, ENGINE_NOT_IMPORT, ENGINE_NOT_EXPORT_TOP] }] },
   },
 );

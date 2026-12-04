@@ -8,9 +8,14 @@
 // (e2e/fixtures/), the refusals of a first read, Abbrechen and Escape, the undo of an add after the close, and the
 // re-reads for other months, half-day times or a time zone with a file of six school years and an Outlook file. The
 // page for another plan's leave: an add, "Ersetzen" with a newer revision and its undo, and the refusals of the plan
-// itself and of a rule set. The example plan has two sources, "Projektphase" and "Urlaub 2026".
+// itself and of a rule set; a calendar file of restlos with an event a calendar moved, replaced by a newer and an
+// older one, another calendar refused with the way to the iCal import, a damaged one, a broken one, the same refused
+// file picked again, and the notice on the iCal import page for a calendar file of restlos. A source's export: a
+// source of each type exported and read back with "Wie exportiert" into another plan, its repeats as series, a
+// partial entry, the row of leave from another plan, a double press, too many events, the keyboard at 375 px and
+// axe. The example plan has two sources, "Projektphase" and "Urlaub 2026".
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { axeViolations, expectNoPageProblems, openApp, openExampleFromStart } from "./helpers.ts";
+import { afterDoublePress, axeViolations, downloadedText, expectNoPageProblems, icsFile, openApp, openExampleFromStart, ownIcs } from "./helpers.ts";
 
 test.use({ locale: "de-DE", timezoneId: "Europe/Berlin" });
 
@@ -20,7 +25,8 @@ test.beforeEach(async ({ page }) => {
 
 const dialog = (page: Page): Locator => page.getByRole("dialog", { name: "Kalenderquellen" });
 const title = (page: Page): Locator => dialog(page).getByRole("heading", { level: 2, name: "Kalenderquellen" });
-const live = (page: Page): Locator => dialog(page).getByRole("status");
+/** The dialog's live line, the first of its status regions: the export page's preview is one too. */
+const live = (page: Page): Locator => dialog(page).getByRole("status").first();
 const box = (page: Page, name: string): Locator => dialog(page).getByRole("checkbox", { name, exact: true });
 const edit = (page: Page, name: string): Locator => dialog(page).getByRole("button", { name: `„${name}“ bearbeiten`, exact: true });
 const button = (page: Page, name: string): Locator => dialog(page).getByRole("button", { name, exact: true });
@@ -577,7 +583,7 @@ test.describe("the iCal import", () => {
     await openApp(page);
     await openExampleFromStart(page);
     await openSources(page);
-    for (const [adder, accept] of [[icsButton(page), ".ics,text/calendar"], [otherButton(page), ".json,application/json"]] as const) {
+    for (const [adder, accept] of [[icsButton(page), ".ics,text/calendar"], [otherButton(page), ".urlaub.json,.json,application/json,.ics,text/calendar"]] as const) {
       const chooser = page.waitForEvent("filechooser");
       await adder.click();
       await chooser;
@@ -824,10 +830,140 @@ test.describe("leave from another plan", () => {
     await expect(refusal(page)).toHaveText("Das ist dieser Plan selbst.");
     await expect(refusal(page)).toBeFocused();
     await pickPlan(page, "examples/rules/beispiel-gmbh.regeln.json");
-    await expect(refusal(page)).toHaveText("Das ist ein Regelwerk, kein Plan. Wähle eine Plandatei (.urlaub.json).");
+    await expect(refusal(page)).toHaveText("Das ist ein Regelwerk, kein Plan. Wähle eine Plandatei (.urlaub.json) oder einen Urlaubsexport (.ics).");
     await expect(refusal(page)).toBeFocused();
     await expect(otherButton(page)).toBeVisible();
     await expectNoPageProblems(page);
+  });
+});
+
+/** The refusal's way to the iCal import. */
+const refusalIcsButton = (page: Page): Locator => button(page, "Als iCal-Datei hinzufügen…");
+const NOT_OWN = (file: string): string => `„${file}“ ist kein Urlaubsexport von restlos. Seine Termine kannst du als iCal-Datei hinzufügen.`;
+const OWN_NOTICE = "„Urlaub_2028.ics“ ist ein Urlaubsexport von restlos. Ist es dein eigener Urlaub aus einem anderen Plan, nimm „Urlaub aus anderem Plan…“.";
+/** The days of the fixtures' plan 2028 with leave, which lie in the example's computation window but not its period. */
+const DAYS_2028 = ["2028-01-03", "2028-01-04", "2028-05-05"];
+
+test.describe("a calendar file of restlos in Urlaub aus anderem Plan…", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("adds it as the plan file is added, counts an event a calendar moved, and is replaced by a newer and an older file", async ({ page }) => {
+    await openApp(page);
+    await openExampleFromStart(page);
+    await openSources(page);
+    await pickPlan(page, ownIcs("Urlaub_2028.ics", { revision: 1, days: [...DAYS_2028, "2028-05-08"], moved: ["2028-05-08"] }));
+    await expect(otherHeading(page, "Urlaub_2028.ics")).toBeFocused();
+    await expect(dialog(page).getByText("Für deinen eigenen Urlaub, den ein anderer Plan schon zählt", { exact: false })).toBeVisible();
+    await expect(dialog(page).getByText("Kein Tag davon liegt im Zeitraum dieses Plans.")).toBeVisible();
+    await expect(nameField(page)).toHaveValue(LEAVE_2028);
+    await expect(button(page, "Hinzufügen")).toHaveAccessibleDescription("Ein Termin wurde im Kalender verändert und fehlt.");
+    await button(page, "Hinzufügen").click();
+    await expect(live(page)).toHaveText(`„${LEAVE_2028}“ hinzugefügt. 8 Tage übrig.`);
+    await expect(box(page, LEAVE_2028)).toBeFocused();
+    // A newer revision of the same plan as a calendar file: Ersetzen, without a notice.
+    await pickPlan(page, ownIcs("Urlaub_2028.ics", { revision: 2, days: [...DAYS_2028, "2028-01-05"] }));
+    await expect(button(page, "Ersetzen")).toHaveAccessibleDescription(
+      `Diesen Plan zeigt schon „${LEAVE_2028}“. „Ersetzen“ übernimmt den Urlaub aus dieser Datei in „${LEAVE_2028}“; Name, Farbe und Platz bleiben.`,
+    );
+    await button(page, "Ersetzen").click();
+    await expect(live(page)).toHaveText(`„${LEAVE_2028}“ ersetzt. 8 Tage übrig.`);
+    // An older one says so, as an older plan file does.
+    await pickPlan(page, ownIcs("Urlaub_2028.ics", { revision: 1, days: DAYS_2028 }));
+    await expect(button(page, "Ersetzen")).toHaveAccessibleDescription(
+      `Diesen Plan zeigt schon „${LEAVE_2028}“. „Ersetzen“ übernimmt den Urlaub aus dieser Datei in „${LEAVE_2028}“; Name, Farbe und Platz bleiben. ` +
+        `Diese Datei ist ein älterer Stand als der, den „${LEAVE_2028}“ zeigt. Ersetzt du, zeigt „${LEAVE_2028}“ den älteren Urlaub.`,
+    );
+    await page.keyboard.press("Escape");
+    await expect(otherButton(page)).toBeFocused();
+    // The plan file of the same revision: Ersetzen too.
+    await pickPlan(page, fixture("urlaub-2028.urlaub.json"));
+    await expect(button(page, "Ersetzen")).toBeVisible();
+    await expectNoPageProblems(page);
+  });
+
+  test("refuses another calendar with the way to the iCal import, which opens its page without a second pick", async ({ page }) => {
+    await openApp(page);
+    await openExampleFromStart(page);
+    await openSources(page);
+    let choosers = 0;
+    page.on("filechooser", () => (choosers += 1));
+    await pickPlan(page, fixture("kmk.ics"));
+    await expect(refusal(page)).toHaveText(NOT_OWN("kmk.ics"));
+    await expect(refusal(page)).toBeFocused();
+    await expect(refusalIcsButton(page)).toHaveAccessibleDescription(NOT_OWN("kmk.ics"));
+    await page.keyboard.press("Tab");
+    await expect(refusalIcsButton(page)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(icsHeading(page, "kmk.ics")).toBeFocused();
+    expect(choosers).toBe(1);
+    // A damaged plan's details: a refusal without a button.
+    await page.keyboard.press("Escape");
+    await pickPlan(page, ownIcs("Urlaub_2028.ics", { days: DAYS_2028, head: ['X-RESTLOS-PLAN:"e2e-urlaub-2028"', "X-RESTLOS-PERIOD:2028-01/2028-12"] }));
+    await expect(refusal(page)).toHaveText(
+      "„Urlaub_2028.ics“ ist ein Urlaubsexport von restlos, aber die Angaben zu seinem Plan fehlen oder sind beschädigt. Exportiere ihn neu.",
+    );
+    await expect(refusal(page)).toBeFocused();
+    await expect(refusalIcsButton(page)).toHaveCount(0);
+    await expect(icsButton(page)).toHaveCount(1);
+    await expectNoPageProblems(page);
+  });
+
+  test("keeps the dialog open with the refusal when the same refused file is picked again", async ({ page }) => {
+    await openApp(page);
+    await openExampleFromStart(page);
+    await openSources(page);
+    const broken = icsFile("kaputt.ics", "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:2028\r\nSUMMARY:Urlaub\r\n");
+    const cases = [
+      { file: fixture("kmk.ics"), text: NOT_OWN("kmk.ics"), way: 1 },
+      { file: broken, text: "„kaputt.ics“ lässt sich nicht als Kalenderdatei lesen.", way: 0 },
+    ];
+    for (const { file, text, way } of cases) {
+      for (let pick = 0; pick < 2; pick++) {
+        await pickPlan(page, file);
+        await expect(refusal(page)).toHaveText(text);
+        await expect(refusal(page)).toBeFocused();
+        await expect(dialog(page)).toBeVisible();
+        await expect(refusalIcsButton(page)).toHaveCount(way);
+      }
+    }
+    await expectNoPageProblems(page);
+  });
+
+  test("Aus iCal-Datei… reads it as any calendar, with a notice and nothing chosen", async ({ page }) => {
+    await openApp(page);
+    await openExampleFromStart(page);
+    await openSources(page);
+    await pickIcs(page, ownIcs("Urlaub_2028.ics", { days: DAYS_2028 }));
+    await expect(icsHeading(page, "Urlaub_2028.ics")).toBeFocused();
+    await expect(dialog(page).getByText(OWN_NOTICE)).toBeVisible();
+    await expect(dialog(page).getByRole("group", { name: "Was bedeuten diese Termine?" }).getByRole("radio", { checked: true })).toHaveCount(0);
+    await meaning(page, "Nur anzeigen").check();
+    await button(page, "Hinzufügen").click();
+    await expect(box(page, "Urlaub 2028")).toBeFocused();
+    await expectNoPageProblems(page);
+  });
+});
+
+test.describe("axe on a calendar file of restlos", () => {
+  test.use({ bypassCSP: true, viewport: { width: 1280, height: 800 } });
+
+  test("finds nothing on the page with changed events, on the refusal with its button and on the iCal page's notice", async ({ page }) => {
+    await openApp(page);
+    await openExampleFromStart(page);
+    await openSources(page);
+    await pickPlan(page, ownIcs("Urlaub_2028.ics", { days: [...DAYS_2028, "2028-05-08"], moved: ["2028-05-08"] }));
+    await expect(dialog(page).getByText("Ein Termin wurde im Kalender verändert und fehlt.")).toBeVisible();
+    expect(await axeViolations(page)).toEqual([]);
+    await page.keyboard.press("Escape");
+    await pickPlan(page, fixture("kmk.ics"));
+    await expect(refusalIcsButton(page)).toBeVisible();
+    expect(await axeViolations(page)).toEqual([]);
+    await refusalIcsButton(page).click();
+    await expect(icsHeading(page, "kmk.ics")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await pickIcs(page, ownIcs("Urlaub_2028.ics", { days: DAYS_2028 }));
+    await expect(dialog(page).getByText(OWN_NOTICE)).toBeVisible();
+    expect(await axeViolations(page)).toEqual([]);
   });
 });
 
@@ -845,6 +981,342 @@ test.describe("axe on the other plan's page", () => {
     await expect(box(page, LEAVE_2028)).toBeFocused();
     await pickPlan(page, fixture("urlaub-2028.urlaub.json"));
     await expect(button(page, "Ersetzen")).toBeVisible();
+    expect(await axeViolations(page)).toEqual([]);
+  });
+});
+
+// A source of each type with a file, and leave from another plan, which has none. Weekdays of 2027: 14 May is a
+// Friday, 5 July a Monday, 24 December a Friday.
+const EXPORT_SOURCES = [
+  {
+    id: "betrieb",
+    name: "Betriebsurlaub",
+    type: "mandatory",
+    color: { slot: "accent-3" },
+    visible: true,
+    entries: [
+      { date: "2027-05-14", take: "1/2", part: "start", name: "Brückentag" },
+      { match: { type: "fixed", month: 12, day: 24 }, take: "1" },
+      { match: { type: "range", from: { type: "fixed", month: 7, day: 5 }, to: { type: "fixed", month: 7, day: 16 }, weekdays: ["mon", "fri"] }, except: ["2027-07-09"], take: "1" },
+    ],
+  },
+  {
+    id: "kita",
+    name: "Kita",
+    type: "needed",
+    color: { slot: "accent-4" },
+    visible: true,
+    entries: [
+      { date: "2027-03-10", take: "1/4", part: "end" },
+      { match: { type: "range", from: { type: "once", date: "2027-08-02" }, days: 3 }, take: "1" },
+    ],
+  },
+  {
+    id: "feier",
+    name: "Betriebsfeier",
+    type: "holiday",
+    color: { slot: "accent-5" },
+    visible: true,
+    entries: [
+      { date: "2027-06-11", required: "1/2", part: "start" },
+      { date: "2027-11-02", required: "0" },
+    ],
+  },
+  { id: "inventur", name: "Inventur", type: "paidClosure", color: { slot: "accent-6" }, visible: true, entries: [{ date: "2027-01-04" }, { match: { type: "fixed", month: 12, day: 31 } }] },
+  {
+    id: "projekt",
+    name: "Projektphase",
+    type: "info",
+    color: { slot: "accent-7" },
+    visible: true,
+    entries: [{ match: { type: "range", from: { type: "once", date: "2027-09-06" }, to: { type: "once", date: "2027-09-10" } }, name: "Release 3" }],
+  },
+] as const;
+
+const exportButton = (page: Page): Locator => button(page, "Als .ics exportieren…");
+/** The export page's heading, whose name is isolated from the text around it (U+2068 and U+2069). */
+const exportHeading = (page: Page, name: string): Locator =>
+  dialog(page).getByRole("heading", { level: 3, name: new RegExp(`^„\u2068?${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\u2069?“ als \\.ics exportieren$`) });
+const exportPreview = (page: Page): Locator => dialog(page).locator("p.preview");
+
+/** The example with `sources` in place of its own, in a plan of `id`. */
+async function openExampleWith(page: Page, sources: readonly object[], id = "e2e-export-a"): Promise<void> {
+  await openApp(page);
+  await page.evaluate(
+    ({ list, planId }) => {
+      const block = document.getElementById("example-plan");
+      if (!block?.textContent) throw new Error("The page has no example data block");
+      const file = JSON.parse(block.textContent) as { id: string; sources: object[] };
+      file.id = planId;
+      file.sources = [...list];
+      block.textContent = JSON.stringify(file);
+    },
+    { list: sources, planId: id },
+  );
+  await openExampleFromStart(page);
+}
+
+/** Opens the row of `name` and its page "Als .ics exportieren", with the first preview. */
+async function openExport(page: Page, name: string): Promise<void> {
+  await edit(page, name).click();
+  await exportButton(page).click();
+  await expect(exportHeading(page, name)).toBeFocused();
+  await expect(exportPreview(page)).not.toBeEmpty();
+}
+
+/** "Exportieren" and the file it downloads. */
+async function exportedSource(page: Page, press = () => button(page, "Exportieren").click()): Promise<{ readonly name: string; readonly text: string }> {
+  const waiting = page.waitForEvent("download");
+  await press();
+  const file = await waiting;
+  return { name: file.suggestedFilename(), text: await downloadedText(page, file) };
+}
+
+/** What a source's file says, without its ids and its time stamp: the calendar's lines, then each event's, sorted. */
+function sourceFileOf(text: string): { readonly calendar: string[]; readonly events: string[] } {
+  const lines = text.replaceAll("\r\n ", "").split("\r\n");
+  const kept = (line: string): boolean => !/^(UID|DTSTAMP|BEGIN|END)[:;]/.test(line);
+  const first = lines.indexOf("BEGIN:VEVENT");
+  const calendar = lines.slice(0, first < 0 ? lines.length : first).filter((line) => kept(line) && line !== "");
+  const events: string[] = [];
+  let event: string[] = [];
+  for (const line of lines.slice(first)) {
+    if (line === "BEGIN:VEVENT") event = [];
+    else if (line === "END:VEVENT") events.push(event.join(" | "));
+    else if (kept(line)) event.push(line);
+  }
+  return { calendar, events: events.sort() };
+}
+
+/**
+ * "Aus iCal-Datei…" with `file`, the meaning `type`, every group with "Wie exportiert" where it has one, and
+ * Hinzufügen. The page shows `lists` lists of groups, each with its "Alle", and once all are checked `extents` selects.
+ */
+async function readBack(
+  page: Page,
+  file: { readonly name: string; readonly text: string },
+  type: string,
+  name: string,
+  { lists, extents }: { readonly lists: number; readonly extents: number },
+): Promise<void> {
+  await pickIcs(page, icsFile(file.name, file.text));
+  await expect(icsHeading(page, file.name)).toBeFocused();
+  await meaning(page, type).check();
+  const alls = dialog(page).getByRole("button", { name: "Alle", exact: true });
+  await expect(alls).toHaveCount(lists);
+  for (const all of await alls.all()) await all.click();
+  const selects = dialog(page).getByRole("combobox", { name: /Umfang$/ });
+  await expect(selects).toHaveCount(extents);
+  for (const extent of await selects.all()) {
+    await expect(extent).toHaveValue("exported");
+  }
+  await expect(nameField(page)).toHaveValue(name);
+  await button(page, "Hinzufügen").click();
+  await expect(box(page, name)).toBeFocused();
+}
+
+test.describe("a source as a calendar file", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("each type comes back as exported into another plan: its days, repeats, shares and parts", async ({ page }) => {
+    test.slow();
+    const types: Record<string, string> = {
+      mandatory: "Pflichturlaub",
+      needed: "Freizeit nötig",
+      holiday: "Arbeitsfrei wie ein Feiertag",
+      paidClosure: "Bezahlte Betriebsruhe",
+      info: "Nur anzeigen",
+    };
+    // The lists of each file's groups, and the groups with an extent: the half day "Brückentag" has a name of its own.
+    const groups: Record<string, { readonly lists: number; readonly extents: number }> = {
+      Betriebsurlaub: { lists: 2, extents: 2 },
+      Kita: { lists: 1, extents: 1 },
+      Betriebsfeier: { lists: 1, extents: 1 },
+      Inventur: { lists: 1, extents: 0 },
+      Projektphase: { lists: 1, extents: 0 },
+    };
+    await openExampleWith(page, EXPORT_SOURCES);
+    await openSources(page);
+    const files: { readonly name: string; readonly text: string }[] = [];
+    for (const source of EXPORT_SOURCES) {
+      await openExport(page, source.name);
+      files.push(await exportedSource(page));
+      await expect(live(page)).toHaveText(`Heruntergeladen als ${source.name}.ics.`);
+      await button(page, "Zurück").click();
+    }
+    expect(files.map(({ name }) => name)).toEqual(["Betriebsurlaub.ics", "Kita.ics", "Betriebsfeier.ics", "Inventur.ics", "Projektphase.ics"]);
+    // A yearly repeat and a weekly one per year with its exception are series; the half day is timed.
+    const mandatory = sourceFileOf(files[0]!.text);
+    expect(mandatory.calendar).toEqual(expect.arrayContaining(["X-WR-CALNAME:Betriebsurlaub", "X-RESTLOS-SOURCE:mandatory", "X-RESTLOS-ZONE:Europe/Berlin"]));
+    expect(mandatory.calendar.some((line) => line.startsWith("X-RESTLOS-PLAN"))).toBe(false);
+    expect(mandatory.events).toEqual([
+      "DTSTART:20270514T060000Z | DTEND:20270514T100000Z | SUMMARY:Brückentag | TRANSP:OPAQUE | X-RESTLOS-TAKE:1/2 | X-RESTLOS-PART:start | X-RESTLOS-TYPE:mandatory",
+      "DTSTART;VALUE=DATE:20270705 | DTEND;VALUE=DATE:20270706 | RRULE:FREQ=WEEKLY;BYDAY=MO,FR;UNTIL=20270716 | EXDATE;VALUE=DATE:20270709 | SUMMARY:Betriebsurlaub | TRANSP:OPAQUE | X-RESTLOS-TAKE:1 | X-RESTLOS-TYPE:mandatory",
+      "DTSTART;VALUE=DATE:20271224 | DTEND;VALUE=DATE:20271225 | RRULE:FREQ=YEARLY | SUMMARY:Betriebsurlaub | TRANSP:OPAQUE | X-RESTLOS-TAKE:1 | X-RESTLOS-TYPE:mandatory",
+    ]);
+    // Another plan reads each file back as it was exported, and its export is the same file.
+    await openExampleWith(page, [], "e2e-export-b");
+    await openSources(page);
+    for (const [index, source] of EXPORT_SOURCES.entries()) {
+      await readBack(page, files[index]!, types[source.type]!, source.name, groups[source.name]!);
+      await openExport(page, source.name);
+      const again = await exportedSource(page);
+      const before = sourceFileOf(files[index]!.text);
+      // The reader gives a weekly series back as one year's range between two dates, which a file writes as its days.
+      const weekly = before.events.find((event) => event.includes("FREQ=WEEKLY"));
+      const days = ["20270705", "20270712", "20270716"].map(
+        (date) => `DTSTART;VALUE=DATE:${date} | DTEND;VALUE=DATE:${String(Number(date) + 1)} | SUMMARY:Betriebsurlaub | TRANSP:OPAQUE | X-RESTLOS-TAKE:1 | X-RESTLOS-TYPE:mandatory`,
+      );
+      const events = before.events.flatMap((event) => (event === weekly ? days : [event])).sort();
+      expect(sourceFileOf(again.text)).toEqual({ calendar: before.calendar, events });
+      await button(page, "Zurück").click();
+    }
+    await expectNoPageProblems(page);
+  });
+
+  test("Wie exportiert names the share and the part, and verschieden for different ones", async ({ page }) => {
+    await openExampleWith(page, EXPORT_SOURCES);
+    await openSources(page);
+    await openExport(page, "Kita");
+    const kita = await exportedSource(page);
+    await button(page, "Zurück").click();
+    await pickIcs(page, icsFile(kita.name, kita.text));
+    await meaning(page, "Freizeit nötig").check();
+    for (const all of await dialog(page).getByRole("button", { name: "Alle", exact: true }).all()) await all.click();
+    const extent = dialog(page).getByRole("combobox", { name: "Kita Umfang" });
+    await expect(extent).toHaveValue("exported");
+    await expect(extent.locator("option")).toHaveText(["Wie exportiert (verschieden)", "Ganzer Tag", "Halber Tag, vormittags", "Halber Tag, nachmittags"]);
+    await button(page, "Abbrechen").click();
+    await openExport(page, "Betriebsurlaub");
+    const mandatory = await exportedSource(page);
+    await button(page, "Zurück").click();
+    await pickIcs(page, icsFile(mandatory.name, mandatory.text));
+    await meaning(page, "Pflichturlaub").check();
+    for (const all of await dialog(page).getByRole("button", { name: "Alle", exact: true }).all()) await all.click();
+    await expect(dialog(page).getByRole("combobox", { name: "Brückentag Umfang" }).locator("option").first()).toHaveText("Wie exportiert (½, vormittags)");
+    await expect(dialog(page).getByRole("combobox", { name: "Betriebsurlaub Umfang" }).locator("option").first()).toHaveText("Wie exportiert (ganzer Tag)");
+    await expectNoPageProblems(page);
+  });
+
+  test("leave from another plan has the hint in place of the action", async ({ page }) => {
+    await openApp(page);
+    await openExampleFromStart(page);
+    await openSources(page);
+    await edit(page, "Urlaub 2026").click();
+    await expect(exportButton(page)).toHaveCount(0);
+    await expect(dialog(page).getByText("Exportiere diesen Urlaub aus dem Plan, der ihn zählt.")).toBeVisible();
+    await edit(page, "Projektphase").click();
+    await expect(exportButton(page)).toBeVisible();
+    await expectNoPageProblems(page);
+  });
+
+  test("a double press gives one file; Escape goes back to the row's action", async ({ page }) => {
+    await openExampleWith(page, EXPORT_SOURCES);
+    await openSources(page);
+    await openExport(page, "Kita");
+    const made: unknown[] = [];
+    page.on("download", (download) => made.push(download));
+    const first = page.waitForEvent("download");
+    await button(page, "Exportieren").dblclick();
+    await first;
+    await expect(live(page)).toHaveText("Heruntergeladen als Kita.ics.");
+    await afterDoublePress(page);
+    expect(made).toHaveLength(1);
+    await page.keyboard.press("Escape");
+    await expect(exportButton(page)).toBeFocused();
+    await expect(dialog(page)).toBeVisible();
+    await expectNoPageProblems(page);
+  });
+
+  test("an invalid half-day time is said when the focus leaves, and a press moves there and empties the live line", async ({ page }) => {
+    await openExampleWith(page, EXPORT_SOURCES);
+    await openSources(page);
+    await openExport(page, "Kita");
+    await exportedSource(page);
+    await expect(live(page)).toHaveText("Heruntergeladen als Kita.ics.");
+    const field = dialog(page).getByLabel("Vormittag bis", { exact: true });
+    await field.fill("07:00");
+    await field.blur();
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(live(page)).toHaveText("Noch nicht alle Zeiten stimmen. Bis dahin gelten 08:00–12:00 und 12:30–16:30.");
+    const made: unknown[] = [];
+    page.on("download", (download) => made.push(download));
+    await button(page, "Exportieren").click();
+    await expect(field).toBeFocused();
+    await expect(live(page)).toBeEmpty();
+    expect(made).toEqual([]);
+    await expectNoPageProblems(page);
+  });
+
+  test("too many events to read back are said under the first month, and fewer months export", async ({ page }) => {
+    // Three timed events on every day of the year: more than a source may hold from the second year on.
+    const year = { type: "range", from: { type: "fixed", month: 1, day: 1 }, to: { type: "fixed", month: 12, day: 31 } };
+    const entries = [{ match: year, take: "1/2", part: "start" }, { match: year, take: "1/4", part: "end" }, { match: year, take: "1/8", part: "start" }];
+    await openExampleWith(page, [{ id: "taeglich", name: "Täglich", type: "needed", color: { slot: "accent-3" }, visible: true, entries }]);
+    await openSources(page);
+    await openExport(page, "Täglich");
+    await expect(exportPreview(page)).toHaveText("1.095 Termine, mit ihren Namen.");
+    const last = dialog(page).getByRole("group", { name: "Letzter Monat" });
+    await last.getByRole("combobox", { name: "Jahr" }).selectOption("2037");
+    const first = dialog(page).getByRole("group", { name: "Erster Monat" }).getByRole("combobox", { name: "Monat" });
+    const tooMany = "Für diese Monate wären es zu viele Termine, um sie wieder einzulesen. Wähle weniger Monate.";
+    await expect(first).toHaveAccessibleDescription(new RegExp(tooMany));
+    await expect(live(page)).toHaveText(tooMany);
+    await button(page, "Exportieren").click();
+    await expect(first).toBeFocused();
+    await last.getByRole("combobox", { name: "Jahr" }).selectOption("2028");
+    await expect(live(page)).toHaveText(tooMany);
+    await last.getByRole("combobox", { name: "Jahr" }).selectOption("2027");
+    await expect(exportPreview(page)).toHaveText("1.095 Termine, mit ihren Namen.");
+    const file = await exportedSource(page);
+    expect(sourceFileOf(file.text).events).toHaveLength(1095);
+    await expectNoPageProblems(page);
+  });
+
+  test.describe("on a phone", () => {
+    test.use({ viewport: { width: 375, height: 800 } });
+
+    test("by keyboard: the row's action, the months, Exportieren and Zurück", async ({ page }) => {
+      await openExampleWith(page, EXPORT_SOURCES);
+      await page.getByRole("button", { name: "Mehr", exact: true }).click();
+      await page.getByRole("dialog", { name: "Weitere Optionen" }).getByRole("button", { name: "Kalenderquellen…" }).click();
+      await expect(title(page)).toBeFocused();
+      await edit(page, "Betriebsurlaub").focus();
+      await page.keyboard.press("Enter");
+      await exportButton(page).focus();
+      await page.keyboard.press("Enter");
+      await expect(exportHeading(page, "Betriebsurlaub")).toBeFocused();
+      await expect(exportPreview(page)).toHaveText("3 Termine, mit ihren Namen.");
+      await page.keyboard.press("Tab");
+      await expect(dialog(page).getByRole("group", { name: "Erster Monat" }).getByRole("combobox", { name: "Monat" })).toBeFocused();
+      const width = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(width).toBeLessThanOrEqual(375);
+      await button(page, "Exportieren").focus();
+      const file = await exportedSource(page, () => page.keyboard.press("Enter"));
+      expect(file.name).toBe("Betriebsurlaub.ics");
+      await button(page, "Zurück").focus();
+      await page.keyboard.press("Enter");
+      await expect(exportButton(page)).toBeFocused();
+      await expectNoPageProblems(page);
+    });
+  });
+});
+
+test.describe("axe on the export page", () => {
+  test.use({ bypassCSP: true, viewport: { width: 1280, height: 800 } });
+
+  test("finds nothing on the row with its action and hint, on the page with times, and with the months' error", async ({ page }) => {
+    await openExampleWith(page, [...EXPORT_SOURCES, { id: "other", name: "Urlaub 2026", type: "otherPlan", color: { slot: "accent-2" }, visible: true, plan: { id: "p2026", name: "Urlaub 2026", revision: 1 }, entries: [] }]);
+    await openSources(page);
+    await edit(page, "Urlaub 2026").click();
+    expect(await axeViolations(page)).toEqual([]);
+    await edit(page, "Betriebsurlaub").click();
+    await exportButton(page).click();
+    await expect(exportPreview(page)).not.toBeEmpty();
+    await expect(dialog(page).getByRole("group", { name: "Halbtagszeiten" })).toBeVisible();
+    expect(await axeViolations(page)).toEqual([]);
+    await dialog(page).getByRole("group", { name: "Erster Monat" }).getByRole("combobox", { name: "Jahr" }).selectOption("2028");
+    await expect(dialog(page).getByText("Der letzte Monat liegt vor dem ersten.")).toBeVisible();
     expect(await axeViolations(page)).toEqual([]);
   });
 });

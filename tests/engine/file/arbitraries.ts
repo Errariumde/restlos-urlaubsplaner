@@ -237,17 +237,25 @@ function sources(kind: "plan" | "ruleSet"): fc.Arbitrary<FileSource[]> {
   );
 }
 
+/** The smallest image data of each type the reader keeps: a PNG's and a JPEG's first bytes, and `<svg/>`. */
+const IMAGES = [
+  { type: "image/png", data: "iVBORw0KGgo=" },
+  { type: "image/jpeg", data: "/9j/4AAQ" },
+  { type: "image/svg+xml", data: "PHN2Zy8+" },
+] as const;
+
 const template: fc.Arbitrary<Omit<Template, "id" | "origin">> = fc
   .tuple(
     text(),
     fc.integer({ min: 1, max: 5 }),
     word,
     fc.string({ maxLength: 40 }),
+    // Images the reader keeps: the type's first bytes, and names whose keys differ by their first character.
     maybe(
       fc.array(
-        fc.record({ name: word, type: fc.constantFrom("image/png", "image/jpeg", "image/svg+xml"), data: fc.base64String({ maxLength: 40 }) }),
+        fc.record({ name: word, image: fc.constantFrom(...IMAGES) }).map(({ name, image }) => ({ ...image, name })),
         { maxLength: 2 },
-      ),
+      ).map((list) => list.map((image, i) => ({ ...image, name: `${String(i)}${image.name}` }))),
     ),
   )
   .map(([name, api, typst, typ, images]) => compact({ name, api, typst, typ, images }) as Omit<Template, "id" | "origin">);

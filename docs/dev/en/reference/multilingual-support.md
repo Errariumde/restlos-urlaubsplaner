@@ -43,7 +43,7 @@ German and English are left to right. The app has no right-to-left language, and
 - The styles use logical properties and values only:
   - no `margin`, `padding`, `border`, `inset`, `scroll-margin` or `scroll-padding` with `-left`, `-right`, `-top` or `-bottom`;
   - no `left`, `right`, `top` or `bottom`;
-  - no `width`, `height` or their `min-` and `max-` forms, except inside `@media print`;
+  - no `width`, `height` or their `min-` and `max-` forms, except inside `@media print`; the printed sheets use `inline-size` and `block-size` there too;
   - no `text-align`, `float` or `clear` with `left` or `right`.
 - In the calendar grid, Left and Right follow the reading direction ([Keyboard](calendar-interaction.md#keyboard)).
 - The icons that point in the reading direction are mirrored in right-to-left text: `undo` and `redo` (`MIRRORED_ICONS` in `src/ui/icons/names.ts`). `src/ui/controls/Icon.svelte` turns them with `scale: -1 1` under `:dir(rtl)`.

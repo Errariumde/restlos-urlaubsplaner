@@ -77,3 +77,18 @@ path = ["tests/import/ical/fixtures/*.ics", "e2e/fixtures/*.ics"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 The restlos-urlaubsplaner authors"
 SPDX-License-Identifier = "EUPL-1.2"
+
+# The Typst test fixtures: templates, whose first line must be their import, and an image.
+[[annotations]]
+path = ["tests/fixtures/typst/image.typ", "tests/fixtures/typst/own.typ", "tests/fixtures/typst/logo.png"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 The restlos-urlaubsplaner authors"
+SPDX-License-Identifier = "EUPL-1.2"
+
+# The Typst package @preview/based 0.2.0, vendored unchanged for the compile check of a file with an image
+# (docs/dev/en/reference/dependencies.md, "Typst packages").
+[[annotations]]
+path = ["tests/fixtures/typst/packages/preview/based/0.2.0/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "2024 Eric Biedert"
+SPDX-License-Identifier = "MIT"

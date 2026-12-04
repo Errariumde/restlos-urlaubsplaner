@@ -9,16 +9,17 @@
 import { SvelteMap } from "svelte/reactivity";
 import type { Problem } from "../../../engine/counting/plan.ts";
 import type { PlanPeriod, YearMonth } from "../../../engine/counting/types.ts";
-import { MAX_DAY, MAX_YEAR, MIN_DAY, MIN_YEAR, dayFromYmd, daysInMonth, ymdFromDay } from "../../../engine/days.ts";
+import { MIN_YEAR } from "../../../engine/days.ts";
 import type { EditFailure } from "../../../engine/file/edit.ts";
 import { DEFAULT_HALVES, type IcsExtent, type IcsHalves, type IcsSkip, type IcsTimes } from "../../../engine/file/ics.ts";
-import type { IcsChoice, IcsSourceType } from "../../../engine/file/ics-source.ts";
+import type { IcsChoice, IcsChoiceExtent, IcsSourceType } from "../../../engine/file/ics-source.ts";
 import { LIMITS } from "../../../engine/file/limits.ts";
 import { UNITS_PER_DAY, type Units } from "../../../engine/weight.ts";
 import type { Translate } from "../../calendar/label.ts";
-import { HalfTimesState, type HalfFields, type TimeErrors } from "../../half-days/half-times.svelte.ts";
-import type { HalfField } from "../../half-days/half-times.ts";
-import { formatClock, formatDate, formatList, formatNumber } from "../../i18n/format.ts";
+import { fullDayLine, HalfTimesState, type HalfFields, type TimeErrors } from "../../half-days/half-times.svelte.ts";
+import { HALF_FIELDS, halfMinutes, type HalfField } from "../../half-days/half-times.ts";
+import { monthIndex, presetMonths, yearsAround, type MonthsError, type MonthsWindow } from "../../export/months.ts";
+import { formatClock, formatDate, formatDays, formatList, formatNumber } from "../../i18n/format.ts";
 import type { Locale } from "../../i18n/locale.ts";
 import type { IcsAddSetup, IcsGroupView, IcsReadOptions, IcsReadOutcome, SourceMeta } from "../../worker/protocol.ts";
 import type { SourceResult } from "./results.ts";
@@ -50,7 +51,7 @@ export interface IcsPageDeps {
 /** A group's checkbox and its extent when the user chose one; kept by the group's name. */
 export interface IcsChoiceState {
   readonly checked: boolean;
-  readonly extent?: IcsExtent;
+  readonly extent?: IcsChoiceExtent;
   readonly byHand: boolean;
 }
 
@@ -60,14 +61,12 @@ export type IcsListKind = "allDay" | "timed";
 /** A control of the page that takes the focus: "months" is the month select with the months' error, "times" the first time field. */
 export type IcsFocus = "heading" | "type" | "group" | "name" | "months" | "times";
 
-/** Why the months show an error: the first after the last, or a re-read refused for too many events. */
-export type MonthsError = "order" | "tooMany";
-
 /** The meanings, in the order the page offers them. */
 export const ICS_TYPES: readonly IcsSourceType[] = ["info", "needed", "holiday", "paidClosure", "mandatory"];
 
-/** The extents, in the order the page offers them. */
-export const EXTENTS: readonly IcsExtent[] = ["full", "start", "end"];
+/** The extents, in the order the page offers them; a group of a source's file has "Wie exportiert" before them. */
+const EXTENTS: readonly IcsExtent[] = ["full", "start", "end"];
+const EXPORTED_EXTENTS: readonly IcsChoiceExtent[] = ["exported", ...EXTENTS];
 
 /** The meanings whose entries have an extent. */
 const EXTENT_TYPES: ReadonlySet<IcsSourceType> = new Set(["holiday", "mandatory", "needed"]);
@@ -75,11 +74,8 @@ const EXTENT_TYPES: ReadonlySet<IcsSourceType> = new Set(["holiday", "mandatory"
 /** The names a skip line lists, at most. */
 const SKIP_NAMES = 5;
 
-/** The days the months start before and after the plan period, as the plan's computation window has them. */
-const MARGIN_DAYS = 60;
-
 /** The bytes of a megabyte as the size texts count it, so `LIMITS.icsBytes` is 5 MB. */
-const MEBIBYTE = 1_048_576;
+export const MEBIBYTE = 1_048_576;
 
 /** How long a read runs before the live line says that the file is being read. */
 const NOTICE_MS = 500;
@@ -97,32 +93,39 @@ interface SentRead {
   readonly settings: ReadSettings;
   readonly visit: number;
   readonly text: number;
+  /** Sent as the page showed, for times another tab changed: an answer that changes no group says nothing. */
+  readonly quiet: boolean;
 }
 
 /** A file read in this dialog: what the page shows of it, kept for another source from it. */
 interface KeptRead {
   readonly file: string;
   readonly calendarName: string | undefined;
+  /** The file is a calendar file of restlos. */
+  readonly own: boolean;
   readonly groups: readonly IcsGroupView[];
   readonly skipped: readonly IcsSkip[];
   readonly settings: ReadSettings;
 }
 
-/** The months a read starts with: the plan period with `MARGIN_DAYS` on either side, in whole months. */
-function presetMonths(period: PlanPeriod): { from: YearMonth; to: YearMonth } {
-  const first = ymdFromDay(Math.max(MIN_DAY, dayFromYmd(period.from.year, period.from.month, 1) - MARGIN_DAYS));
-  const last = ymdFromDay(Math.min(MAX_DAY, dayFromYmd(period.to.year, period.to.month, daysInMonth(period.to.year, period.to.month)) + MARGIN_DAYS));
-  return { from: { year: first.year, month: first.month }, to: { year: last.year, month: last.month } };
+/** The two half-day times are the same, by value. */
+function sameHalves(a: IcsHalves, b: IcsHalves): boolean {
+  const at = halfMinutes(a);
+  const other = halfMinutes(b);
+  return HALF_FIELDS.every((field) => at[field] === other[field]);
 }
-
-const monthIndex = (month: YearMonth): number => month.year * 12 + month.month;
 
 /** The file's name without its `.ics` extension. */
 function baseName(file: string): string {
   return file.replace(/\.ics$/i, "");
 }
 
-export class IcsPageState {
+/** The extent a group starts at: "Wie exportiert" for a group of a source's file, else the suggested one, else a full day. */
+function suggestedExtent(group: IcsGroupView): IcsChoiceExtent {
+  return group.exported === undefined ? (group.suggested ?? "full") : "exported";
+}
+
+export class IcsPageState implements MonthsWindow {
   readonly #deps: IcsPageDeps;
   readonly #list: SourcesPage;
   readonly #halfTimes: HalfTimesState;
@@ -130,6 +133,8 @@ export class IcsPageState {
   /** The name of the file the page shows. */
   file = $state("");
   calendarName = $state<string | undefined>();
+  /** The file is a calendar file of restlos, which the page notes. */
+  own = $state(false);
   groups = $state.raw<readonly IcsGroupView[]>([]);
   skipped = $state.raw<readonly IcsSkip[]>([]);
   /** Each group's checkbox and hand-chosen extent, by the group's name, independent of the meaning. */
@@ -165,12 +170,16 @@ export class IcsPageState {
   #bulk: Partial<Record<IcsListKind, boolean>> = {};
   /** The newest options a re-read waits with while another read runs; cleared when the page goes or shows again. */
   #waiting: ReadSettings | undefined;
+  /** The waiting read was sent as the page showed. */
+  #waitingQuiet = false;
   /** Counts the page's showings: a refusal shows only on the showing that sent it, and fields change only on another. */
   #visit = 0;
   /** Counts the reads with a text: a re-read's answer counts only for the text it read again. */
   #text = 0;
   /** The last file this dialog read with groups. */
   #kept = $state.raw<KeptRead | undefined>();
+  /** The half-day times of the newest read the page sent or keeps waiting, or of the kept read when it shows. */
+  #asked: IcsHalves | undefined;
   /** The groups of the kept file added in this dialog, with the name of the source each went into. */
   readonly #added = new SvelteMap<string, string>();
   /** The user typed in the name field, so the name no longer follows the meaning. */
@@ -190,6 +199,7 @@ export class IcsPageState {
   reset(): void {
     this.#waiting = undefined;
     this.#kept = undefined;
+    this.#asked = undefined;
     this.#added.clear();
     this.focus = undefined;
   }
@@ -197,6 +207,11 @@ export class IcsPageState {
   /** The heading, "Termine aus „{file}“". */
   get heading(): string {
     return this.#deps.t("sources.ics.heading", { file: this.file });
+  }
+
+  /** For a calendar file of restlos, the note that one's own leave from another plan belongs elsewhere. */
+  get ownExport(): string | undefined {
+    return this.own ? this.#deps.t("sources.ics.ownExport", { file: this.file }) : undefined;
   }
 
   /** The file of "Weitere Quelle aus „{file}“…": after an add from it, while it has groups not added. */
@@ -259,7 +274,7 @@ export class IcsPageState {
       refuse("noEvents", this.skipLines(outcome.skipped));
       return;
     }
-    this.#kept = { file: file.name, calendarName: outcome.calendarName, groups: outcome.groups, skipped: outcome.skipped, settings };
+    this.#kept = { file: file.name, calendarName: outcome.calendarName, own: outcome.own === true, groups: outcome.groups, skipped: outcome.skipped, settings };
     this.#enter("ics");
   }
 
@@ -281,6 +296,7 @@ export class IcsPageState {
     if (kept === undefined) return;
     this.file = kept.file;
     this.calendarName = kept.calendarName;
+    this.own = kept.own;
     this.groups = kept.groups;
     this.skipped = kept.skipped;
     this.second = this.#added.size > 0;
@@ -308,6 +324,9 @@ export class IcsPageState {
     this.#opener = opener;
     this.#list.show("ics");
     this.focus = "heading";
+    // The kept read may be of times another tab changed since, also while the page didn't show.
+    this.#asked = kept.settings.halves;
+    if (!sameHalves(kept.settings.halves, this.#deps.halves())) this.#reread(true);
   }
 
   /** The calendar's name, else the file's name without its extension. */
@@ -356,10 +375,29 @@ export class IcsPageState {
     return this.choices.get(name)?.checked ?? false;
   }
 
-  /** The group's extent: the one chosen by hand, else the suggested one, else a full day. */
-  extentOf(group: IcsGroupView): IcsExtent {
+  /** The extents the group's select offers: "Wie exportiert" first for a group of a source's file. */
+  extentsOf(group: IcsGroupView): readonly IcsChoiceExtent[] {
+    return group.exported === undefined ? EXTENTS : EXPORTED_EXTENTS;
+  }
+
+  /** The group's extent: the one chosen by hand, else "Wie exportiert" for a group of a source's file, else the suggested one, else a full day. */
+  extentOf(group: IcsGroupView): IcsChoiceExtent {
     const choice = this.choices.get(group.name);
-    return (choice?.byHand ? choice.extent : undefined) ?? group.suggested ?? "full";
+    const chosen = choice?.byHand ? choice.extent : undefined;
+    if (chosen !== undefined && this.extentsOf(group).includes(chosen)) return chosen;
+    return suggestedExtent(group);
+  }
+
+  /**
+   * "Wie exportiert ({share})", with the share and part the group's events carry, "verschieden" when they differ, and
+   * "nicht frei" for a holiday's share of nothing.
+   */
+  exportedLabel(group: IcsGroupView): string {
+    const exported = group.exported;
+    if (exported === undefined) return "";
+    const { take, part } = exported;
+    const kind = take === "mixed" || part === "mixed" ? "mixed" : take === UNITS_PER_DAY ? "full" : take === 0 ? "none" : (part ?? "other");
+    return this.#deps.t("sources.ics.exportedExtent", { kind, share: take === "mixed" ? "" : formatDays(take, this.#deps.locale()) });
   }
 
   /**
@@ -373,7 +411,7 @@ export class IcsPageState {
       t("sources.ics.count", {
         count: group.count,
         number: formatNumber(group.count, locale()),
-        repeats: group.repeats ? "yes" : "no",
+        repeats: group.expanded ? "expanded" : group.repeats ? "yes" : "no",
         same: group.first === group.last ? "yes" : "no",
         first: date(group.first),
         last: date(group.last),
@@ -463,11 +501,7 @@ export class IcsPageState {
 
   /** The years the months offer: ten on either side of the preset months, and the chosen ones. */
   get years(): readonly number[] {
-    const period = this.#deps.period();
-    const preset = period === undefined ? this : presetMonths(period);
-    const first = Math.max(MIN_YEAR, Math.min(preset.from.year - 10, this.from.year));
-    const last = Math.min(MAX_YEAR, Math.max(preset.to.year + 10, this.to.year));
-    return Array.from({ length: last - first + 1 }, (_, index) => first + index);
+    return yearsAround(this.#deps.period(), this.from, this.to);
   }
 
   /** The months' line that counts the events outside them; none without such events. */
@@ -480,11 +514,9 @@ export class IcsPageState {
     return this.monthsError === undefined ? undefined : this.#deps.t("sources.ics.monthsError", { reason: this.monthsError });
   }
 
-  /** "Ganzer Tag: {from}–{to}" of the last valid half-day times. */
+  /** "Ganzer Tag: {from}–{to}" of the half-day times that apply; while a field has an error, which times apply until it is valid. */
   get fullDayLine(): string {
-    const halves = this.#deps.halves();
-    const clock = (minutes: number): string => formatClock(minutes, this.#deps.locale());
-    return this.#deps.t("sources.ics.fullDay", { from: clock(halves.morning.from), to: clock(halves.afternoon.to) });
+    return fullDayLine(this.#halfTimes, this.#deps.halves(), this.#deps.t, this.#deps.locale());
   }
 
   /** The time fields' values. */
@@ -513,6 +545,15 @@ export class IcsPageState {
     if (this.#halfTimes.set(field, value)) this.#reread();
   }
 
+  /**
+   * The half-day times changed, maybe in another tab: valid fields show them, and a file on the page is read again with
+   * them unless the newest read already has them. An invalid entry stays as it is.
+   */
+  halvesChanged(): void {
+    if (Object.keys(this.#halfTimes.errors).length === 0) this.#halfTimes.reset();
+    if (this.#kept !== undefined && this.#asked !== undefined && !sameHalves(this.#asked, this.#deps.halves())) this.#reread();
+  }
+
   /** "Standardzeiten": the default times, read again, with the focus on the first time field as the button goes. */
   defaultTimes(): void {
     this.#halfTimes.defaults();
@@ -520,14 +561,19 @@ export class IcsPageState {
     this.#reread();
   }
 
-  /** The text of the last read again with the options on the page, once the months are valid. */
-  #reread(): void {
+  /**
+   * The text of the last read again with the options on the page, once the months are valid. `quiet`: sent as the page
+   * showed, so the live line says nothing when no group changed.
+   */
+  #reread(quiet = false): void {
     if (monthIndex(this.from) > monthIndex(this.to)) {
       this.monthsError = "order";
       return;
     }
     if (this.monthsError === "order") this.monthsError = undefined;
     this.#waiting = { from: this.from, to: this.to, zone: this.zone, halves: this.#deps.halves() };
+    this.#waitingQuiet = quiet;
+    this.#asked = this.#waiting.halves;
     if (!this.reading) void this.#drain();
   }
 
@@ -545,7 +591,7 @@ export class IcsPageState {
       await this.#noticed(this.#deps.t("sources.ics.rereading"), async () => {
         for (let settings = this.#waiting; settings !== undefined; settings = this.#waiting) {
           this.#waiting = undefined;
-          const sent: SentRead = { settings, visit: this.#visit, text: this.#text };
+          const sent: SentRead = { settings, visit: this.#visit, text: this.#text, quiet: this.#waitingQuiet };
           const outcome = await this.#deps.read(settings);
           if (outcome?.ok === true) {
             success = { ...sent, outcome };
@@ -572,7 +618,7 @@ export class IcsPageState {
    * the read was sent from an earlier showing of the page, whose months and zone it then shows, unless the months
    * of this showing are in the wrong order: those are the user's, and the error stays with them.
    */
-  #answered({ settings, outcome, text }: SentRead & { readonly outcome: IcsReadOutcome & { readonly ok: true } }, fields: boolean): void {
+  #answered({ settings, outcome, text, quiet }: SentRead & { readonly outcome: IcsReadOutcome & { readonly ok: true } }, fields: boolean): void {
     if (text !== this.#text || this.#kept === undefined) return;
     this.#kept = { ...this.#kept, groups: outcome.groups, skipped: outcome.skipped, settings };
     if (this.#list.page !== "ics") return;
@@ -586,7 +632,7 @@ export class IcsPageState {
     const before = new Map(this.groups.map((group) => [group.name, group]));
     // eslint-disable-next-line svelte/prefer-svelte-reactivity
     const after = new Set(outcome.groups.map((group) => group.name));
-    const extent = (group: IcsGroupView | undefined): IcsExtent | undefined => group && (group.suggested ?? "full");
+    const extent = (group: IcsGroupView | undefined): IcsChoiceExtent | undefined => group && suggestedExtent(group);
     const followed = outcome.groups.filter((group) => {
       const choice = this.choices.get(group.name);
       return this.hasExtent && before.has(group.name) && choice?.checked === true && !choice.byHand && extent(before.get(group.name)) !== extent(group);
@@ -600,10 +646,12 @@ export class IcsPageState {
     // Groups again: the no-events error, from a zone or a time that brought none, is over.
     if (outcome.groups.length > 0) this.noneError = false;
     this.#see(outcome.groups, outcome.skipped);
+    const changed = added + dropped + followed > 0;
+    if (quiet && !changed) return;
     const { t, locale } = this.#deps;
     const number = (count: number): string => formatNumber(count, locale());
     this.#list.live = t("sources.ics.reread", {
-      changed: added + dropped + followed > 0 ? "yes" : "no",
+      changed: changed ? "yes" : "no",
       added,
       addedNumber: number(added),
       dropped,
@@ -673,7 +721,7 @@ export class IcsPageState {
   }
 
   /** "Umfang": the extent chosen by hand, kept through changes of the meaning. */
-  setExtent(name: string, extent: IcsExtent): void {
+  setExtent(name: string, extent: IcsChoiceExtent): void {
     const choice = this.choices.get(name);
     if (choice !== undefined) this.choices.set(name, { ...choice, extent, byHand: true });
   }

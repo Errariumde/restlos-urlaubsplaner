@@ -66,4 +66,4 @@ How W3 was measured: "blocked" is the time in the page's message handler, includ
 
 | Id | Check | Result |
 | --- | --- | --- |
-| I1 to I4 | Importing an `.ics` into a Nextcloud calendar through Thunderbird, importing it again with the same `UID`s, importing a changed version, and importing after deleting all events (which go to Nextcloud's trash bin) | Not tested. The spec relies on documentation: Thunderbird refuses existing `UID`s and stops at the first one. The help therefore says to delete the calendar and import into a new one, not to empty it, since the trash bin case is unchecked. |
+| I1 to I4 | Importing an `.ics` into a Nextcloud calendar through Thunderbird, importing it again with the same `UID`s, importing a changed version, and importing after deleting all events (which go to Nextcloud's trash bin) | Not tested. The export relies on documentation: Thunderbird refuses existing `UID`s and stops at the first one. The help therefore says to delete the calendar and import into a new one, not to empty it, since the trash bin case is unchecked. |

@@ -36,6 +36,13 @@ export const DEFAULTS: Settings = {
 
 const NAMES = Object.keys(DEFAULTS) as readonly (keyof Settings)[];
 
+/** The fields that follow another tab's change at once: none of them moves the page. */
+const FOLLOWED = ["language", "mode", "shortcuts", "recovery", "halves"] as const satisfies readonly (keyof Settings)[];
+
+function isFollowed(name: unknown): name is (typeof FOLLOWED)[number] {
+  return FOLLOWED.some((field) => field === name);
+}
+
 const MINUTES_PER_DAY = 1440;
 
 function isTimes(value: unknown): value is IcsTimes {
@@ -217,11 +224,14 @@ export class SettingsState {
     this.#unwritten.clear();
   }
 
-  /** Another tab's change. The other fields apply at the next start, so a change there doesn't move this tab's page. */
+  /**
+   * Another tab's change of a field of `FOLLOWED`. The other fields apply at the next start, so a change there doesn't
+   * move this tab's page.
+   */
   #receive(message: unknown): void {
     if (typeof message !== "object" || message === null || !("name" in message && "value" in message)) return;
     const { name, value } = message;
-    if ((name !== "language" && name !== "mode" && name !== "shortcuts" && name !== "recovery") || !validField(name, value)) return;
+    if (!isFollowed(name) || !validField(name, value)) return;
     this.#touched.add(name);
     this.#put(name, value);
     if (name === "recovery") this.onrecovery(value as boolean);

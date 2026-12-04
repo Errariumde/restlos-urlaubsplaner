@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { LIMITS } from "../../../engine/file/limits.ts";
   import type { IcsSourceType } from "../../../engine/file/ics-source.ts";
   import Icon from "../../controls/Icon.svelte";
@@ -72,6 +72,12 @@ SPDX-License-Identifier: EUPL-1.2
     });
   });
 
+  // Half-day times another tab set show in the fields and apply to the file.
+  $effect(() => {
+    void settings.values.halves;
+    untrack(() => ics.halvesChanged());
+  });
+
   /** Enter in the name field adds, as "Hinzufügen" does; not while an input method composes. */
   function keydown(event: KeyboardEvent): void {
     if (event.key !== "Enter" || event.isComposing) return;
@@ -84,6 +90,13 @@ SPDX-License-Identifier: EUPL-1.2
   <h3 bind:this={heading} tabindex="-1">{ics.heading}</h3>
   {#if ics.sameName !== undefined}
     <p class="notice">{ics.sameName}</p>
+  {/if}
+  {#if ics.ownExport !== undefined}
+    <!-- In the note style of the other plan's notices: a way that fits better, not an error. -->
+    <div class="own">
+      <Icon name="warning" />
+      <p>{ics.ownExport}</p>
+    </div>
   {/if}
   <RadioGroup
     legend={i18n.t("sources.ics.type")}
@@ -178,6 +191,16 @@ SPDX-License-Identifier: EUPL-1.2
 
     .notice {
       font-weight: 600;
+    }
+
+    .own {
+      display: flex;
+      align-items: start;
+      gap: var(--space-2);
+      padding: var(--space-3);
+      border: 1px solid var(--r-border);
+      border-radius: var(--radius-control);
+      background: var(--r-surface);
     }
 
     ul {

@@ -5,7 +5,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 # Holiday sources and work week
 
-restlos computes public holidays with a country-neutral rule core. Embedded data exists only for Germany. Other days off, such as school holidays, come from any number of calendar sources. Importing them from iCal files is planned, in issue 0010 (iCal import and export of calendar sources).
+restlos computes public holidays with a country-neutral rule core. Embedded data exists only for Germany. Other days off, such as school holidays, come from any number of calendar sources. They can be imported from iCal files ([iCal import](../reference/calendar-sources.md#ical-import)).
 
 ## Why a country-neutral core
 

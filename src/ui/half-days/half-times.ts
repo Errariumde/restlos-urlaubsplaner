@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// The half-day times: their order and their text, for their fields on the iCal import page and in the settings
-// dialog, the stored setting and the settings file.
+// The half-day times: their order and their text, for their fields on the iCal import page, in the settings
+// dialog and in the dialog of the calendar file, the stored setting and the settings file.
 import type { IcsHalves } from "../../engine/file/ics.ts";
 
 /** The four half-day times, in the order of their fields. */

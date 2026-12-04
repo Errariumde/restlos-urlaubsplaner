@@ -6,6 +6,6 @@
     "allowJs": true,
     "checkJs": true
   },
-  "include": ["src/ui", "src/ui/**/*.svelte", "src/gallery", "src/gallery/**/*.svelte", "tests/ui-dom", "tests/node-gc.d.ts", "e2e", "scripts/build", "vite.config.ts", "playwright.config.ts"],
+  "include": ["src/ui", "src/ui/**/*.svelte", "src/gallery", "src/gallery/**/*.svelte", "tests/ui-dom", "tests/node-gc.d.ts", "tests/node-fs.d.ts", "tests/node-child-process.d.ts", "tests/node-os-path.d.ts", "e2e", "scripts/build", "vite.config.ts", "playwright.config.ts"],
   "exclude": []
 }

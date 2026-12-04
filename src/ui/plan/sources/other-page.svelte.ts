@@ -15,18 +15,24 @@ import { tooLargeToRead } from "../../files/opening.ts";
 import { formatNumber } from "../../i18n/format.ts";
 import type { Locale } from "../../i18n/locale.ts";
 import type { OtherPlanReadOutcome, OtherPlanSetup, SourceMeta } from "../../worker/protocol.ts";
+import { MEBIBYTE } from "./ics-page.svelte.ts";
 import type { SourceResult } from "./results.ts";
 import { freeSlot, type NameError, type PickedFile, type SourcesPage } from "./sources.svelte.ts";
 
 export interface OtherPlanDeps {
   /** The plan's sources, as they are now. */
   readonly sources: () => readonly SourceMeta[];
-  /** `app.otherPlanRead`: the read or the refusal; undefined when the worker didn't answer for the plan on screen. */
-  readonly read: (text: string) => Promise<OtherPlanReadOutcome | undefined>;
+  /**
+   * `app.otherPlanRead`: the read or the refusal; undefined when the worker didn't answer for the plan on screen.
+   * `unnamed` names the plan of a calendar file without a name.
+   */
+  readonly read: (text: string, unnamed: string) => Promise<OtherPlanReadOutcome | undefined>;
   /** `app.otherPlanAdd`: true once the state updated, else the reason or false. */
   readonly add: (setup: OtherPlanSetup, names: { readonly de: string; readonly en: string }) => Promise<boolean | EditFailure>;
   /** `app.otherPlanReplace`: true once the state updated, else the reason or false. */
   readonly replace: (source: string, names: { readonly de: string; readonly en: string }) => Promise<boolean | EditFailure>;
+  /** The iCal import of `file`, for the refusal of a calendar that isn't a leave export; the file isn't picked again. */
+  readonly toIcs: (file: PickedFile) => void;
   /** A plan period as the app writes it, such as "2028". */
   readonly periodText: (period: PlanPeriod) => string;
   readonly t: Translate;
@@ -98,14 +104,17 @@ export class OtherPlanPageState {
     return this.#deps.t("sources.other.days", { count: days, number: formatNumber(days, this.#deps.locale()) });
   }
 
-  /** The read's notices in words, above the actions. */
+  /** The read's notices in words, above the actions; for a calendar file, then the events a calendar changed. */
   get notices(): readonly string[] {
+    const { t, locale } = this.#deps;
     const name = this.#existingName;
-    return (this.#read?.notices ?? []).flatMap((notice) =>
+    const lines = (this.#read?.notices ?? []).flatMap((notice) =>
       // `differentPlan` gets no text: the worker finds the existing source by the read plan's id, so the plan imported
       // before always has that id.
-      notice.code === "differentPlan" ? [] : [this.#deps.t("sources.other.notice", { code: notice.code, name })],
+      notice.code === "differentPlan" ? [] : [t("sources.other.notice", { code: notice.code, name })],
     );
+    const changed = this.#read?.changed ?? 0;
+    return changed > 0 ? [...lines, t("sources.other.changedIcs", { count: changed, number: formatNumber(changed, locale()) })] : lines;
   }
 
   /** The primary action's text. */
@@ -114,8 +123,10 @@ export class OtherPlanPageState {
   }
 
   /**
-   * The picked file of "Urlaub aus anderem Plan…": one over the reader's limit is refused before it is read. A
-   * refusal stays on the list with the reason at the top; otherwise the page shows the read. While the file is
+   * The picked file of "Urlaub aus anderem Plan…", a plan file or a calendar file of restlos: one over the reader's
+   * limit is refused before it is read. A refusal stays on the list with the reason at the top, another calendar's
+   * with "Als iCal-Datei hinzufügen…" after it, and a calendar over the iCal import's limits with that import's
+   * texts; otherwise the page shows the read. While the file is
    * read, the add area is disabled and another pick does nothing; an answer after a new opening of the dialog
    * changes nothing.
    */
@@ -143,15 +154,34 @@ export class OtherPlanPageState {
       return;
     }
     if (!this.#list.counts(ticket)) return;
-    const outcome = await this.#deps.read(text);
+    const outcome = await this.#deps.read(text, t("sources.other.unnamedIcs"));
     if (outcome === undefined || !this.#list.counts(ticket)) return;
     if (!outcome.ok) {
       const { refusal } = outcome;
-      const limit = refusal.code === "limitExceeded" && refusal.data?.limit === "entriesPerSource";
+      const limit = refusal.code === "limitExceeded" ? refusal.data?.limit : undefined;
+      if (refusal.code === "notOwnIcs") {
+        // The iCal import takes the text read here.
+        const read: PickedFile = { name: file.name, size: file.size, text: () => Promise.resolve(text) };
+        this.#list.refuse(t("sources.other.notOwnIcs", { file: file.name }), [], { label: t("sources.other.addAsIcs"), run: () => this.#deps.toIcs(read) });
+        return;
+      }
+      if (limit === "icsBytes" || limit === "icsEvents") {
+        // As the iCal import says of the same file.
+        const reason = limit === "icsBytes" ? "tooLarge" : "tooManyEvents";
+        this.#list.refuse(t("sources.ics.refused", { reason, file: file.name, max: formatNumber(LIMITS.icsBytes / MEBIBYTE, locale()) }));
+        return;
+      }
+      if (refusal.code === "unreadableIcs") {
+        this.#list.refuse(t("sources.other.unreadableIcs", { file: file.name }));
+        return;
+      }
+      const spans = limit === "entriesPerSource";
       this.#list.refuse(
-        refusal.code === "selfImport" || refusal.code === "notAPlan" || limit
-          ? t("sources.other.refused", { reason: limit ? "entriesPerSource" : refusal.code, max: formatNumber(LIMITS.entriesPerSource, locale()) })
-          : refusalSentence(refusal, t),
+        refusal.code === "selfImport" || refusal.code === "notAPlan" || spans
+          ? t("sources.other.refused", { reason: spans ? "entriesPerSource" : refusal.code, max: formatNumber(LIMITS.entriesPerSource, locale()) })
+          : refusal.code === "brokenOwnIcs"
+            ? t("sources.other.brokenOwnIcs", { file: file.name })
+            : refusalSentence(refusal, t),
       );
       return;
     }

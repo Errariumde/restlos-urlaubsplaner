@@ -142,6 +142,34 @@ describe("statusText", () => {
     expect(statusText(status, opened, i18n("en"))).toBe("Removed “Kita”. 8 days left.");
   });
 
+  it("names each template step an undo or a redo moved over", () => {
+    const name = "Mein Band";
+    const cases = [
+      ["templateAdd", "Laden der Vorlage „Mein Band“", "loading the template “Mein Band”"],
+      ["templateReplace", "Ersetzen der Vorlage „Mein Band“", "replacing the template “Mein Band”"],
+      ["templateRemove", "Entfernen der Vorlage „Mein Band“", "removing the template “Mein Band”"],
+      ["templateImages", "Bilder der Vorlage „Mein Band“", "images of the template “Mein Band”"],
+    ] as const;
+    for (const [kind, de, en] of cases) {
+      const step = { kind, name };
+      expect(statusText({ kind: "undo", step }, opened, i18n("de"))).toBe(`Rückgängig: ${de}. 8\u00a0Tage übrig.`);
+      expect(statusText({ kind: "undo", step }, opened, i18n("en"))).toBe(`Undone: ${en}. 8\u00a0days left.`);
+      expect(statusText({ kind: "redo", step }, planned, i18n("de"))).toBe(`Wiederholt: ${de}. 7\u00a0Tage übrig.`);
+      expect(statusText({ kind: "redo", step }, planned, i18n("en"))).toBe(`Redone: ${en}. 7\u00a0days left.`);
+    }
+  });
+
+  it.each([
+    ["loaded", "Vorlage „Mein Band“ geladen.", "Loaded the template “Mein Band”."],
+    ["replaced", "Vorlage „Mein Band“ ersetzt.", "Replaced the template “Mein Band”."],
+    ["removed", "Vorlage „Mein Band“ entfernt.", "Removed the template “Mein Band”."],
+    ["images", "Bilder zur Vorlage „Mein Band“ hinzugefügt.", "Added images to the template “Mein Band”."],
+  ] as const)("says what a template edit did (%s), as the Vorlagen page states it", (kind, de, en) => {
+    const status = { kind: "template", result: { kind, name: "Mein Band" } } as const;
+    expect(statusText(status, opened, i18n("de"))).toBe(`${de} 8\u00a0Tage übrig.`);
+    expect(statusText(status, opened, i18n("en"))).toBe(`${en} 8\u00a0days left.`);
+  });
+
   it("ends with how far the allowance is exceeded, and with half a day in the singular", () => {
     const over = { ...planned, result: { ...planned.result, totals: { ...planned.result.totals, remaining: -840 } } } as PlanState;
     expect(statusText({ kind: "days", count: 2 }, over, i18n("de"))).toBe("2 Tage geändert. 1¾ Tage über dem Kontingent.");
@@ -162,6 +190,7 @@ describe("statusText", () => {
 describe("announces", () => {
   it("leaves a source edit's result out of the live region, which the dialog's live line said already", () => {
     expect(announces({ kind: "source", result: { kind: "added", name: "Kita" } })).toBe(false);
+    expect(announces({ kind: "template", result: { kind: "loaded", name: "Mein Band" } })).toBe(false);
     expect(announces({ kind: "days", count: 2 })).toBe(true);
     expect(announces({ kind: "undo", step: { kind: "sourceAdd", name: "Kita" } })).toBe(true);
     expect(announces({ kind: "saved", name: "Plan.urlaub.json", downloaded: false })).toBe(true);

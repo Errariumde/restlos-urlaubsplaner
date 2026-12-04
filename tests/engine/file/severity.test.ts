@@ -15,6 +15,7 @@ describe("SEVERITY", () => {
       textTooLong: "error",
       sourceTooLarge: "error",
       templateTooLarge: "error",
+      imageDropped: "error",
       unknownReference: "error",
       unknownLocalRule: "error",
       personalSourceInRuleSet: "error",

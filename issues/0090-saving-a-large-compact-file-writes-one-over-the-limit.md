@@ -32,3 +32,4 @@ Seen on 2026-11-24 in Chromium and Firefox with the file of `npm run perf -- --l
 
 - Found while the recovery copies were built (issue 0070, recovery copies and restore).
 - Way for the rest: check the size at the save, and say it.
+- The plan's own templates can't take a plan over the limit: each template may hold a text of 512 KB and images of 2 MB, so a few would, and `applyEdit` refuses an add, a replace or an images change of a template with `fileBytes` when the file written without indentation (`compactBytes` in `src/engine/file/write.ts`) would be over 10 MB. The other edits and the save still don't check the size.

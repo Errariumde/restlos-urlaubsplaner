@@ -6,7 +6,7 @@
 // Chromium and Firefox only.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { allCombinations, MODES, SECTIONS, type Combination } from "../src/gallery/params.ts";
-import { axeViolations, expectNoPageProblems, openGallery } from "./helpers.ts";
+import { axeViolations, expectNoPageProblems, forceClose, openGallery } from "./helpers.ts";
 
 test.skip(({ browserName }) => browserName === "webkit", "The gallery is checked in Chromium and Firefox.");
 
@@ -240,8 +240,8 @@ test("the dialog takes the focus to its first button, and Escape asks its owner"
   await page.mouse.click(10, 10);
   await expect(dialog).toBeVisible();
 
-  // A close the page didn't ask for (Chromium's on a second Escape) asks the owner too, which then closes it for good.
-  await dialog.evaluate((element) => (element as HTMLDialogElement).close());
+  // A close the page didn't ask for (Chromium's on a second Escape) asks the owner once, which then closes it for good.
+  await forceClose(dialog);
   await expect(dialog).toBeHidden();
   await expect(opener).toBeFocused();
   await opener.click();

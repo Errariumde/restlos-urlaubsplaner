@@ -10,16 +10,18 @@ import { freeSourceId, sourceDaysFit } from "./model";
 import { isLocalRule, isMinUnit, isState } from "./read-contract";
 import { checkPeriod } from "./read-plan";
 import { readColor, readSource } from "./read-sources";
+import { readTemplates } from "./read-templates";
 import { Report } from "./report";
 import { readText } from "./text";
-import { writeSource } from "./write";
-import type { Color, FileContract, FilePlan, FileRegion, FileSource, OtherPlanRef, PlanFile } from "./types";
+import { compactBytes, writeSource, writeTemplate } from "./write";
+import type { Color, FileContract, FilePlan, FileRegion, FileSource, OtherPlanRef, PlanFile, Template, TemplateImage, Text } from "./types";
 
 /**
- * One edit of a plan's terms or calendar sources. A `settings` edit changes the fields it has and keeps the
- * others: an empty `name` removes the contract's name, any other sets it in German and English alike, and a
+ * One edit of a plan's terms, calendar sources or templates. A `settings` edit changes the fields it has and keeps
+ * the others: an empty `name` removes the contract's name, any other sets it in German and English alike, and a
  * `week` becomes the plan's one week entry, from the first day of the period (the edited one when `range` is
- * given too).
+ * given too). A `templateReplace` keeps the template's id, origin, images and place; a `templateImages` replaces
+ * its whole image list.
  */
 export type PlanEdit =
   | {
@@ -38,7 +40,11 @@ export type PlanEdit =
   | { readonly kind: "sourceMove"; readonly id: string; readonly to: number }
   | { readonly kind: "sourceRemove"; readonly id: string }
   | { readonly kind: "sourceAdd"; readonly source: FileSource }
-  | { readonly kind: "sourceReplace"; readonly id: string; readonly plan: OtherPlanRef; readonly entries: OtherPlanSource["entries"] };
+  | { readonly kind: "sourceReplace"; readonly id: string; readonly plan: OtherPlanRef; readonly entries: OtherPlanSource["entries"] }
+  | { readonly kind: "templateAdd"; readonly template: Template }
+  | { readonly kind: "templateReplace"; readonly id: string; readonly typ: string; readonly api: number; readonly typst: string; readonly name: Text }
+  | { readonly kind: "templateRemove"; readonly id: string }
+  | { readonly kind: "templateImages"; readonly id: string; readonly images: readonly TemplateImage[] };
 
 type OtherPlanSource = Extract<FileSource, { type: "otherPlan" }>;
 
@@ -46,7 +52,11 @@ type OtherPlanSource = Extract<FileSource, { type: "otherPlan" }>;
  * Why an edit is refused, for the dialog to name. The settings: `range`, `allowance`, `minUnit`, `week`, `state`,
  * `options` and `name` (also a source's name). The limits: `sources`, `entries` (of one source), `except` (of one
  * entry) and `sourceDays` (in the period's computation window). `source` for an added, replaced or recoloured
- * source the reader would drop or report on. `unknownSource` for an id that isn't in the plan.
+ * source the reader would drop or report on. `unknownSource` for an id that isn't in the plan. The templates:
+ * `templates` for a template over the limit of templates, `template` for an added or edited template the reader
+ * would drop or report on, one of its images included, `unknownTemplate` for an id that isn't in the plan, and
+ * `fileBytes` for a template edit after which the file, even written without indentation, would be larger than the
+ * reader takes and larger than before.
  */
 export type EditFailure =
   | "range"
@@ -61,7 +71,11 @@ export type EditFailure =
   | "except"
   | "sourceDays"
   | "source"
-  | "unknownSource";
+  | "unknownSource"
+  | "templates"
+  | "template"
+  | "unknownTemplate"
+  | "fileBytes";
 
 /** The RangeError of a refused edit, with the reason the dialog names. */
 export class EditError extends RangeError {
@@ -229,6 +243,53 @@ function withSources(file: PlanFile, sources: readonly FileSource[]): PlanFile {
   return { ...file, sources };
 }
 
+/** The index of the template `id` in `file`; refuses an id the plan doesn't have. */
+function templateIndex(file: PlanFile, id: string): number {
+  const index = file.templates.findIndex((template) => template.id === id);
+  if (index < 0) refuse("unknownTemplate", `The plan has no template ${id}`);
+  return index;
+}
+
+/**
+ * Refuses a template the reader would drop or report on, as the reader reads it among `others`, the plan's other
+ * templates: an id one of them has, or the template as the writer writes it and the reader's `readTemplates` reads
+ * it back with any report entry, a dropped image included. Only the edited template is read, since the reader
+ * checks each template apart but for its id. Returns the template the reader reads back.
+ */
+function checkTemplate(template: Template, others: readonly Template[]): Template {
+  if (others.some((other) => other.id === template.id)) refuse("template", `The plan has a template ${template.id} already`);
+  let written: unknown;
+  try {
+    written = writeTemplate(template, true);
+  } catch (error) {
+    if (error instanceof Error) refuse("template", `The template can't be written: ${error.message}`);
+    throw error;
+  }
+  const report = new Report();
+  const [read] = readTemplates([written], "templates", "plan", report);
+  if (read === undefined || report.entries.length > 0) refuse("template", "The template is not one the reader loads as it is");
+  return read;
+}
+
+/**
+ * `file` with `templates`, refused when the file, written without indentation, the smallest form the writer writes,
+ * would be larger than the reader takes and larger than before: a saved file must open again, and an edit that
+ * doesn't grow a file already over the limit, such as one from another tool, makes it no worse.
+ */
+function withTemplates(file: PlanFile, templates: readonly Template[]): PlanFile {
+  const next = { ...file, templates };
+  const bytes = compactBytes(next);
+  if (bytes > LIMITS.fileBytes && bytes > compactBytes(file)) refuse("fileBytes", `The file would be larger than ${String(LIMITS.fileBytes)} bytes`);
+  return next;
+}
+
+/** `file` with the template at `index` replaced by `template`, checked as the reader would check it. */
+function withTemplate(file: PlanFile, index: number, template: Template): PlanFile {
+  const templates = file.templates.slice();
+  templates[index] = checkTemplate(template, file.templates.filter((_, i) => i !== index));
+  return withTemplates(file, templates);
+}
+
 function moved(file: PlanFile, id: string, to: number): PlanFile {
   const index = sourceIndex(file, id);
   if (!Number.isInteger(to) || to < 0 || to >= file.sources.length) throw new RangeError(`No place ${String(to)} among the sources`);
@@ -289,6 +350,23 @@ export function applyEdit(file: PlanFile, edit: PlanEdit): PlanFile {
       const sources = file.sources.slice();
       sources[index] = checkSource(replaced);
       return withSources(file, sources);
+    }
+    case "templateAdd": {
+      if (file.templates.length >= LIMITS.templates) refuse("templates", `A plan may have at most ${String(LIMITS.templates)} templates`);
+      return withTemplates(file, [...file.templates, checkTemplate(edit.template, file.templates)]);
+    }
+    case "templateReplace": {
+      const index = templateIndex(file, edit.id);
+      const { typ, api, typst, name } = edit;
+      return withTemplate(file, index, { ...(file.templates[index] as Template), typ, api, typst, name });
+    }
+    case "templateRemove": {
+      const index = templateIndex(file, edit.id);
+      return { ...file, templates: file.templates.filter((_, i) => i !== index) };
+    }
+    case "templateImages": {
+      const index = templateIndex(file, edit.id);
+      return withTemplate(file, index, { ...(file.templates[index] as Template), images: edit.images });
     }
   }
 }

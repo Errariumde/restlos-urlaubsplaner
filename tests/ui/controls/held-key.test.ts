@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 import { describe, expect, it } from "vitest";
-import { HeldKey } from "../../../src/ui/controls/held-key.ts";
+import { HeldKey, isPress } from "../../../src/ui/controls/held-key.ts";
 
 /** Presses the key, or repeats it, and says whether it was let through. */
 function press(held: HeldKey, code: string, repeat = false, key = code): boolean {
@@ -62,5 +62,51 @@ describe("a held key", () => {
     up(held, "Enter");
     held.hold();
     expect(press(held, "Enter", true)).toBe(true);
+  });
+
+  it("says when the key down came as a repeat, until its release, the next fresh press or the blur", () => {
+    const held = new HeldKey();
+    expect(held.repeating).toBe(false);
+    press(held, "Enter");
+    expect(held.repeating).toBe(false);
+    press(held, "Enter", true);
+    expect(held.repeating).toBe(true);
+    up(held, "ShiftLeft");
+    expect(held.repeating).toBe(true);
+    up(held, "Enter");
+    expect(held.repeating).toBe(false);
+    press(held, "Enter", true);
+    press(held, "Enter");
+    expect(held.repeating).toBe(false);
+    press(held, "Enter", true);
+    held.blur();
+    expect(held.repeating).toBe(false);
+  });
+});
+
+describe("a press", () => {
+  it("is a click of a mouse or a key, not the second click of a double click", () => {
+    const held = new HeldKey();
+    expect([isPress(1, held), isPress(0, held), isPress(2, held), isPress(3, held)]).toEqual([true, true, false, false]);
+  });
+
+  it("holds the key that made it, so its repeats press nothing", () => {
+    const held = new HeldKey();
+    expect(press(held, "Enter")).toBe(true);
+    expect(isPress(0, held)).toBe(true);
+    expect(press(held, "Enter", true)).toBe(false);
+    up(held, "Enter");
+    expect(press(held, "Enter")).toBe(true);
+  });
+
+  it("is not a click of a key's repeat that went down while nothing took its press, until the key is released", () => {
+    const held = new HeldKey();
+    expect(press(held, "Enter", true)).toBe(true);
+    expect(isPress(0, held)).toBe(false);
+    // A mouse click is a press all the same.
+    expect(isPress(1, held)).toBe(true);
+    up(held, "Enter");
+    expect(press(held, "Enter")).toBe(true);
+    expect(isPress(0, held)).toBe(true);
   });
 });
