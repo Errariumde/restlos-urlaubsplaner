@@ -123,7 +123,7 @@ export interface NextAnswers {
 }
 
 /** The choice that describes `range`: a calendar year, a year and January, or else its months. */
-function choiceOf(range: PlanPeriod): PeriodChoice {
+export function choiceOf(range: PlanPeriod): PeriodChoice {
   const { from, to } = range;
   if (from.month === 1 && to.month === 12 && from.year === to.year) return { kind: "calendarYear", year: from.year };
   if (from.month === 1 && to.month === 1 && to.year === from.year + 1) return { kind: "yearAndJanuary", year: from.year };

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 import { computePlan } from "../counting/plan";
+import type { PlanPeriod } from "../counting/types";
 import { LIMITS } from "./limits";
 import { planInput } from "./model";
 import { readFile } from "./read";
@@ -18,11 +19,16 @@ export type OtherPlanImport =
   | {
       readonly ok: true;
       readonly plan: OtherPlanRef;
+      /** The period of the plan read, for a name such as New gives the source of the previous period's leave. */
+      readonly period: PlanPeriod;
       readonly entries: OtherPlanEntries;
       readonly notices: readonly ImportNotice[];
       readonly report: readonly ReportEntry[];
     }
-  | { readonly ok: false; readonly refusal: Refusal | { readonly code: "notAPlan" } };
+  | { readonly ok: false; readonly refusal: OtherPlanRefusal };
+
+/** Why a file can't be imported: the reader's refusal, `notAPlan` for a rule set, `selfImport` for the current plan itself. */
+export type OtherPlanRefusal = Refusal | { readonly code: "notAPlan" } | { readonly code: "selfImport" };
 
 /**
  * The spans of working time `file` charged, computed with its own stored sources: one entry per span on
@@ -52,15 +58,23 @@ function noticesFor(file: PlanFile, current: { readonly id: string; readonly rev
 }
 
 /**
- * Imports a plan file from untrusted text as "Leave from another plan" for the plan `current`: the spans
- * it charged, its `id`, name and `revision`, and notices for "Update source" when `previous` is the plan
- * imported before. Never throws: a file that can't be read gives its refusal, a rule set `notAPlan`.
+ * Imports a plan file from untrusted text as "Leave from another plan" for the plan `current`: the spans it
+ * charged, its `id`, name and `revision`, and notices for "Update source" when `previous` is the plan imported
+ * before. `previous` may also be a lookup that gives the plan imported before from the read file's `id`, for a
+ * caller that finds the source to update by the plan it holds. Never throws: a file that can't be read gives its
+ * refusal, a rule set `notAPlan`, and a file with the current plan's `id`, the plan itself or a copy of it,
+ * `selfImport`.
  */
-export function importOtherPlan(text: string, current: { readonly id: string; readonly revision: number }, previous?: OtherPlanRef): OtherPlanImport {
+export function importOtherPlan(
+  text: string,
+  current: { readonly id: string; readonly revision: number },
+  previous?: OtherPlanRef | ((id: string) => OtherPlanRef | undefined),
+): OtherPlanImport {
   const read = readFile(text);
   if (!read.ok) return { ok: false, refusal: read.refusal };
   const file = read.file;
   if (file.kind !== "plan") return { ok: false, refusal: { code: "notAPlan" } };
+  if (file.id === current.id) return { ok: false, refusal: { code: "selfImport" } };
   let entries: OtherPlanEntries[number][];
   try {
     entries = chargedEntries(file);
@@ -73,8 +87,9 @@ export function importOtherPlan(text: string, current: { readonly id: string; re
   return {
     ok: true,
     plan: { id: file.id, name: file.contract.name ?? file.id, revision: file.revision },
+    period: file.plan.range,
     entries,
-    notices: noticesFor(file, current, previous),
+    notices: noticesFor(file, current, typeof previous === "function" ? previous(file.id) : previous),
     report: read.report,
   };
 }

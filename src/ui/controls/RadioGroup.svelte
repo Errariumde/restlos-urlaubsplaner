@@ -3,6 +3,8 @@ SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
+  import type { Snippet } from "svelte";
+  import Icon from "./Icon.svelte";
   import "./control.css";
 
   interface Option {
@@ -21,12 +23,14 @@ SPDX-License-Identifier: EUPL-1.2
     onchange: (value: string) => void;
     /** A line below the group that describes it as a whole. */
     hint?: string | undefined;
+    /** An error below the hint, which describes the group and each radio too. */
+    error?: string | undefined;
     /**
      * "column" puts the options below the legend, one per row; "row" puts the legend and the options on one line,
      * the legend in a column of `legendSize` so that rows of groups line up, and wraps the options below it when the
-     * line is too narrow.
+     * line is too narrow; "wrap" puts the options below the legend side by side, wrapping where the line ends.
      */
-    layout?: "column" | "row";
+    layout?: "column" | "row" | "wrap";
     /** The legend's width in the "row" layout. */
     legendSize?: string;
     /**
@@ -37,11 +41,14 @@ SPDX-License-Identifier: EUPL-1.2
     columns?: readonly string[] | undefined;
     /** The radio that Tab reaches, the chosen one or else the first, for the owner's focus. */
     element?: HTMLInputElement | undefined;
+    /** A picture between an option's radio and its label, such as a colour swatch; hidden from screen readers. */
+    swatch?: Snippet<[string]> | undefined;
   }
 
-  let { legend, options, value, onchange, hint, layout = "column", legendSize = "8rem", columns, element = $bindable() }: Props = $props();
+  let { legend, options, value, onchange, hint, error, layout = "column", legendSize = "8rem", columns, element = $bindable(), swatch }: Props = $props();
 
   const uid = $props.id();
+  const describedBy = $derived([hint ? `${uid}-hint` : undefined, error ? `${uid}-error` : undefined].filter(Boolean).join(" ") || undefined);
   let inputs = $state<HTMLInputElement[]>([]);
 
   $effect(() => {
@@ -62,7 +69,7 @@ SPDX-License-Identifier: EUPL-1.2
   class={["radio-group", layout, { columns: columns !== undefined }]}
   style:--legend-size={legendSize}
   style:--columns={columns?.length}
-  aria-describedby={hint ? `${uid}-hint` : undefined}
+  aria-describedby={describedBy}
 >
   <legend class="field-label">{legend}</legend>
   <div class="options">
@@ -74,8 +81,12 @@ SPDX-License-Identifier: EUPL-1.2
           name="{uid}-radio"
           value={option.value}
           checked={option.value === value}
+          aria-describedby={error ? `${uid}-error` : undefined}
           onchange={() => change(option.value)}
         />
+        {#if swatch}
+          <span class="swatch" aria-hidden="true">{@render swatch(option.value)}</span>
+        {/if}
         <span class="text">
           <span>{option.label}</span>
           {#if option.hint}
@@ -95,6 +106,9 @@ SPDX-License-Identifier: EUPL-1.2
   </div>
   {#if hint}
     <p id="{uid}-hint" class="field-hint">{hint}</p>
+  {/if}
+  {#if error}
+    <p id="{uid}-error" class="field-error"><Icon name="warning" /><span>{error}</span></p>
   {/if}
 </fieldset>
 
@@ -127,6 +141,18 @@ SPDX-License-Identifier: EUPL-1.2
       flex-wrap: wrap;
       column-gap: var(--space-3);
       row-gap: 0;
+    }
+
+    .wrap > .options {
+      flex-direction: row;
+      flex-wrap: wrap;
+      column-gap: var(--space-3);
+      row-gap: 0;
+    }
+
+    .swatch {
+      display: flex;
+      flex: none;
     }
 
     .row > .field-hint {

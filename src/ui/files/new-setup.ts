@@ -11,7 +11,7 @@ import { UNITS_PER_DAY, type Units } from "../../engine/weight.ts";
 import type { CountryMeta } from "../worker/protocol.ts";
 
 /** The most days of allowance the setup accepts. */
-const MAX_ALLOWANCE_DAYS = 400;
+const MAX_ALLOWANCE_DAYS = LIMITS.allowanceDays;
 
 /** The error codes of `setupOf` for the errors of `parseAllowance`. */
 const ALLOWANCE_ERRORS = { format: "allowanceFormat", range: "allowanceRange", decimals: "allowanceDecimals" } as const;

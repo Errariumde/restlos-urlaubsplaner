@@ -10,6 +10,22 @@
       1355585784,
       2398395547
     ],
+    "edit:settingsLimitsPlan": [
+      162787327,
+      205342263
+    ],
+    "edit:sourceAddLimits": [
+      174954816,
+      220603414
+    ],
+    "ics:readLimits": [
+      4070655966,
+      7745166818
+    ],
+    "icsSource:readLimits": [
+      81531756,
+      146220173
+    ],
     "new:nextLimitsPlan": [
       167560725,
       210288773
@@ -17,6 +33,10 @@
     "new:planFromRuleSetLimits": [
       160500793,
       189576079
+    ],
+    "otherPlanRead:limitsPlan": [
+      652094719,
+      960483212
     ],
     "read:calendarRangesOffWeekday": [
       725784784,

@@ -450,6 +450,83 @@ test.describe("the rule set's steps", () => {
     await expectNoPageProblems(page);
   });
 
+  test("from a rule set with sources, the paragraph counts them", async ({ page }) => {
+    const sources = page.getByRole("dialog", { name: "Kalenderquellen" });
+    const fromIcs = sources.getByRole("button", { name: "Aus iCal-Datei…", exact: true });
+    const paragraph = sources.locator('[role="status"] + p');
+    const box = newDialog(page).getByRole("checkbox", { name: "Danach Kalenderquellen hinzufügen, zum Beispiel Schulferien", exact: true });
+    const CREATED = "Plan angelegt. Er ist noch nicht gespeichert; speichere ihn, wenn du fertig bist.";
+    /** The example rule set with `count` sources of background bands, one event each. */
+    const withSources = (count: number): ReturnType<typeof jsonFile> =>
+      jsonFile(
+        `quellen-${String(count)}.regeln.json`,
+        JSON.stringify({
+          ...beispiel,
+          sources: Array.from({ length: count }, (_, index) => ({
+            id: `quelle-${String(index + 1)}`,
+            name: `Quelle ${String(index + 1)}`,
+            type: "info",
+            color: { slot: "accent-1" },
+            visible: true,
+            entries: [{ date: "2027-03-01", name: "Termin" }],
+          })),
+        }),
+      );
+    /** From the ways-in page: the rule set `file`, its last step with the box, Create, and Kalenderquellen. */
+    async function createWithBox(file: ReturnType<typeof jsonFile>): Promise<void> {
+      await fromWays(page, file, FIRST_OF_TWO);
+      await nextStep(page).click();
+      await expect(stepHeading(page, "Schritt 2 von 2: Zeitraum und Kontingent")).toBeFocused();
+      await expect(box).not.toBeChecked();
+      await allowance(page).fill("30");
+      await box.check();
+      await createPlan(page).click();
+      await expect(newDialog(page)).toBeHidden();
+      await expect(sources).toBeVisible();
+    }
+    /** New again over the unsaved new plan, without saving it. */
+    async function newAgain(): Promise<void> {
+      await page.getByRole("button", { name: "Datei", exact: true }).click();
+      await page.getByRole("dialog", { name: "Dateibefehle" }).getByRole("button", { name: "Neuer Plan…", exact: true }).click();
+      await page.getByRole("dialog", { name: "Ungespeicherte Änderungen" }).getByRole("button", { name: "Nicht speichern" }).click();
+      await expect(waysHeading(page)).toBeFocused();
+    }
+
+    await openApp(page);
+    await page.getByRole("button", { name: "Neuer Plan" }).click();
+    await expect(waysHeading(page)).toBeFocused();
+    await createWithBox(withSources(2));
+    await expect(fromIcs).toBeFocused();
+    await expect(paragraph).toHaveText(`${CREATED} 2 Kalenderquellen kommen aus dem Regelwerk.`);
+    await expect(sources).toHaveAccessibleDescription("");
+    await page.keyboard.press("Escape");
+    await expect(sources).toBeHidden();
+    await expect(title(page)).toBeFocused();
+
+    await newAgain();
+    await createWithBox(withSources(1));
+    await expect(fromIcs).toBeFocused();
+    await expect(paragraph).toHaveText(`${CREATED} Eine Kalenderquelle kommt aus dem Regelwerk.`);
+    await page.keyboard.press("Escape");
+    await expect(sources).toBeHidden();
+
+    // At 50 sources the title takes the focus, the paragraph describes the dialog, and it comes before the line on the
+    // limit.
+    await newAgain();
+    await createWithBox(withSources(50));
+    await expect(sources.getByRole("heading", { level: 2, name: "Kalenderquellen" })).toBeFocused();
+    await expect(fromIcs).toBeDisabled();
+    await expect(paragraph).toHaveText(`${CREATED} 50 Kalenderquellen kommen aus dem Regelwerk.`);
+    await expect(sources).toHaveAccessibleDescription(/^Plan angelegt\./);
+    const full = sources.getByText("Ein Plan hat höchstens 50 Kalenderquellen. Entferne eine, um eine neue hinzuzufügen.", { exact: true });
+    const ids = ((await fromIcs.getAttribute("aria-describedby")) ?? "").split(" ");
+    expect(ids.slice(0, 2)).toEqual([await paragraph.getAttribute("id"), await full.getAttribute("id")]);
+    await page.keyboard.press("Escape");
+    await expect(sources).toBeHidden();
+    await expect(title(page)).toBeFocused();
+    await expectNoPageProblems(page);
+  });
+
   test("without a state: three steps, the country as text, and the state asked", async ({ page }) => {
     await startRuleSet(page, RULE_SET_NO_STATE, "Schritt 1 von 3: Wo arbeitest du?");
     await expect(stateSelect(page)).toBeVisible();

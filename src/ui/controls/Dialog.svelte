@@ -4,6 +4,7 @@ SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { modals } from "./modals.svelte.ts";
 
   interface Props {
     open: boolean;
@@ -27,19 +28,27 @@ SPDX-License-Identifier: EUPL-1.2
     returnFocus?: boolean;
     /** The content, between the heading and the actions; it scrolls when the window is too low. */
     children: Snippet;
+    /**
+     * What stays in view directly above the actions while the content scrolls, such as what the primary button
+     * would do. It takes no space while it renders nothing.
+     */
+    footer?: Snippet | undefined;
     /** The buttons, at the end. The first enabled one takes the focus on opening, unless `initialFocus` is set. */
     actions: Snippet;
     /** The element that takes the focus on opening in place of the first button, such as a heading with `tabindex="-1"`. */
     initialFocus?: HTMLElement | undefined;
+    /** The title takes the focus on opening, with `tabindex="-1"`, unless `initialFocus` is set. */
+    titleFocus?: boolean;
     /** A shadow at the content's top and bottom edge while more content lies beyond it, for content that often scrolls. */
     scrollCue?: boolean;
   }
 
-  let { open, id, title, describedby, onescape, opener, returnFocus = true, children, actions, initialFocus, scrollCue = false }: Props = $props();
+  let { open, id, title, describedby, onescape, opener, returnFocus = true, children, footer, actions, initialFocus, titleFocus = false, scrollCue = false }: Props = $props();
 
   const uid = $props.id();
 
   let dialog = $state<HTMLDialogElement>();
+  let titleElement = $state<HTMLHeadingElement>();
   let actionsElement = $state<HTMLDivElement>();
   let content = $state<HTMLDivElement>();
   let contentInner = $state<HTMLDivElement>();
@@ -50,6 +59,22 @@ SPDX-License-Identifier: EUPL-1.2
   let byKey = false;
   /** Whether this component closed the dialog, because `open` turned false: then the close is not the owner's to answer. */
   let closing = false;
+  /** Lowers the count of open modal dialogs (`modals`) once this one closes; set while it is open. */
+  let uncount: (() => void) | undefined;
+
+  /** The dialog is no longer open, or no longer on the page: it leaves the count of open modal dialogs. */
+  function closed(): void {
+    uncount?.();
+    uncount = undefined;
+  }
+
+  // The title takes the focus by script only: set here rather than in the markup, where a static check can't see
+  // that `tabindex="-1"` keeps it out of the Tab order.
+  $effect(() => {
+    if (!titleElement) return;
+    if (titleFocus) titleElement.tabIndex = -1;
+    else titleElement.removeAttribute("tabindex");
+  });
 
   $effect(() => {
     if (!dialog) return;
@@ -57,12 +82,15 @@ SPDX-License-Identifier: EUPL-1.2
       previous = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
       byKey = false;
       dialog.showModal();
-      // showModal() focuses the first focusable element in the content; the choice belongs on the first action, or
-      // on the element the owner names.
-      (initialFocus ?? actionsElement?.querySelector<HTMLElement>("button:not(:disabled)"))?.focus();
+      closed();
+      uncount = modals.opened();
+      // showModal() focuses the first focusable element in the content; the choice belongs on the first action, on
+      // the title, or on the element the owner names.
+      (initialFocus ?? (titleFocus ? titleElement : undefined) ?? actionsElement?.querySelector<HTMLElement>("button:not(:disabled)"))?.focus();
     } else if (!open && dialog.open) {
       closing = true;
       dialog.close();
+      closed();
     }
   });
 
@@ -98,6 +126,7 @@ SPDX-License-Identifier: EUPL-1.2
     if (!element) return;
     return () => {
       if (element.open) restoreFocus();
+      closed();
     };
   });
 
@@ -115,8 +144,13 @@ SPDX-License-Identifier: EUPL-1.2
     target.focus({ focusVisible: byKey });
   }
 
-  /** Escape: the owner decides, and closes the dialog by setting `open` to false. */
+  /**
+   * Escape: the owner decides, and closes the dialog by setting `open` to false. A `cancel` event that bubbles up from
+   * an element inside, such as a file input's when its picker closes without a file, is no Escape and leaves the
+   * dialog alone.
+   */
   function handleCancel(event: Event): void {
+    if (event.target !== event.currentTarget) return;
     event.preventDefault();
     onescape();
   }
@@ -130,6 +164,7 @@ SPDX-License-Identifier: EUPL-1.2
     closing = false;
     // Opened again before the close event came: the focus stays in the dialog.
     if (dialog?.open) return;
+    closed();
     if (!ours && open) onescape();
     restoreFocus();
   }
@@ -146,12 +181,17 @@ SPDX-License-Identifier: EUPL-1.2
   onkeydown={() => (byKey = true)}
   onpointerdown={() => (byKey = false)}
 >
-  <h2 id="{uid}-title">{title}</h2>
+  <h2 bind:this={titleElement} id="{uid}-title">{title}</h2>
   <div bind:this={content} class={["content", scrollCue && "scroll-cue"]}>
     <div class="inner" bind:this={contentInner}>
       {@render children()}
     </div>
   </div>
+  {#if footer}
+    <div class="footer">
+      {@render footer()}
+    </div>
+  {/if}
   <div class="actions" bind:this={actionsElement}>
     {@render actions()}
   </div>
@@ -218,6 +258,11 @@ SPDX-License-Identifier: EUPL-1.2
       display: flex;
       flex-direction: column;
       gap: var(--space-3);
+    }
+
+    /* No space of its own: what it holds brings its own room above it. */
+    .footer {
+      padding-inline: var(--space-4);
     }
 
     .actions {

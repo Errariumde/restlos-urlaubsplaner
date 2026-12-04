@@ -111,6 +111,22 @@ export function formatTime(ms: number, locale: Locale): string {
   return format.format(ms);
 }
 
+const clockFormats = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * Minutes after midnight as a time of day in the UI language: "08:00". Formatted on a UTC date in UTC, so the
+ * machine's time zone can't shift it.
+ */
+export function formatClock(minutes: number, locale: Locale): string {
+  const tag = intlTag(locale);
+  let format = clockFormats.get(tag);
+  if (!format) {
+    format = new Intl.DateTimeFormat(tag, { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+    clockFormats.set(tag, format);
+  }
+  return format.format(minutes * 60_000);
+}
+
 /** A whole number as text in the UI language, with the language's grouping: "2,000", "12.345". */
 export function formatNumber(value: number, locale: Locale): string {
   return numberFormat(locale, 0).format(value);

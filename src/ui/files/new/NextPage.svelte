@@ -7,6 +7,7 @@ SPDX-License-Identifier: EUPL-1.2
   import type { YearMonth } from "../../../engine/counting/types.ts";
   import Checkbox from "../../controls/Checkbox.svelte";
   import Icon from "../../controls/Icon.svelte";
+  import { reveal } from "../../controls/reveal.ts";
   import TextField from "../../controls/TextField.svelte";
   import { formatDays, pluralCount } from "../../i18n/format.ts";
   import { i18n } from "../../i18n/i18n.svelte.ts";
@@ -21,7 +22,9 @@ SPDX-License-Identifier: EUPL-1.2
   // numbers, and a box for the plan's own leave as a source, which follows the overlap of the two periods until the
   // user sets it, and is unchecked and disabled while they share no month. When the worker leaves that leave out,
   // the file is held (`app.heldNext`): a warning says why and the primary opens the file without it, until any
-  // answer changes. The answers live in the dialog, which keeps them while it is open.
+  // answer changes. After the fieldset, the box for calendar sources (`app.newSources`) asks the main screen to open
+  // Kalenderquellen after Create, "Ohne diesen Urlaub anlegen" included. The answers live in the dialog, which keeps
+  // them while it is open.
 
   interface Props {
     /** The id of the page's form, which the dialog's primary button submits. */
@@ -118,8 +121,7 @@ SPDX-License-Identifier: EUPL-1.2
     if (!shiftFailed || code !== "years") error = code;
     await tick();
     const field = fieldOf(code);
-    field?.focus();
-    field?.scrollIntoView({ block: "nearest" });
+    if (field !== undefined) reveal(field);
   }
 
   /**
@@ -213,13 +215,23 @@ SPDX-License-Identifier: EUPL-1.2
       <p id="{uid}-include" class="field-hint">{i18n.t("new.nextPeriod.includeHint", { overlap: overlap ? "yes" : "no" })}</p>
     </div>
     {#if app.heldNext !== undefined && basis !== undefined}
-      <!-- Above the actions: its primary is now "Ohne diesen Urlaub anlegen". The note style, not an error's red: the
-           plan can still be created. -->
+      <!-- At the end of the fields, above the box for calendar sources and the actions: its primary is now "Ohne diesen
+           Urlaub anlegen". The note style, not an error's red: the plan can still be created. -->
       <p bind:this={warning} class="warning" role="alert" tabindex="-1">
         <Icon name="warning" /><span>{i18n.t("new.nextPeriod.left", { left: app.heldNext.left, name: basis.name })}</span>
       </p>
     {/if}
   </fieldset>
+  <!-- After the fieldset, inside the form: the last control before the actions, and Enter in it creates. -->
+  <div class="sources">
+    <Checkbox
+      label={i18n.t("new.sources.after")}
+      checked={app.newSources}
+      describedby="{uid}-sources"
+      onchange={(checked: boolean) => (app.newSources = checked)}
+    />
+    <p id="{uid}-sources" class="field-hint">{i18n.t("new.nextPeriod.sourcesHint")}</p>
+  </div>
 </form>
 
 <style>
@@ -249,6 +261,11 @@ SPDX-License-Identifier: EUPL-1.2
     h3 {
       margin: 0;
       font-size: var(--font-size-3);
+    }
+
+    /* The box for calendar sources follows the fieldset at the fieldset's own spacing. */
+    .sources {
+      margin-block-start: var(--space-4);
     }
 
     p {

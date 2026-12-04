@@ -27,13 +27,13 @@
     cursor: pointer;
   }
 
-  .control:hover:not(:disabled),
-  [data-force="hover"] .control:not(:disabled) {
+  .control:hover:not(:disabled, [aria-disabled="true"]),
+  [data-force="hover"] .control:not(:disabled, [aria-disabled="true"]) {
     background: var(--r-control-hover);
   }
 
-  .control:active:not(:disabled),
-  [data-force="active"] .control:not(:disabled) {
+  .control:active:not(:disabled, [aria-disabled="true"]),
+  [data-force="active"] .control:not(:disabled, [aria-disabled="true"]) {
     border-block-end-color: var(--r-border-strong);
   }
 
@@ -50,8 +50,8 @@
     color: var(--r-on-primary);
   }
 
-  .control.primary:hover:not(:disabled),
-  [data-force="hover"] .control.primary:not(:disabled) {
+  .control.primary:hover:not(:disabled, [aria-disabled="true"]),
+  [data-force="hover"] .control.primary:not(:disabled, [aria-disabled="true"]) {
     background: var(--r-primary-hover);
   }
 
@@ -62,12 +62,13 @@
     color: var(--r-on-primary);
   }
 
-  .control[aria-pressed="true"]:hover:not(:disabled),
-  [data-force="hover"] .control[aria-pressed="true"]:not(:disabled) {
+  .control[aria-pressed="true"]:hover:not(:disabled, [aria-disabled="true"]),
+  [data-force="hover"] .control[aria-pressed="true"]:not(:disabled, [aria-disabled="true"]) {
     background: var(--r-primary-hover);
   }
 
-  .control:disabled {
+  .control:disabled,
+  .control[aria-disabled="true"] {
     border-block-end-color: var(--r-border-strong);
     opacity: 0.5;
     cursor: not-allowed;

@@ -16,11 +16,17 @@ export const LIMITS = {
   exceptPerEntry: 400,
   sourceDays: 50_000,
   periodMonths: 36,
+  /** The most days of allowance New and the plan settings accept; the reader takes up to `MAX_AMOUNT_DAYS`. */
+  allowanceDays: 400,
   typBytes: 524_288,
   imageBytes: 1_048_576,
   templateImageBytes: 2_097_152,
   shortText: 200,
   longText: 2000,
+  /** The iCal import (docs/dev/en/reference/ical-import.md): the file's UTF-8 bytes, its events, and the `STANDARD` and `DAYLIGHT` parts of the `VTIMEZONE`s it uses. */
+  icsBytes: 5_242_880,
+  icsEvents: 10_000,
+  icsZoneParts: 20,
 } as const;
 
 /** Length of the UTF-8 encoding; no TextEncoder, which the project's lib types lack. A lone surrogate counts as U+FFFD (3 bytes). */

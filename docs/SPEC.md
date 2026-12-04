@@ -17,7 +17,7 @@ Status: partly implemented; the downloadable HTML file is built, the GitHub Page
 
 | Variant | Size | Role |
 | --- | --- | --- |
-| Standard HTML for download (`file://`) | target under 600 KB | **main path on the computer** |
+| Standard HTML for download (`file://`) | target under 2.5 MB | **main path on the computer** |
 | Pro HTML for download | measure in feasibility test | version 2 |
 | GitHub Pages with web app manifest and service worker | same as standard or Pro | **path for the phone** and quick start without download; usable offline after the first visit; installable as an app in Chrome/Edge on desktop with file association for `.urlaub.json` and `.regeln.json` |
 
@@ -55,11 +55,7 @@ Status: moved to `docs/dev/en/reference/new-plan.md`.
 
 ### Multiple calendar sources (iCal)
 
-Status: planned for version 1.
-
-| Setting | Values |
-| --- | --- |
-| Priority | order via up/down buttons |
+Status: partly implemented; built are the reader of single events and repeats, building the source (`sourceFromIcs`) and the worker requests `icsRead` and `icsAdd` (`docs/dev/en/reference/ical-import.md`, "The source", and `docs/dev/en/reference/architecture.md`, "Worker"), and the Kalenderquellen dialog's list with its row actions: show and hide, rename, colour, order by up and down buttons, and remove, and the iCal import page with its first read, the meaning, the groups by name with their extents, the name, the colour and the skipped events, and its re-reads for the half-day times of the session, the months and the time zone (`docs/dev/en/reference/calendar-sources.md`, "iCal import"), and the page for leave from another plan's `.urlaub.json`, with its add and its "Ersetzen" of the source that shows that plan, which reports an older `revision` and an older copy of the current plan in the file (`docs/dev/en/reference/calendar-sources.md`, "Leave from another plan"); leave from another plan from an `.ics` file, marking the same day with the same name from several sources or the built-in set as a duplicate, the preview saying when a group's repeats are expanded to dates for the read window, the help naming the sources, the preview of differences of "Update source", the half-day times as a device setting, the update, the editing of entries, changing the type and the export are not built, planned for version 1.
 
 | Type | Effect on cost |
 | --- | --- |
@@ -67,17 +63,14 @@ Status: planned for version 1.
 
 The same day with the same name from several sources or the built-in set is shown once and marked as a duplicate.
 
-**Import (once):** choose file → preview of all recognized events with a checkbox per entry and a list **"not supported / skipped"** → set name, type, color → apply. Only the chosen events are stored, as entries; the `.ics` file is not kept. Import, update, editing and export are issue 0010 (iCal import and export of calendar sources).
+**Import:** update, editing and export are issue 0010 (iCal import and export of calendar sources).
 
-- The user chooses the meaning, as easily as possible: the preview groups events by name (twelve "Schulferien" events or a repeating "Elternabend" are one decision) and offers every type, including Time off needed. Nothing is guessed silently; events that don't fit (e.g. 10:00–14:00, or shorter than `minUnit`) are the user's decision.
-- Defaults without working hours: all-day events become full days; an event that ends by 12:00 suggests "½ start", one that starts at 12:00 or later "½ end"; one that spans noon gets no suggestion.
-- Supported: all-day `VEVENT` (`DTSTART;VALUE=DATE`, `DTEND` exclusive, missing `DTEND` = 1 day), multi-day events, `DURATION`.
-- Timed events are assigned to their calendar day in a time zone used only during the import: the browser's by default, changeable in the import dialog, never stored.
-- Repeats: simple ones (weekly on weekdays, yearly on a date, with an end) become a `match`; anything else (exceptions, complex rules) is expanded to dates for a period chosen at import, and the preview says so. iCal exceptions (`EXDATE`) become `except` dates of the entry.
+- The half-day times are a device setting that the import dialog shows and can change. Changed times are remembered on the device as the new defaults, never in the plan.
+- The preview says when a group's repeats are expanded to dates for the read window.
 
 **Update source** imports again. Its preview shows the differences with checkboxes, marks entries the user changed and doesn't preselect those for replacement. For a source from another `.urlaub.json` it reports when the newer file has a different `id` or a lower `revision`, and when that plan itself contains an older copy of the current plan ("plan 2028 contains an older copy of this plan; update it there").
 
-**Editing and export:** entries can be removed, added (by clicking days) and changed (share, part of the day); a source can be renamed, change its type and be created without any file. Every source can be exported as `.ics`, so the user doesn't maintain it in several programs: a `match` becomes a repeating event where iCal can express it, otherwise dates for a chosen period.
+**Editing and export:** entries can be removed, added (by clicking days) and changed (share, part of the day); a source can change its type and be created without any file. Every source can be exported as `.ics`, so the user doesn't maintain it in several programs: a `match` becomes a repeating event where iCal can express it, otherwise dates for a chosen period.
 
 The help names sources, in this order:
 
@@ -101,17 +94,17 @@ Status: moved to `docs/dev/en/reference/counting-model.md`.
 
 ### Finer granularity: prepared, offered only in the leave bar
 
-Status: planned for version 1.
+Status: partly implemented; built are the support down to 1/32 day in the engine and the leave bar, and the smallest leave unit in the Plan settings dialog; the rows of the table below and a calendar key and range actions for finer steps are not built, planned for version 1.
 
 The template interface must be built so that planning down to **1/32 day** works everywhere without data migration and without changing the calculation logic. Anyone working on the code must observe this:
 
 | Area | Requirement from version 1 |
 | --- | --- |
 | Display | the central formatting function for shares shows a decimal number instead of mixed fractions, depending on the setting |
-| .ics | Partial days as all-day events with share and part in the title, plus the machine-readable fields `X-RESTLOS-TAKE`, `X-RESTLOS-PART` and `X-RESTLOS-TYPE`; no working hours, no appointments with times. |
+| .ics | Half days as timed events at the half-day times (a device setting), other shares at proportional times on the morning and afternoon blocks, full days as all-day events or, when chosen, at the full day's times; every event with share and part in the title plus the machine-readable fields `X-RESTLOS-TAKE`, `X-RESTLOS-PART` and `X-RESTLOS-TYPE`. The plan stores no working hours. |
 | Templates | The data interface delivers shares as a number and as a fraction string; built-in templates must not contain fixed "half" assumptions. |
 
-What is still missing later is also UI: a calendar key and range actions for finer steps, and the `minUnit` setting in the contract dialog (issue 0048, a calendar key for finer leave steps, and the smallest leave unit in the contract dialog).
+What is still missing later is also UI: a calendar key and range actions for finer steps (issue 0048, a calendar key for finer leave steps, and the smallest leave unit in the contract dialog).
 
 ### How a day's required work comes about
 
@@ -319,9 +312,14 @@ Status: moved to `docs/dev/en/explanation/pdf-with-typst.md`.
 Status: planned for version 1.
 
 - Mandatory: `VERSION:2.0`, `PRODID`, per event `UID` and `DTSTAMP`; TEXT values correctly escaped (`,` `;` `\`, line breaks).
-- All-day events only: `DTSTART;VALUE=DATE`, `DTEND` exclusive. Partial days are all-day events with share and part in the title ("Leave (½, morning)") plus the machine-readable fields `X-RESTLOS-TAKE`, `X-RESTLOS-PART` and `X-RESTLOS-TYPE`, so restlos reads its own export back exactly. No working hours, no times, no `TZID` or `VTIMEZONE`.
+- Times come from the half-day times, the device setting the import uses too, which the export dialog shows and can change: the morning (08:00–12:00 by default) and the afternoon (12:30–16:30 by default). The full day runs from the morning's start to the afternoon's end. Changed times are remembered on the device as the new defaults; the plan stores no times.
+  - **Full days** are all-day events by default (`DTSTART;VALUE=DATE`, `DTEND` exclusive). A checkbox in the export dialog writes them at the full day's times instead.
+  - **Half days** are timed events at the morning's or the afternoon's times.
+  - **Other shares** get proportional times: the share is laid onto the working time, the morning block followed by the afternoon block, from the day's start for "start" and from its end for "end". With the defaults, ¾ from the start is 08:00–14:30.
+  - **Time zone:** timed events are written in UTC, computed in a time zone used only during the export: the browser's by default, changeable in the export dialog, never stored. No `TZID` or `VTIMEZONE`.
+  - **Round trip:** every event also carries its share and part in the title ("Leave (½, morning)") and the machine-readable fields `X-RESTLOS-TAKE`, `X-RESTLOS-PART` and `X-RESTLOS-TYPE`, so restlos reads its own export back exactly, whatever the times.
 - Default: **one event per leave day**. Stretches as one event are selectable; their `UID` changes when a stretch changes, which the dialog notes.
-- **`UID`:** a one-way hash (SHA-256 via the browser's WebCrypto, `crypto.subtle.digest`) of the plan's random `id` and everything the event says: what it is (own leave, mandatory leave, a holiday exported along, a source's entry), the source or rule it comes from (by `id`), its date or dates or repeat rule, its share and part. It never contains an element's position in the file. It is not the contract ID, because colleagues with the same rule set share that, and RFC 7986 asks for `UID`s that identify nothing. So only an exact copy gets the same `UID`, and the export writes an exact copy only once. An edit the event doesn't show (a colour, a note) keeps the `UID`; any edit it shows (full ↔ half day, another part, a moved day) gives a new one; "Save as" (a new `id`) gives all new ones. An event never changes under its `UID`. The trade-off is accepted: apps that update events by `UID` show a changed day twice, old and new. The engine supplies the text to hash; the export step, which is asynchronous anyway, calls WebCrypto. The project has no hash code of its own. The exact encoding, and the fixed list of fields per kind of event, are issue 0010's.
+- **`UID`:** a one-way hash (SHA-256 via the browser's WebCrypto, `crypto.subtle.digest`) of the plan's random `id` and everything the event says: what it is (own leave, mandatory leave, a holiday exported along, a source's entry), the source or rule it comes from (by `id`), its date or dates or repeat rule, its share and part, and its times. It never contains an element's position in the file. It is not the contract ID, because colleagues with the same rule set share that, and RFC 7986 asks for `UID`s that identify nothing. So only an exact copy gets the same `UID`, and the export writes an exact copy only once. An edit the event doesn't show (a colour, a note) keeps the `UID`; any edit it shows (full ↔ half day, another part, a moved day) gives a new one; "Save as" (a new `id`) gives all new ones. An event never changes under its `UID`. The trade-off is accepted: apps that update events by `UID` show a changed day twice, old and new. The engine supplies the text to hash; the export step, which is asynchronous anyway, calls WebCrypto. The project has no hash code of its own. The exact encoding, and the fixed list of fields per kind of event, are issue 0010's.
 - **Without WebCrypto** (it needs a secure context; `file://` is one in Firefox and Chromium): random `UID`s from `crypto.getRandomValues`. The export dialog then says why and what it means, for example: "This browser doesn't offer the function restlos uses to give calendar events fixed IDs, so this export gets new ones. If you import it into a calendar that still holds an earlier export, every event appears twice: delete that calendar first, or subscribe to the file."
 - Leave: `TRANSP:OPAQUE`, `X-MICROSOFT-CDO-BUSYSTATUS:OOF`. Holidays exported along with it: `TRANSP:TRANSPARENT`, without OOF.
 - Line folding after 75 octets, without splitting UTF-8 characters ("½" is 2 bytes); CRLF.
@@ -361,7 +359,7 @@ Own templates are created outside the app. The help page "Create your own PDF te
 
 ## Architecture, technology and tests
 
-Status: partly implemented; the About / Licenses page, the .ics, PDF and JSON outputs, help, templates and a font in the size budget, the iCal and PDF/Typst tests and the other planned parts of the test strategy are not built, planned for version 1; the Pro HTML, planned for version 2.
+Status: partly implemented; the About / Licenses page, the .ics, PDF and JSON outputs, help, templates and a font in the size budget, the export round trip, mandatory fields and folding parts of the iCal tests and their test with real exported files, the PDF/Typst tests and the other planned parts of the test strategy are not built, planned for version 1; the Pro HTML, planned for version 2.
 
 ```text
 Architecture: one engine calculates, all outputs read the same state
@@ -380,7 +378,7 @@ All outputs (.ics, PDF, JSON) read the same computed state; no output recalculat
 
 **Worker:** the worker inherits the page's CSP: WebAssembly only with `'wasm-unsafe-eval'` (Pro HTML).
 
-**Size budget:** standard HTML under 600 KB including help, templates and one font. The Pro HTML is a second build target from the same sources plus Typst WASM; its size is measured in the feasibility test.
+**Size budget:** standard HTML under 2.5 MB, measured uncompressed, including help, templates and one font. The Pro HTML is a second build target from the same sources plus Typst WASM; its size is measured in the feasibility test.
 
 **Licenses in the build:** third-party licenses and NOTICE files are collected automatically and embedded as the "About / Licenses" page with a link to the source repository. The "About / Licenses" page names the source repository (the minified HTML is the executable form), contains the NOTICE and license texts of all components and says where to get the source code of MPL-2.0 components (ical.js).
 
@@ -415,11 +413,10 @@ Status: moved to `docs/dev/en/explanation/security-choices.md`.
 
 ### Threats and countermeasures
 
-Status: partly implemented; the rows for iCal files, own Typst templates, data in Typst, the .ics export and an HTML file from a foreign source are not built, planned for version 1.
+Status: partly implemented; the row for iCal files moved to `docs/dev/en/reference/security.md`; the rows for own Typst templates, data in Typst, the .ics export and an HTML file from a foreign source are not built, planned for version 1.
 
 | Input / risk | Example | Countermeasure |
 | --- | --- | --- |
-| iCal file from the internet | script in event names, endless `RRULE`, millions of events | size limit (5 MB) and event limit; recurrences stored as a `match` or expanded only for a period chosen at import; names always displayed as text |
 | Own Typst template | endless loop, file or network access | Typst runs as WASM in a Web Worker with a time limit; it only sees the passed data and the bundled fonts, no files, no network |
 | Data in Typst | injecting Typst code via holiday or note names | data is never inserted into Typst source code, but passed as JSON input and read there |
 | .ics export | broken lines due to commas, semicolons, line breaks | RFC 5545 escaping of all TEXT values, tested |

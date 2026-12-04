@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { IntlMessageFormat } from "intl-messageformat";
 import { describe, expect, it } from "vitest";
 import { dayFromYmd } from "../../../src/engine/days.ts";
-import { announced, statusText } from "../../../src/ui/calendar/status.ts";
+import { announced, announces, statusText } from "../../../src/ui/calendar/status.ts";
 import type { Catalog, Locale } from "../../../src/ui/i18n/locale.ts";
 import type { PlanState } from "../../../src/ui/worker/protocol.ts";
 import { Session } from "../../../src/ui/worker/session.ts";
@@ -70,6 +70,55 @@ describe("statusText", () => {
     expect(statusText({ kind: "redo" }, planned, i18n("en"))).toBe("Redone. 7 days left.");
   });
 
+  it("names the plan settings after an edit, an undo and a redo of them", () => {
+    const step = { kind: "settings" } as const;
+    expect(statusText({ kind: "edited", step }, planned, i18n("de"))).toBe("Planeinstellungen geändert. 7 Tage übrig.");
+    expect(statusText({ kind: "edited", step }, planned, i18n("en"))).toBe("Plan settings changed. 7 days left.");
+    expect(statusText({ kind: "undo", step }, opened, i18n("de"))).toBe("Rückgängig: Planeinstellungen. 8 Tage übrig.");
+    expect(statusText({ kind: "undo", step }, opened, i18n("en"))).toBe("Undone: plan settings. 8 days left.");
+    expect(statusText({ kind: "redo", step }, planned, i18n("de"))).toBe("Wiederholt: Planeinstellungen. 7 Tage übrig.");
+    expect(statusText({ kind: "redo", step }, planned, i18n("en"))).toBe("Redone: plan settings. 7 days left.");
+  });
+
+  it("keeps the plain undo and redo texts for a leave step", () => {
+    expect(statusText({ kind: "undo", step: { kind: "leave" } }, opened, i18n("de"))).toBe("Rückgängig. 8 Tage übrig.");
+    expect(statusText({ kind: "redo", step: { kind: "leave" } }, planned, i18n("en"))).toBe("Redone. 7 days left.");
+  });
+
+  it("names each source step an undo or a redo moved over, with the name in the UI language", () => {
+    const name = { de: "Projektphase", en: "Project phase" };
+    const cases = [
+      ["sourceAdd", "Hinzufügen von „Projektphase“", "adding “Project phase”"],
+      ["sourceRemove", "Entfernen von „Projektphase“", "removing “Project phase”"],
+      ["sourceRename", "Umbenennen von „Projektphase“", "renaming “Project phase”"],
+      ["sourceColor", "Farbe von „Projektphase“", "color of “Project phase”"],
+      ["sourceVisible", "Anzeige von „Projektphase“", "showing “Project phase”"],
+      ["sourceReplace", "Ersetzen von „Projektphase“", "replacing “Project phase”"],
+    ] as const;
+    for (const [kind, de, en] of cases) {
+      const step = { kind, name };
+      expect(statusText({ kind: "undo", step }, opened, i18n("de"))).toBe(`Rückgängig: ${de}. 8\u00a0Tage übrig.`);
+      expect(statusText({ kind: "undo", step }, opened, i18n("en"))).toBe(`Undone: ${en}. 8\u00a0days left.`);
+      expect(statusText({ kind: "redo", step }, planned, i18n("de"))).toBe(`Wiederholt: ${de}. 7\u00a0Tage übrig.`);
+      expect(statusText({ kind: "redo", step }, planned, i18n("en"))).toBe(`Redone: ${en}. 7\u00a0days left.`);
+    }
+    const move = { kind: "sourceMove" } as const;
+    expect(statusText({ kind: "undo", step: move }, opened, i18n("de"))).toBe("Rückgängig: Reihenfolge der Kalenderquellen. 8 Tage übrig.");
+    expect(statusText({ kind: "undo", step: move }, opened, i18n("en"))).toBe("Undone: order of calendar sources. 8 days left.");
+    expect(statusText({ kind: "redo", step: move }, planned, i18n("de"))).toBe("Wiederholt: Reihenfolge der Kalenderquellen. 7 Tage übrig.");
+    expect(statusText({ kind: "redo", step: move }, planned, i18n("en"))).toBe("Redone: order of calendar sources. 7 days left.");
+  });
+
+  it("takes a source's name as it is when the step's name is one text for every language", () => {
+    expect(statusText({ kind: "undo", step: { kind: "sourceRemove", name: "Kita" } }, opened, i18n("en"))).toBe("Undone: removing “Kita”. 8 days left.");
+  });
+
+  it("says what a source edit did, as the dialog states it", () => {
+    const status = { kind: "source", result: { kind: "removed", name: "Kita" } } as const;
+    expect(statusText(status, opened, i18n("de"))).toBe("„Kita“ entfernt. 8 Tage übrig.");
+    expect(statusText(status, opened, i18n("en"))).toBe("Removed “Kita”. 8 days left.");
+  });
+
   it("ends with how far the allowance is exceeded, and with half a day in the singular", () => {
     const over = { ...planned, result: { ...planned.result, totals: { ...planned.result.totals, remaining: -840 } } } as PlanState;
     expect(statusText({ kind: "days", count: 2 }, over, i18n("de"))).toBe("2 Tage geändert. 1¾ Tage über dem Kontingent.");
@@ -84,6 +133,15 @@ describe("statusText", () => {
 
   it("says nothing without a plan", () => {
     expect(statusText({ kind: "undo" }, undefined, i18n("en"))).toBe("");
+  });
+});
+
+describe("announces", () => {
+  it("leaves a source edit's result out of the live region, which the dialog's live line said already", () => {
+    expect(announces({ kind: "source", result: { kind: "added", name: "Kita" } })).toBe(false);
+    expect(announces({ kind: "days", count: 2 })).toBe(true);
+    expect(announces({ kind: "undo", step: { kind: "sourceAdd", name: "Kita" } })).toBe(true);
+    expect(announces({ kind: "saved", name: "Plan.urlaub.json", downloaded: false })).toBe(true);
   });
 });
 

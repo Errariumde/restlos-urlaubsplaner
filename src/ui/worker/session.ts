@@ -1,17 +1,22 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-// The open plan inside the engine worker: the file, its leave with undo and redo, and the computed result;
+// The open plan inside the engine worker: the file, its history of plan files with undo and redo, and the computed result;
 // also opening a file in steps: reading, the check, and the list of the report and the hints; and saving it in
 // two steps: writing the text, then committing once the page has written it; building a new plan from the setup,
-// with the holiday data the setup shows, or from the rule set read before; and writing next year's file.
+// with the holiday data the setup shows, or from the rule set read before; writing next year's file; and reading an
+// iCal file and adding its chosen groups as a calendar source; and reading another plan's file and adding or
+// replacing it as leave from another plan.
 // Pure: the message loop lives in serve.ts, the worker wiring (`self`) in engine-worker.ts.
 import { countries } from "../../data/holidays/index.ts";
-import { computePlan } from "../../engine/counting/plan.ts";
-import type { DayResult, PlanResult } from "../../engine/counting/plan.ts";
+import { computePlan, periodBounds } from "../../engine/counting/plan.ts";
+import type { DayResult, PlanResult, Problem } from "../../engine/counting/plan.ts";
 import type { LeaveDay, PlanInput } from "../../engine/counting/types.ts";
 import { WEEKDAYS, type DayNumber, type Weekday } from "../../engine/days.ts";
 import { checkCount, checkSteps, type CheckEntry } from "../../engine/file/check.ts";
+import { applyEdit, EditError, type PlanEdit } from "../../engine/file/edit.ts";
+import type { IcsGroup, IcsRead } from "../../engine/file/ics.ts";
+import { sourceFromIcs, type IcsChoice } from "../../engine/file/ics-source.ts";
 import { LIMITS, utf8Length } from "../../engine/file/limits.ts";
 import { planInput } from "../../engine/file/model.ts";
 import {
@@ -24,20 +29,27 @@ import {
   type PersonalSetup,
   type PreviousPlan,
 } from "../../engine/file/new.ts";
-import { importOtherPlan } from "../../engine/file/other-plan.ts";
+import { importOtherPlan, type OtherPlanImport } from "../../engine/file/other-plan.ts";
 import { readFile } from "../../engine/file/read.ts";
-import { prepareSave, writeFile } from "../../engine/file/write.ts";
+import { fitsMinUnit } from "../../engine/file/read-plan.ts";
+import { prepareSave, writeContract, writeFile, writeRangeMonths, writeSource } from "../../engine/file/write.ts";
 import type { ReportEntry, ReportSubject } from "../../engine/file/report.ts";
 import { SEVERITY, type Severity } from "../../engine/file/severity.ts";
-import type { AnyFile, PlanFile, RuleSetFile } from "../../engine/file/types.ts";
+import type { AnyFile, FileSource, OtherPlanRef, PlanFile, RuleSetFile, Text } from "../../engine/file/types.ts";
 import type { CountryData } from "../../engine/holidays/types.ts";
 import { UNITS_PER_DAY, parseWeight, type Units } from "../../engine/weight.ts";
+import { readIcs } from "../../import/ical/read.ts";
 import {
   MAX_LISTED,
+  MAX_OFF_UNIT,
   type CheckHint,
   type CountryMeta,
   type DirectRequest,
   type Hint,
+  type IcsAddSetup,
+  type IcsGroupView,
+  type IcsReadOptions,
+  type IcsReadOutcome,
   type LeaveChange,
   type ListedEntry,
   type NextFile,
@@ -46,12 +58,17 @@ import {
   type OpenList,
   type OpenOutcome,
   type OpenRefusal,
+  type OtherPlanReadOutcome,
+  type OtherPlanSetup,
   type PlanMeta,
   type PlanState,
   type Response,
   type RuleSetMeta,
   type SaveMode,
+  type SettingsCheck,
+  type SettingsEdit,
   type SetupData,
+  type StepLabel,
   type Written,
 } from "./protocol.ts";
 
@@ -60,6 +77,9 @@ import {
  * only what it needs.
  */
 const { crypto } = globalThis as unknown as { readonly crypto: { randomUUID(): string } };
+
+/** The problems of leave on days or time off, which a settings check counts. */
+const FREE_PROBLEMS: ReadonlySet<Problem["code"]> = new Set(["leaveWithoutRequiredWork", "leaveOnFreeTime"]);
 
 /** The most undo steps a session keeps; the oldest goes first. */
 export const MAX_UNDO_STEPS = 200;
@@ -114,6 +134,54 @@ function applyChanges(leave: Leave, changes: readonly LeaveChange[]): Changed {
   return { leave: [...days.values()].sort((a, b) => a.day - b.day), altered };
 }
 
+/** Whether two parts are the same: the same object, or the same written form. */
+function samePart<T>(a: T, b: T, write: (part: T) => unknown): boolean {
+  return a === b || JSON.stringify(write(a)) === JSON.stringify(write(b));
+}
+
+function sameSources(a: readonly FileSource[], b: readonly FileSource[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  return a.every((source, i) => samePart(source, b[i] as FileSource, (s) => writeSource(s, true)));
+}
+
+/** Whether the terms and the sources of two plan files mean the same; the leave is compared apart. */
+function sameTerms(a: PlanFile, b: PlanFile): boolean {
+  return (
+    a.plan.allowance === b.plan.allowance &&
+    samePart(a.plan.range, b.plan.range, writeRangeMonths) &&
+    samePart(a.contract, b.contract, (c) => writeContract(c, true)) &&
+    sameSources(a.sources, b.sources)
+  );
+}
+
+/** Whether the counting input of `a` serves `b`: the parts `planInput` and `metaOf` read are the same objects. */
+function sameInputParts(a: PlanFile, b: PlanFile): boolean {
+  return a.contract === b.contract && a.sources === b.sources && a.plan.range === b.plan.range && a.plan.allowance === b.plan.allowance;
+}
+
+/** The edits that change neither the counting input nor the result, only the meta. */
+const LOOKS_ONLY: ReadonlySet<StepLabel["kind"]> = new Set(["sourceColor", "sourceVisible"]);
+
+/** The edits whose consecutive steps on the same source merge into one. */
+const MERGING: ReadonlySet<StepLabel["kind"]> = new Set(["sourceRename", "sourceColor"]);
+
+/** The label of an edit's step. */
+function labelOf(edit: PlanEdit, name: Text): StepLabel {
+  switch (edit.kind) {
+    case "settings":
+    case "sourceMove":
+      return { kind: edit.kind };
+    default:
+      return { kind: edit.kind, name };
+  }
+}
+
+/** The source an edit changes, if it changes one. */
+function sourceOf(edit: PlanEdit): string | undefined {
+  return edit.kind === "settings" ? undefined : edit.kind === "sourceAdd" ? edit.source.id : edit.id;
+}
+
 /** The result's day, if the result has it. */
 function dayAt(result: PlanResult, day: DayNumber): DayResult | undefined {
   const found = result.days[day - (result.days[0]?.day ?? 0)];
@@ -140,6 +208,7 @@ function metaOf(file: PlanFile, example: boolean): PlanMeta {
     period: file.plan.range,
     allowance: file.plan.allowance,
     minUnit: file.contract.minUnit,
+    terms: { country: region.country, state: region.state, options: region.options ?? {}, week: file.contract.week },
     sources: file.sources.map(({ id, name, type, color, visible }) => ({ id, name, type, color, visible })),
     rules: file.contract.rules.map(({ id, label }) => ({ id, label })),
     example,
@@ -229,6 +298,68 @@ function countryMeta(country: CountryData): CountryMeta {
   };
 }
 
+/**
+ * The page's view of a group. `offHalf` holds the times of the first timed event that suggests nothing: the
+ * earliest such span (the spans are sorted by `from`), else the first such repeat in the order of the read.
+ * `times` holds those of the first timed event with times, chosen the same way whatever it suggests: an event of
+ * no length or over more than one day has none.
+ */
+function groupView(group: IcsGroup): IcsGroupView {
+  const { name, count, first, last, timed, expanded, suggested } = group;
+  let offHalf = group.spans.find((span) => span.times !== undefined && span.suggested === undefined)?.times;
+  offHalf ??= group.repeats.find((repeat) => repeat.times !== undefined && repeat.suggested === undefined)?.times;
+  const times = group.spans.find((span) => span.times !== undefined)?.times ?? group.repeats.find((repeat) => repeat.times !== undefined)?.times;
+  return {
+    name,
+    count,
+    first,
+    last,
+    timed,
+    expanded,
+    ...(suggested === undefined ? {} : { suggested }),
+    ...(offHalf === undefined ? {} : { offHalf: { from: offHalf.from, to: offHalf.to } }),
+    ...(times === undefined ? {} : { times: { from: times.from, to: times.to } }),
+    repeats: expanded || group.repeats.length > 0,
+  };
+}
+
+/** The id an iCal source gets before `applyEdit` makes it free when it is taken. */
+const ICS_FALLBACK_ID = "calendar";
+
+/**
+ * The id base of an iCal source from its name: lower case, each run of characters other than letters and digits
+ * a hyphen, without hyphens at the ends, at most `LIMITS.shortText` code points; `calendar` when nothing is left.
+ */
+function icsSourceId(name: string): string {
+  const slug = name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+  const cut = Array.from(slug).slice(0, LIMITS.shortText).join("").replace(/-$/, "");
+  return cut === "" ? ICS_FALLBACK_ID : cut;
+}
+
+/** The text and the result of the last successful iCal read, kept for a read with other options and for `icsAdd`. */
+interface KeptIcs {
+  readonly text: string;
+  readonly read: Extract<IcsRead, { ok: true }>;
+}
+
+/** A source of leave from another plan. */
+type OtherPlanSource = Extract<FileSource, { type: "otherPlan" }>;
+
+/** The last successful read of another plan, kept for `otherPlanAdd` and `otherPlanReplace`. */
+type KeptOtherPlan = Pick<Extract<OtherPlanImport, { ok: true }>, "plan" | "entries">;
+
+/** The number of distinct days of the sorted entries from `from` to `to`. */
+function daysWithin(entries: KeptOtherPlan["entries"], from: DayNumber, to: DayNumber): number {
+  let days = 0;
+  let last: DayNumber | undefined;
+  for (const { date } of entries) {
+    if (date < from || date > to || date === last) continue;
+    days++;
+    last = date;
+  }
+  return days;
+}
+
 /** A file that was read and waits for its check. */
 interface Reading {
   readonly file: AnyFile;
@@ -242,10 +373,32 @@ interface Reading {
   done: number;
 }
 
-interface Opened {
-  /** The file as opened or last saved: its leave is the baseline of `changed`. */
-  file: PlanFile;
+/** One step of the undo history: the whole plan file after it, and what it did. */
+interface Step {
+  readonly file: PlanFile;
+  readonly label: StepLabel;
+  /** The source the step edited, for merging. */
+  readonly source?: string;
+}
+
+/** The model computed for one plan file: the counting input, the meta and the result. */
+interface Model {
+  /** The file `input` and `meta` were built from; a step sharing its parts reuses them. */
+  readonly file: PlanFile;
   readonly input: PlanInput;
+  readonly meta: PlanMeta;
+  readonly result: PlanResult;
+}
+
+interface Opened {
+  /**
+   * The file as opened or last saved: the baseline of `changed`, and the id and revision a save writes. The
+   * history's files keep the id and revision they were opened with.
+   */
+  file: PlanFile;
+  /** The file the counting input and the meta were built from. */
+  built: PlanFile;
+  input: PlanInput;
   meta: PlanMeta;
   /**
    * Changed until the first save, whatever the leave: the read report has an Error, so the open plan lacks what
@@ -254,10 +407,14 @@ interface Opened {
   unsaved: boolean;
   /** The newest file written and not yet committed; an older token commits nothing. */
   saving: { readonly token: number; readonly file: PlanFile; readonly copy: boolean } | undefined;
-  /** Leave lists from the oldest kept to the newest; `at` is the current one. */
-  readonly history: Leave[];
+  /** Plan files from the oldest kept to the newest; `at` is the current one. */
+  readonly history: Step[];
   at: number;
+  /** The step the last edit made, while no undo or redo came after it: an edit may merge into it. */
+  fresh: Step | undefined;
   result: PlanResult;
+  /** The last comparison of the current step's terms with the baseline, reused while neither changes. */
+  terms: { readonly step: PlanFile; readonly baseline: PlanFile; readonly same: boolean } | undefined;
 }
 
 export class Session {
@@ -265,6 +422,10 @@ export class Session {
   #reading: Reading | undefined;
   /** The rule set the last open read, kept for one `plan`. */
   #ruleSet: RuleSetFile | undefined;
+  /** The last successful iCal read; an open, a `create` and an `icsRead` with text that is refused drop it. */
+  #ics: KeptIcs | undefined;
+  /** The last read of another plan; an open, a `create` and an `otherPlanRead` that is refused drop it. */
+  #otherPlan: KeptOtherPlan | undefined;
   #tokens = 0;
 
   /**
@@ -381,24 +542,23 @@ export class Session {
   }
 
   /**
-   * Next year's file as text, from the file as opened or last saved, with a new id. With `include`, it gets the
+   * Next year's file as text, from the plan as it is on screen with its edits, with a new id. With `include`, it gets the
    * plan as it is on screen, with the current leave, as a source of leave from another plan; `left` says why
    * that source is left out, also when only the source takes the file over the size limit (`tooLarge`). Leaves
    * the session as it is. Throws a BuildError for a setup the reader would refuse, when the file's sources alone
    * have too many days for the new period, and when the file without the source is larger than a file may be.
    */
   next(setup: NextSetup, include: boolean): NextFile {
-    const open = this.#current();
     const id = crypto.randomUUID();
     let previous: PreviousPlan | undefined;
     let refused = false;
+    const current = this.#currentFile();
     if (include) {
-      const current: PlanFile = { ...open.file, plan: { ...open.file.plan, days: open.history[open.at]! } };
       const imported = importOtherPlan(writeFile(current), { id, revision: 1 });
       if (imported.ok) previous = { plan: imported.plan, entries: imported.entries };
       else refused = true;
     }
-    const built = nextPlanFile(open.file, setup, id, previous);
+    const built = nextPlanFile(current, setup, id, previous);
     let left: NextLeftOut | undefined = refused ? "refused" : built.left;
     let text: string;
     try {
@@ -407,17 +567,19 @@ export class Session {
       // Only a file that holds the source is built again, without it.
       const withSource = previous !== undefined && built.left === undefined;
       if (!(withSource && error instanceof BuildError && error.reason === "tooLarge")) throw error;
-      text = writtenWithinLimit(nextPlanFile(open.file, setup, id).file);
+      text = writtenWithinLimit(nextPlanFile(current, setup, id).file);
       left = "tooLarge";
     }
     return left === undefined ? { text } : { text, left };
   }
 
-  /** Forgets the open plan, the file being read and the rule set kept. */
+  /** Forgets the open plan, the file being read, the rule set kept, the last iCal read and the last read of another plan. */
   #clear(): void {
     this.#open = undefined;
     this.#reading = undefined;
     this.#ruleSet = undefined;
+    this.#ics = undefined;
+    this.#otherPlan = undefined;
   }
 
   /** Opens a plan the worker built, unsaved, with an empty list: the path of `create` and `plan`. */
@@ -435,13 +597,16 @@ export class Session {
     const input = planInput(file);
     const opened: Opened = {
       file,
+      built: file,
       input,
       meta: metaOf(file, example),
       unsaved,
       saving: undefined,
-      history: [file.plan.days],
+      history: [{ file, label: { kind: "opened" } }],
       at: 0,
+      fresh: undefined,
       result: computePlan(input),
+      terms: undefined,
     };
     this.#clear();
     this.#open = opened;
@@ -452,25 +617,200 @@ export class Session {
     return this.#reading;
   }
 
-  /** Applies the changes as one undo step; changes that alter no day add no step. */
+  /**
+   * Applies the changes as one undo step, on the current step's file with the new leave; changes that alter no
+   * day add no step.
+   */
   apply(changes: readonly LeaveChange[]): PlanState {
-    const open = this.#current();
-    const { leave, altered } = applyChanges(open.history[open.at]!, changes);
+    const { file } = this.#step();
+    const { leave, altered } = applyChanges(file.plan.days, changes);
     if (altered.length === 0) return this.#state();
-    const result = this.#compute(leave);
-    open.history.splice(open.at + 1);
-    open.history.push(leave);
-    if (open.history.length > MAX_UNDO_STEPS + 1) open.history.shift();
-    open.at = open.history.length - 1;
-    open.result = result;
+    this.#push({ file: { ...file, plan: { ...file.plan, days: leave } }, label: { kind: "leave" } }, false);
     return this.#state();
+  }
+
+  /**
+   * Applies an edit of the plan's terms or sources as one undo step; `names` is the label's name of the source,
+   * in German and English. An edit whose file means the same as the current step's adds no step. A rename or a
+   * colour edit of the source the step before edited the same way merges into that step, unless an undo, a redo
+   * or a save came between them; a merged step whose file means the same as the step before it is dropped. Throws
+   * an EditError for an edit the reader would refuse, and the plan stays as it was.
+   */
+  edit(edit: PlanEdit, names: { readonly de: string; readonly en: string }): PlanState {
+    const open = this.#current();
+    const before = this.#step();
+    const file = applyEdit(before.file, edit);
+    // An edit never changes the leave, so the terms and the sources say whether anything changed.
+    if (file === before.file || sameTerms(file, before.file)) return this.#state();
+    const source = sourceOf(edit);
+    const merge = open.fresh === before && MERGING.has(edit.kind) && before.label.kind === edit.kind && before.source === source;
+    const earlier = merge && open.at > 0 ? open.history[open.at - 1] : undefined;
+    if (earlier !== undefined && sameTerms(file, earlier.file)) {
+      // The merged edits went back to the step before them: the merged step goes.
+      const model = this.#model(earlier.file, LOOKS_ONLY.has(edit.kind));
+      open.history.splice(open.at);
+      open.at -= 1;
+      open.fresh = undefined;
+      this.#show(model);
+      return this.#state();
+    }
+    const label = merge ? before.label : labelOf(edit, { de: names.de, en: names.en });
+    const step: Step = source === undefined ? { file, label } : { file, label, source };
+    this.#push(step, LOOKS_ONLY.has(edit.kind), merge);
+    open.fresh = step;
+    return this.#state();
+  }
+
+  /**
+   * Reads an iCal file for the current step's plan period (`readIcs`) and keeps its text and its result when it
+   * succeeds. Without `text`, it reads the kept text again with these options. A refused read with text drops the
+   * kept text and read; a refused read without text keeps them, so `icsAdd` builds from the last successful read.
+   * Throws without a kept text and without an open plan.
+   */
+  icsRead(options: IcsReadOptions): IcsReadOutcome {
+    const range = this.#step().file.plan.range;
+    const text = options.text ?? this.#ics?.text;
+    if (text === undefined) throw new Error("No iCal file was read");
+    const { zone, from, to, halves } = options;
+    const read = readIcs(text, { zone, range, halves, ...(from === undefined ? {} : { from }), ...(to === undefined ? {} : { to }) });
+    if (!read.ok) {
+      if (options.text !== undefined) this.#ics = undefined;
+      return { ok: false, refusal: read.refusal };
+    }
+    this.#ics = { text, read };
+    const { calendarName, groups, skipped } = read;
+    return { ok: true, ...(calendarName === undefined ? {} : { calendarName }), groups: groups.map(groupView), skipped };
+  }
+
+  /**
+   * Adds the chosen groups of the last iCal read as one calendar source, as `edit` with a `sourceAdd` does: one
+   * undo step labelled `sourceAdd` with `names`. The id comes from the name (`icsSourceId`), and `applyEdit` makes
+   * it free. Throws without a read that gave groups, a RangeError for choices `sourceFromIcs` refuses, and an
+   * EditError for a source `applyEdit` refuses; the plan then stays as it was.
+   */
+  icsAdd(choices: readonly IcsChoice[], setup: IcsAddSetup, names: { readonly de: string; readonly en: string }): PlanState {
+    const read = this.#ics?.read;
+    if (read === undefined) throw new Error("No iCal file was read");
+    const source = sourceFromIcs(read.groups, choices, { type: setup.type, name: setup.name, color: setup.color, id: icsSourceId(setup.name) });
+    return this.edit({ kind: "sourceAdd", source }, names);
+  }
+
+  /**
+   * Reads another plan's file as leave from another plan for the current plan (`importOtherPlan`) and keeps the
+   * result when it succeeds; a refused read drops the kept one. `existing` is the current step's source of leave
+   * from the plan read, found by the plan's `id`: its `plan` is the plan imported before, for the notices. `days`
+   * counts the days of the current step's plan period that hold a span of the read. Throws without an open
+   * plan.
+   */
+  otherPlanRead(text: string): OtherPlanReadOutcome {
+    const current = this.#currentFile();
+    // The lookup tells which source holds the plan read; the import asks it once, with the read file's id.
+    const found: { source?: OtherPlanSource | undefined } = {};
+    const lookup = (id: string): OtherPlanRef | undefined => {
+      found.source = current.sources.find((source): source is OtherPlanSource => source.type === "otherPlan" && source.plan.id === id);
+      return found.source?.plan;
+    };
+    const imported = importOtherPlan(text, { id: current.id, revision: current.revision }, lookup);
+    if (!imported.ok) {
+      this.#otherPlan = undefined;
+      return { ok: false, refusal: imported.refusal };
+    }
+    const { plan, period, entries, notices } = imported;
+    this.#otherPlan = { plan, entries };
+    const bounds = periodBounds(current.plan.range);
+    const existing = found.source;
+    return {
+      ok: true,
+      plan,
+      period,
+      notices,
+      days: daysWithin(entries, bounds.from, bounds.to),
+      ...(existing === undefined ? {} : { existing: { id: existing.id, name: existing.name } }),
+    };
+  }
+
+  /**
+   * Adds the kept read of another plan as a new source of leave from another plan, as `edit` with a `sourceAdd`
+   * does: one undo step labelled `sourceAdd` with `names`. The id comes from the name, as `icsAdd`'s. Throws without
+   * a kept read, and an EditError for a source `applyEdit` refuses; the plan then stays as it was.
+   */
+  otherPlanAdd(setup: OtherPlanSetup, names: { readonly de: string; readonly en: string }): PlanState {
+    const kept = this.#otherPlan;
+    if (kept === undefined) throw new Error("No other plan was read");
+    const source: OtherPlanSource = {
+      type: "otherPlan",
+      id: icsSourceId(setup.name),
+      name: setup.name,
+      color: setup.color,
+      visible: true,
+      plan: kept.plan,
+      entries: kept.entries,
+    };
+    return this.edit({ kind: "sourceAdd", source }, names);
+  }
+
+  /**
+   * Puts the kept read of another plan into the source `source`, as `edit` with a `sourceReplace` does: one undo
+   * step labelled `sourceReplace` with `names`; the source keeps its id, name, colour and place. Throws without a
+   * kept read, and an EditError for an edit `applyEdit` refuses.
+   */
+  otherPlanReplace(source: string, names: { readonly de: string; readonly en: string }): PlanState {
+    const kept = this.#otherPlan;
+    if (kept === undefined) throw new Error("No other plan was read");
+    return this.edit({ kind: "sourceReplace", id: source, plan: kept.plan, entries: kept.entries }, names);
+  }
+
+  /**
+   * What the settings edit would do to the current step's leave, without changing the plan, its history or its
+   * result: with `range`, the leave days inside the current period and outside the edited one, by the bounds the
+   * counting uses, so leave already outside the period isn't counted again; with
+   * `minUnit`, the leave days whose amount it doesn't divide, by the reader's test, the first `MAX_OFF_UNIT` by
+   * date and the count of all; with `week`, `state` or `options`, the leave days that the edited plan's counting
+   * finds on days or time off (`leaveWithoutRequiredWork`, `leaveOnFreeTime`) and the current result doesn't.
+   * Throws an EditError for an edit the reader would refuse.
+   */
+  settingsCheck(edit: SettingsEdit): SettingsCheck {
+    const current = this.#currentFile();
+    const file = applyEdit(current, edit);
+    const { days } = file.plan;
+    let outside = 0;
+    if (edit.range !== undefined) {
+      const before = periodBounds(current.plan.range);
+      const after = periodBounds(file.plan.range);
+      for (const { day } of days) {
+        const wasIn = day >= before.from && day <= before.to;
+        if (wasIn && (day < after.from || day > after.to)) outside++;
+      }
+    }
+    const offUnit: DayNumber[] = [];
+    let offUnitCount = 0;
+    if (edit.minUnit !== undefined) {
+      const { minUnit } = file.contract;
+      // The plan's leave days are sorted by date.
+      for (const { day, take } of days) {
+        if (fitsMinUnit(take, minUnit)) continue;
+        offUnitCount++;
+        if (offUnit.length < MAX_OFF_UNIT) offUnit.push(day);
+      }
+    }
+    let freeDays = 0;
+    if (edit.week !== undefined || edit.state !== undefined || edit.options !== undefined) {
+      const before = new Set<DayNumber>();
+      for (const problem of this.#current().result.problems) if (FREE_PROBLEMS.has(problem.code)) before.add(problem.day);
+      const after = new Set<DayNumber>();
+      for (const problem of computePlan({ ...planInput(file), leave: days }).problems) {
+        if (FREE_PROBLEMS.has(problem.code) && !before.has(problem.day)) after.add(problem.day);
+      }
+      freeDays = after.size;
+    }
+    return { outside, offUnit, offUnitCount, freeDays };
   }
 
   /** What the changes would do, without changing the plan. */
   preview(changes: readonly LeaveChange[]): Hint {
     const open = this.#current();
     const before = open.result.totals;
-    const { leave, altered } = applyChanges(open.history[open.at]!, changes);
+    const { leave, altered } = applyChanges(this.#step().file.plan.days, changes);
     const first = altered[0];
     if (first === undefined) return { days: 0, cost: 0, remaining: before.remaining, stretch: undefined };
     const after = this.#compute(leave);
@@ -485,14 +825,13 @@ export class Session {
   }
 
   /**
-   * The file with the current leave, written for saving: Save raises the revision, Save as ("copy") gives a new
-   * id and revision 1. Commits nothing: the page sends `saved` with the token once it has written the text.
+   * The current step's file, written for saving: Save raises the revision, Save as ("copy") gives a new id and
+   * revision 1. Commits nothing: the page sends `saved` with the token once it has written the text.
    */
   save(mode: SaveMode): Written {
     const open = this.#current();
-    const current: PlanFile = { ...open.file, plan: { ...open.file.plan, days: open.history[open.at]! } };
     const copy = mode === "copy";
-    const file = prepareSave(current, copy ? crypto.randomUUID() : undefined) as PlanFile;
+    const file = prepareSave(this.#currentFile(), copy ? crypto.randomUUID() : undefined) as PlanFile;
     const text = writeFile(file);
     const token = ++this.#tokens;
     open.saving = { token, file, copy };
@@ -500,39 +839,122 @@ export class Session {
   }
 
   /**
-   * Commits the save with this token: its file and leave become the baseline of `changed`, and the example saved
-   * as a copy is no longer the example. A token other than the newest save's commits nothing.
+   * Commits the save with this token: its file becomes the baseline of `changed`, the example saved as a copy
+   * is no longer the example, and the next rename or colour edit starts a step of its own. A token other than the
+   * newest save's commits nothing.
    */
   saved(token: number): PlanState {
     const open = this.#current();
     const saving = open.saving;
     if (saving?.token !== token) return this.#state();
     open.saving = undefined;
+    // An edit after the save is a step of its own: a merge never crosses a save.
+    open.fresh = undefined;
     open.file = saving.file;
     open.unsaved = false;
     if (saving.copy && open.meta.example) open.meta = { ...open.meta, example: false };
     return this.#state();
   }
 
-  undo(): PlanState {
-    return this.#step(-1);
+  /**
+   * Goes back one step. `step` is the label of the step undone; with nothing to undo, the state stays and `step`
+   * is the current step's label.
+   */
+  undo(): { readonly state: PlanState; readonly step: StepLabel } {
+    return this.#move(-1);
   }
 
-  redo(): PlanState {
-    return this.#step(1);
+  /**
+   * Goes forward one step. `step` is the label of the step redone; with nothing to redo, the state stays and
+   * `step` is the current step's label.
+   */
+  redo(): { readonly state: PlanState; readonly step: StepLabel } {
+    return this.#move(1);
   }
 
-  #step(by: -1 | 1): PlanState {
+  #move(by: -1 | 1): { readonly state: PlanState; readonly step: StepLabel } {
     const open = this.#current();
     const at = open.at + by;
-    if (at < 0 || at >= open.history.length) return this.#state();
-    open.result = this.#compute(open.history[at]!);
+    // At the floor, the current step's label: the opened file's, or, once the oldest steps went over the
+    // 200-step limit, that of the oldest step kept.
+    if (at < 0 || at >= open.history.length) return { state: this.#state(), step: this.#step().label };
+    // The step moved over: the current one on undo, the next one on redo.
+    const over = open.history[by < 0 ? open.at : at]!;
+    this.#show(this.#model(open.history[at]!.file, LOOKS_ONLY.has(over.label.kind)));
     open.at = at;
-    return this.#state();
+    open.fresh = undefined;
+    return { state: this.#state(), step: over.label };
+  }
+
+  /** The current step of the history. */
+  #step(): Step {
+    const open = this.#current();
+    return open.history[open.at]!;
+  }
+
+  /** The current step's file with the id and revision of the file as opened or last saved. */
+  #currentFile(): PlanFile {
+    const open = this.#current();
+    const { file } = this.#step();
+    return file.id === open.file.id && file.revision === open.file.revision ? file : { ...file, id: open.file.id, revision: open.file.revision };
+  }
+
+  /**
+   * Makes `step` the newest step after the current one, dropping the redo branch and the oldest step beyond
+   * `MAX_UNDO_STEPS`; with `merge`, it takes the current step's place. Computes first, so a model that throws
+   * changes nothing. `looksOnly`: the step changes neither the counting input nor the result.
+   */
+  #push(step: Step, looksOnly: boolean, merge = false): void {
+    const open = this.#current();
+    const model = this.#model(step.file, looksOnly);
+    open.history.splice(merge ? open.at : open.at + 1);
+    open.history.push(step);
+    if (open.history.length > MAX_UNDO_STEPS + 1) open.history.shift();
+    open.at = open.history.length - 1;
+    open.fresh = undefined;
+    this.#show(model);
+  }
+
+  /**
+   * The model of `file`. The counting input and the meta are built again only when its contract, sources, period
+   * or allowance are other objects than those of the file they were built from. With `looksOnly`, the file
+   * differs from the current one only in how a source looks: the input and the result stay, and only the meta is
+   * built again.
+   */
+  #model(file: PlanFile, looksOnly: boolean): Model {
+    const open = this.#current();
+    if (sameInputParts(file, open.built)) {
+      const result = looksOnly ? open.result : this.#compute(file.plan.days);
+      return { file: open.built, input: open.input, meta: open.meta, result };
+    }
+    const meta = metaOf(file, open.meta.example);
+    if (looksOnly) return { file, input: open.input, meta, result: open.result };
+    const input = planInput(file);
+    return { file, input, meta, result: computePlan({ ...input, leave: file.plan.days }) };
+  }
+
+  #show(model: Model): void {
+    const open = this.#current();
+    open.built = model.file;
+    open.input = model.input;
+    open.meta = model.meta;
+    open.result = model.result;
   }
 
   #compute(leave: Leave): PlanResult {
     return computePlan({ ...this.#current().input, leave });
+  }
+
+  /** Whether the current step's file differs from the file as opened or last saved. */
+  #changed(): boolean {
+    const open = this.#current();
+    const { file } = this.#step();
+    if (!sameLeave(file.plan.days, open.file.plan.days)) return true;
+    const memo = open.terms;
+    const reuse = memo !== undefined && memo.baseline === open.file && sameInputParts(memo.step, file);
+    const same = reuse ? memo.same : sameTerms(file, open.file);
+    if (!reuse) open.terms = { step: file, baseline: open.file, same };
+    return !same;
   }
 
   #current(): Opened {
@@ -547,15 +969,15 @@ export class Session {
       result: open.result,
       canUndo: open.at > 0,
       canRedo: open.at < open.history.length - 1,
-      changed: open.unsaved || !sameLeave(open.history[open.at]!, open.file.plan.days),
+      changed: open.unsaved || this.#changed(),
       revision: open.file.revision,
     };
   }
 }
 
 /**
- * The answer to one direct request; an exception becomes `failed`, with the reason of a BuildError. Any other
- * exception, such as no rule set or no plan open, has no reason.
+ * The answer to one direct request; an exception becomes `failed`, with the reason of a BuildError as `reason` and
+ * that of an EditError as `edit`. Any other exception, such as no rule set or no plan open, has no reason.
  */
 export function respond(session: Session, request: DirectRequest): Response {
   const { id } = request;
@@ -565,10 +987,36 @@ export function respond(session: Session, request: DirectRequest): Response {
         return { id, type: "state", state: session.apply(request.changes) };
       case "preview":
         return { id, type: "hint", hint: session.preview(request.changes) };
-      case "undo":
-        return { id, type: "state", state: session.undo() };
-      case "redo":
-        return { id, type: "state", state: session.redo() };
+      case "edit":
+        return { id, type: "state", state: session.edit(request.edit, request.names) };
+      case "settingsCheck":
+        return { id, type: "settingsCheck", ...session.settingsCheck(request.edit) };
+      case "icsRead": {
+        const read = session.icsRead(request);
+        if (!read.ok) return { id, type: "icsRefused", refusal: read.refusal };
+        const { calendarName, groups, skipped } = read;
+        return { id, type: "icsRead", ...(calendarName === undefined ? {} : { calendarName }), groups, skipped };
+      }
+      case "icsAdd":
+        return { id, type: "state", state: session.icsAdd(request.choices, request.setup, request.names) };
+      case "otherPlanRead": {
+        const read = session.otherPlanRead(request.text);
+        if (!read.ok) return { id, type: "otherPlanRefused", refusal: read.refusal };
+        const { plan, period, notices, days, existing } = read;
+        return { id, type: "otherPlanRead", plan, period, notices, days, ...(existing === undefined ? {} : { existing }) };
+      }
+      case "otherPlanAdd":
+        return { id, type: "state", state: session.otherPlanAdd(request.setup, request.names) };
+      case "otherPlanReplace":
+        return { id, type: "state", state: session.otherPlanReplace(request.source, request.names) };
+      case "undo": {
+        const { state, step } = session.undo();
+        return { id, type: "state", state, step };
+      }
+      case "redo": {
+        const { state, step } = session.redo();
+        return { id, type: "state", state, step };
+      }
       case "save":
         return { id, type: "written", written: session.save(request.mode) };
       case "saved":
@@ -584,6 +1032,8 @@ export function respond(session: Session, request: DirectRequest): Response {
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return error instanceof BuildError ? { id, type: "failed", message, reason: error.reason } : { id, type: "failed", message };
+    if (error instanceof BuildError) return { id, type: "failed", message, reason: error.reason };
+    if (error instanceof EditError) return { id, type: "failed", message, edit: error.reason };
+    return { id, type: "failed", message };
   }
 }

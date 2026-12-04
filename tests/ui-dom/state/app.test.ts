@@ -86,6 +86,8 @@ beforeEach(() => {
   app.cancelOpen();
   app.cancelNew();
   app.newAnswers = undefined;
+  app.newSources = false;
+  app.sourcesAfterCreate = undefined;
   app.state = undefined;
   app.file = undefined;
   app.screen = "start";
@@ -381,6 +383,334 @@ describe("engine failures on the main screen", () => {
     expect(app.state).toEqual(state(2));
     expect(app.applying).toBe(false);
     expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+});
+
+describe("app.edit", () => {
+  const rename = { kind: "sourceRename", id: "project", name: "Release" } as const;
+  const names = { de: "Projektphase", en: "Project phase" };
+  /** A plan state with undo and redo, as `app.undo` and `app.redo` need. */
+  const undoable = (planned: number): PlanState => ({ ...state(planned), canUndo: true, canRedo: true });
+
+  it("sends the edit to the plan's worker and takes its state", async () => {
+    const worker = await openPlan(1);
+    const editing = app.edit(rename, names);
+    expect(app.applying).toBe(true);
+    expect(worker.received.at(-1)).toMatchObject({ type: "edit", edit: rename, names });
+    worker.answer("edit", { type: "state", state: state(2) });
+    await expect(editing).resolves.toBe(true);
+    expect(app.state).toEqual(state(2));
+    expect(app.applying).toBe(false);
+  });
+
+  it("returns the reason of a refused edit and keeps the state, without an alert", async () => {
+    const worker = await openPlan(1);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const editing = app.edit({ kind: "settings", allowance: -1 }, { de: "", en: "" });
+    worker.answer("edit", { type: "failed", message: "The allowance is out of range", edit: "allowance" });
+    await expect(editing).resolves.toBe("allowance");
+    expect(app.state).toEqual(state(1));
+    expect(app.engineError).toBeUndefined();
+    expect(app.applying).toBe(false);
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it("returns false and shows the failure when the worker fails without a reason or dies", async () => {
+    const worker = await openPlan(1);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failing = app.edit(rename, names);
+    worker.answer("edit", { type: "failed", message: "RangeError" });
+    await expect(failing).resolves.toBe(false);
+    expect(app.engineError).toBe("failed");
+    const dying = app.edit(rename, names);
+    worker.onerror?.({});
+    await expect(dying).resolves.toBe(false);
+    expect(app.engineError).toBe("dead");
+    expect(app.state).toEqual(state(1));
+    error.mockRestore();
+  });
+
+  it("does nothing while a save runs, a file opens or New is open", async () => {
+    const worker = await openPlan(1);
+    const saving = app.save("saveAs");
+    await settle();
+    const count = worker.received.length;
+    await expect(app.edit(rename, names)).resolves.toBe(false);
+    expect(worker.received).toHaveLength(count);
+    worker.answer("save", { type: "written", written: { text: "TEXT", fileId: "id", revision: 1, token: 1 } });
+    for (let i = 0; i < 100 && !worker.received.some((r) => r.type === "saved"); i++) await Promise.resolve();
+    worker.answer("saved", { type: "state", state: state(2) });
+    await saving;
+
+    const opening = app.openFile(picked("Other.urlaub.json", 10, () => new Promise(() => {})));
+    await expect(app.edit(rename, names)).resolves.toBe(false);
+    app.cancelOpen();
+    await Promise.race([opening, settle()]);
+
+    app.startNew();
+    await expect(app.edit(rename, names)).resolves.toBe(false);
+    app.cancelNew();
+    expect(worker.received.filter((r) => r.type === "edit")).toHaveLength(0);
+  });
+
+  it("reports a settings edit and the step an undo or a redo moved over, and clears the status after a source edit", async () => {
+    const worker = await openPlan(1);
+    app.state = undoable(1);
+    const editing = app.edit({ kind: "settings", allowance: 20 }, { de: "", en: "" });
+    worker.answer("edit", { type: "state", state: undoable(2) });
+    await editing;
+    expect(app.status).toEqual({ kind: "edited", step: { kind: "settings" } });
+    const undoing = app.undo();
+    worker.answer("undo", { type: "state", state: undoable(3), step: { kind: "settings" } });
+    await undoing;
+    expect(app.status).toEqual({ kind: "undo", step: { kind: "settings" } });
+    const redoing = app.redo();
+    worker.answer("redo", { type: "state", state: undoable(4), step: { kind: "leave" } });
+    await redoing;
+    expect(app.status).toEqual({ kind: "redo", step: { kind: "leave" } });
+    const renaming = app.edit(rename, names);
+    worker.answer("edit", { type: "state", state: undoable(5) });
+    await renaming;
+    expect(app.status).toBeUndefined();
+  });
+
+  it("shows a source edit's result as the status, which the next change or preview replaces", async () => {
+    const worker = await openPlan(1);
+    const before = app.statusCount;
+    app.sourceResult({ kind: "removed", name: "Kita" });
+    expect(app.status).toEqual({ kind: "source", result: { kind: "removed", name: "Kita" } });
+    expect(app.statusCount).toBe(before + 1);
+    const applying = app.apply([{ day: 20_100, take: 480 }]);
+    worker.answer("apply", { type: "state", state: state(2) });
+    await applying;
+    expect(app.status).toEqual({ kind: "day", day: 20_100 });
+    app.sourceResult({ kind: "shown", name: "Kita" });
+    const previewing = app.preview([{ day: 20_101, take: 480 }]);
+    worker.answer("preview", { type: "hint", hint: { days: 1, cost: 480, remaining: 0, stretch: undefined } });
+    await previewing;
+    expect(app.status).toBeUndefined();
+  });
+
+  it("undo, redo and edit clear a selection's hint, and apply keeps it", async () => {
+    const worker = await openPlan(1);
+    const hint = { days: 2, cost: 960, remaining: 0, stretch: undefined } satisfies Hint;
+    app.state = undoable(1);
+    app.hint = hint;
+    const applying = app.apply([{ day: 20_100, take: 480 }]);
+    worker.answer("apply", { type: "state", state: undoable(2) });
+    await applying;
+    expect(app.hint).toBe(hint);
+
+    const answers = [
+      () => {
+        const undoing = app.undo();
+        worker.answer("undo", { type: "state", state: undoable(3), step: { kind: "leave" } });
+        return undoing;
+      },
+      () => {
+        const redoing = app.redo();
+        worker.answer("redo", { type: "state", state: undoable(4), step: { kind: "leave" } });
+        return redoing;
+      },
+      async () => {
+        const editing = app.edit(rename, names);
+        worker.answer("edit", { type: "state", state: undoable(5) });
+        await editing;
+      },
+    ];
+    for (const answer of answers) {
+      app.hint = hint;
+      await answer();
+      expect(app.hint).toBeUndefined();
+    }
+  });
+});
+
+describe("app.icsRead and app.icsAdd", () => {
+  const halves = { morning: { from: 480, to: 720 }, afternoon: { from: 750, to: 990 } };
+  const choices = [{ name: "Ferien", extent: "full" }] as const;
+  const setup = { type: "holiday", name: "Ferien", color: { slot: "accent-1" } } as const;
+  const names = { de: "Ferien", en: "Holidays" };
+  const group = { name: "Ferien", count: 1, first: 10, last: 12, timed: false, expanded: false, suggested: "full", repeats: false } as const;
+
+  it("reads a file in the plan's worker with the device's time zone and answers the groups or the refusal", async () => {
+    const worker = await openPlan(1);
+    const reading = app.icsRead({ text: "BEGIN:VCALENDAR", from: { year: 2027, month: 1 }, halves });
+    expect(worker.received.at(-1)).toEqual({
+      id: worker.received.at(-1)?.id,
+      type: "icsRead",
+      text: "BEGIN:VCALENDAR",
+      zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      from: { year: 2027, month: 1 },
+      halves,
+    });
+    // A read changes no plan: the calendar takes input meanwhile.
+    expect(app.applying).toBe(false);
+    worker.answer("icsRead", { type: "icsRead", groups: [group], skipped: [] });
+    await expect(reading).resolves.toEqual({ ok: true, groups: [group], skipped: [] });
+    const again = app.icsRead({ halves });
+    worker.answer("icsRead", { type: "icsRefused", refusal: "tooManyEvents" });
+    await expect(again).resolves.toEqual({ ok: false, refusal: "tooManyEvents" });
+    expect(app.state).toEqual(state(1));
+  });
+
+  it("reads with the zone it is given", async () => {
+    const worker = await openPlan(1);
+    const reading = app.icsRead({ text: "BEGIN:VCALENDAR", halves, zone: "America/New_York" });
+    expect(worker.received.at(-1)).toMatchObject({ type: "icsRead", zone: "America/New_York" });
+    worker.answer("icsRead", { type: "icsRead", groups: [group], skipped: [] });
+    await expect(reading).resolves.toEqual({ ok: true, groups: [group], skipped: [] });
+  });
+
+  it("adds the groups as a source in one step and takes its state, without a status", async () => {
+    const worker = await openPlan(1);
+    app.report({ kind: "days", count: 2 });
+    const adding = app.icsAdd(choices, setup, names);
+    expect(app.applying).toBe(true);
+    expect(worker.received.at(-1)).toMatchObject({ type: "icsAdd", choices, setup, names });
+    worker.answer("icsAdd", { type: "state", state: state(2) });
+    await expect(adding).resolves.toBe(true);
+    expect(app.state).toEqual(state(2));
+    expect(app.status).toBeUndefined();
+    expect(app.applying).toBe(false);
+  });
+
+  it("returns the reason of a refused add and keeps the state, without an alert", async () => {
+    const worker = await openPlan(1);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const adding = app.icsAdd(choices, { ...setup, name: "" }, names);
+    worker.answer("icsAdd", { type: "failed", message: "A source needs a name", edit: "name" });
+    await expect(adding).resolves.toBe("name");
+    expect(app.state).toEqual(state(1));
+    expect(app.engineError).toBeUndefined();
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it("shows a failed read and returns undefined", async () => {
+    const worker = await openPlan(1);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const reading = app.icsRead({ halves });
+    worker.answer("icsRead", { type: "failed", message: "No iCal file was read" });
+    await expect(reading).resolves.toBeUndefined();
+    expect(app.engineError).toBe("failed");
+    error.mockRestore();
+  });
+
+  it("does nothing while a file opens or New is open, nor after a close, which stops the worker with its read", async () => {
+    const worker = await openPlan(1);
+    const opening = app.openFile(picked("Other.urlaub.json", 10, () => new Promise(() => {})));
+    await expect(app.icsRead({ text: "BEGIN:VCALENDAR", halves })).resolves.toBeUndefined();
+    await expect(app.icsAdd(choices, setup, names)).resolves.toBe(false);
+    app.cancelOpen();
+    await Promise.race([opening, settle()]);
+
+    app.startNew();
+    await expect(app.icsRead({ text: "BEGIN:VCALENDAR", halves })).resolves.toBeUndefined();
+    await expect(app.icsAdd(choices, setup, names)).resolves.toBe(false);
+    app.cancelNew();
+    expect(worker.received.filter((r) => r.type === "icsRead" || r.type === "icsAdd")).toHaveLength(0);
+
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    app.close();
+    expect(worker.terminated).toBe(true);
+    await expect(app.icsRead({ halves })).resolves.toBeUndefined();
+    await expect(app.icsAdd(choices, setup, names)).resolves.toBe(false);
+    expect(worker.received.filter((r) => r.type === "icsRead" || r.type === "icsAdd")).toHaveLength(0);
+    error.mockRestore();
+  });
+});
+
+describe("app.otherPlanRead, app.otherPlanAdd and app.otherPlanReplace", () => {
+  const setup = { name: "Urlaub 2027", color: { slot: "accent-4" } } as const;
+  const names = { de: "Urlaub 2027", en: "Leave 2027" };
+  const plan = { id: "other", name: "Other", revision: 2 };
+  const period = { from: { year: 2026, month: 1 }, to: { year: 2026, month: 12 } };
+  const kinds = (worker: { received: readonly { type: string }[] }) => worker.received.filter((r) => r.type.startsWith("otherPlan"));
+
+  it("reads another plan in the plan's worker and answers its read or its refusal", async () => {
+    const worker = await openPlan(1);
+    const reading = app.otherPlanRead("{ plan }");
+    expect(worker.received.at(-1)).toEqual({ id: worker.received.at(-1)?.id, type: "otherPlanRead", text: "{ plan }" });
+    // A read changes no plan: the calendar takes input meanwhile.
+    expect(app.applying).toBe(false);
+    worker.answer("otherPlanRead", { type: "otherPlanRead", plan, period, notices: [], days: 3, existing: { id: "urlaub", name: "Urlaub" } });
+    await expect(reading).resolves.toEqual({ ok: true, plan, period, notices: [], days: 3, existing: { id: "urlaub", name: "Urlaub" } });
+    const self = app.otherPlanRead("{ self }");
+    worker.answer("otherPlanRead", { type: "otherPlanRefused", refusal: { code: "selfImport" } });
+    await expect(self).resolves.toEqual({ ok: false, refusal: { code: "selfImport" } });
+    expect(app.state).toEqual(state(1));
+  });
+
+  it("adds and replaces in one step each and takes the state, without a status", async () => {
+    const worker = await openPlan(1);
+    app.report({ kind: "days", count: 2 });
+    const adding = app.otherPlanAdd(setup, names);
+    expect(app.applying).toBe(true);
+    expect(worker.received.at(-1)).toMatchObject({ type: "otherPlanAdd", setup, names });
+    worker.answer("otherPlanAdd", { type: "state", state: state(2) });
+    await expect(adding).resolves.toBe(true);
+    expect(app.state).toEqual(state(2));
+    expect(app.status).toBeUndefined();
+    const replacing = app.otherPlanReplace("urlaub-2027", names);
+    expect(worker.received.at(-1)).toMatchObject({ type: "otherPlanReplace", source: "urlaub-2027", names });
+    worker.answer("otherPlanReplace", { type: "state", state: state(3) });
+    await expect(replacing).resolves.toBe(true);
+    expect(app.state).toEqual(state(3));
+    expect(app.status).toBeUndefined();
+    expect(app.applying).toBe(false);
+  });
+
+  it("returns the reason of a refused add or replace and keeps the state, without an alert", async () => {
+    const worker = await openPlan(1);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const adding = app.otherPlanAdd({ ...setup, name: "" }, names);
+    worker.answer("otherPlanAdd", { type: "failed", message: "A source needs a name", edit: "name" });
+    await expect(adding).resolves.toBe("name");
+    const replacing = app.otherPlanReplace("nope", names);
+    worker.answer("otherPlanReplace", { type: "failed", message: "Unknown source", edit: "unknownSource" });
+    await expect(replacing).resolves.toBe("unknownSource");
+    expect(app.state).toEqual(state(1));
+    expect(app.engineError).toBeUndefined();
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it("shows a failed read and returns undefined", async () => {
+    const worker = await openPlan(1);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const reading = app.otherPlanRead("{ plan }");
+    worker.answer("otherPlanRead", { type: "failed", message: "No plan is open" });
+    await expect(reading).resolves.toBeUndefined();
+    expect(app.engineError).toBe("failed");
+    error.mockRestore();
+  });
+
+  it("does nothing while a file opens or New is open, nor after a close, which stops the worker with its read", async () => {
+    const worker = await openPlan(1);
+    const opening = app.openFile(picked("Other.urlaub.json", 10, () => new Promise(() => {})));
+    await expect(app.otherPlanRead("{ plan }")).resolves.toBeUndefined();
+    await expect(app.otherPlanAdd(setup, names)).resolves.toBe(false);
+    await expect(app.otherPlanReplace("urlaub", names)).resolves.toBe(false);
+    app.cancelOpen();
+    await Promise.race([opening, settle()]);
+
+    app.startNew();
+    await expect(app.otherPlanRead("{ plan }")).resolves.toBeUndefined();
+    await expect(app.otherPlanAdd(setup, names)).resolves.toBe(false);
+    await expect(app.otherPlanReplace("urlaub", names)).resolves.toBe(false);
+    app.cancelNew();
+    expect(kinds(worker)).toHaveLength(0);
+
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    app.close();
+    expect(worker.terminated).toBe(true);
+    await expect(app.otherPlanRead("{ plan }")).resolves.toBeUndefined();
+    await expect(app.otherPlanAdd(setup, names)).resolves.toBe(false);
+    await expect(app.otherPlanReplace("urlaub", names)).resolves.toBe(false);
+    expect(kinds(worker)).toHaveLength(0);
     error.mockRestore();
   });
 });
@@ -1111,6 +1441,71 @@ describe("app.save", () => {
       error.mockRestore();
     });
 
+    describe("leaveChanged", () => {
+      /** A plan state with a step to undo and one to redo. */
+      const undoable = (): PlanState => ({ ...plan(), canUndo: true, canRedo: true });
+
+      /** Creates a plan from Empty; returns its worker. */
+      async function createdPlan(): Promise<FakeWorker> {
+        const worker = await started();
+        const creating = app.createPlan(setup);
+        worker.answer("create", created());
+        await creating;
+        return worker;
+      }
+
+      it("a booking sets leaveChanged", async () => {
+        const worker = await createdPlan();
+        expect(app.leaveChanged).toBe(false);
+        const applying = app.apply([{ day: 20_100, take: 480 }]);
+        worker.answer("apply", { type: "state", state: undoable() });
+        await applying;
+        expect(app.leaveChanged).toBe(true);
+      });
+
+      it("undo of the booking keeps leaveChanged", async () => {
+        const worker = await createdPlan();
+        const applying = app.apply([{ day: 20_100, take: 480 }]);
+        worker.answer("apply", { type: "state", state: undoable() });
+        await applying;
+        const undoing = app.undo();
+        worker.answer("undo", { type: "state", state: plan(), step: { kind: "leave" } });
+        await undoing;
+        expect(app.leaveChanged).toBe(true);
+      });
+
+      it("source and settings edits leave it false", async () => {
+        const worker = await createdPlan();
+        const edits = [
+          { edit: { kind: "sourceRename", id: "project", name: "Release" }, step: { kind: "sourceRename", name: { de: "Projekt", en: "Project" } } },
+          { edit: { kind: "settings", allowance: 20 * 480 }, step: { kind: "settings" } },
+        ] as const;
+        for (const { edit, step } of edits) {
+          const editing = app.edit(edit, { de: "Projekt", en: "Project" });
+          worker.answer("edit", { type: "state", state: undoable() });
+          await editing;
+          const undoing = app.undo();
+          worker.answer("undo", { type: "state", state: undoable(), step });
+          await undoing;
+          const redoing = app.redo();
+          worker.answer("redo", { type: "state", state: undoable(), step });
+          await redoing;
+        }
+        expect(worker.received.filter((r) => r.type === "edit" || r.type === "undo" || r.type === "redo")).toHaveLength(6);
+        expect(app.leaveChanged).toBe(false);
+      });
+
+      it("opening another plan clears it", async () => {
+        const worker = await createdPlan();
+        const applying = app.apply([{ day: 20_100, take: 480 }]);
+        worker.answer("apply", { type: "state", state: undoable() });
+        await applying;
+        expect(app.leaveChanged).toBe(true);
+        await open(picked("Plan.urlaub.json"), plan({ changed: false }));
+        expect(app.leaveChanged).toBe(false);
+      });
+    });
+
     it("isNew is false for an opened file and for the example", async () => {
       let worker = await started();
       let creating = app.createPlan(setup);
@@ -1660,6 +2055,91 @@ describe("app.save", () => {
         expect(app.screen).toBe("main");
       });
 
+      describe("the box for calendar sources", () => {
+        it("Cancel and a fresh New drop it", async () => {
+          await ways();
+          app.newSources = true;
+          app.cancelNew();
+          expect(app.newSources).toBe(false);
+          app.newSources = true;
+          app.startNew();
+          expect(app.newSources).toBe(false);
+        });
+
+        it("a failed Create keeps it", async () => {
+          const worker = await ways();
+          app.chooseWay("empty");
+          app.newSources = true;
+          const creating = app.createPlan(setup);
+          worker.answer("create", { type: "failed", message: "RangeError", reason: "setup" });
+          await expect(creating).resolves.toBe(false);
+          expect(app.newSources).toBe(true);
+          expect(app.sourcesAfterCreate).toBeUndefined();
+        });
+
+        it("a successful Create turns it into the hand-over", async () => {
+          // Empty.
+          let worker = await ways();
+          app.chooseWay("empty");
+          app.newSources = true;
+          const empty = app.createPlan(setup);
+          worker.answer("create", created());
+          await expect(empty).resolves.toBe(true);
+          expect(app.sourcesAfterCreate).toBe("empty");
+          expect(app.newSources).toBe(false);
+          app.sourcesAfterCreate = undefined;
+
+          // A rule set, kept through the open dialog that hands it to New.
+          await ways();
+          app.newSources = true;
+          worker = await ruleSetReady();
+          expect(app.newSources).toBe(true);
+          const fromRuleSet = app.createFromRuleSet(personal);
+          worker.answer("plan", created());
+          await expect(fromRuleSet).resolves.toBe(true);
+          expect(app.sourcesAfterCreate).toBe("ruleSet");
+          expect(app.newSources).toBe(false);
+          app.sourcesAfterCreate = undefined;
+
+          // The next period.
+          let current = await open(picked("Plan.urlaub.json"), shown());
+          await ways();
+          app.chooseWay("next");
+          app.newSources = true;
+          const next = app.createNext(nextSetup, true);
+          current.answer("next", { type: "nextFile", text: "NEXT" });
+          await drain();
+          FakeWorker.all.at(-1)!.answer("open", created());
+          await expect(next).resolves.toBe("created");
+          expect(app.sourcesAfterCreate).toBe("next");
+          expect(app.newSources).toBe(false);
+          app.sourcesAfterCreate = undefined;
+
+          // A held file of the next period.
+          current = await open(picked("Plan.urlaub.json"), shown());
+          await ways();
+          app.chooseWay("next");
+          app.newSources = true;
+          const held = app.createNext(nextSetup, true);
+          current.answer("next", { type: "nextFile", text: "HELD", left: "sourceDays" });
+          await expect(held).resolves.toBe("sourceDays");
+          const opening = app.createHeld();
+          FakeWorker.all.at(-1)!.answer("open", created());
+          await expect(opening).resolves.toBe(true);
+          expect(app.sourcesAfterCreate).toBe("next");
+          expect(app.newSources).toBe(false);
+          app.sourcesAfterCreate = undefined;
+
+          // Without the box.
+          worker = await ways();
+          app.chooseWay("empty");
+          const without = app.createPlan(setup);
+          worker.answer("create", created());
+          await expect(without).resolves.toBe(true);
+          expect(app.sourcesAfterCreate).toBeUndefined();
+        });
+      });
+
       describe("fileCommands", () => {
         beforeEach(() => {
           vi.stubGlobal("HTMLElement", class {});
@@ -1716,6 +2196,65 @@ describe("app.save", () => {
           expect(app.opening).toMatchObject({ name: "rules.regeln.json" });
           expect(app.newRun).toEqual({ back: "ruleSet" });
           app.cancelOpen();
+          fileCommands.input = undefined;
+        });
+
+        it("the box lasts for the New run", async () => {
+          vi.stubGlobal("window", {});
+          fileCommands.input = { click: vi.fn() } as unknown as HTMLInputElement;
+          const worker = await ways();
+          app.chooseWay("empty");
+          app.newSources = true;
+          // Back to the ways and Next again.
+          app.backToWays();
+          app.chooseWay("empty");
+          app.backToWays();
+          expect(app.newSources).toBe(true);
+          // "Aus Regelwerk…" and its picker cancelled: back on the ways.
+          fileCommands.fromRuleSet();
+          expect(worker.terminated).toBe(true);
+          expect(app.newSources).toBe(true);
+          fileCommands.inputCancelled();
+          expect(app.newStage).toBe("loading");
+          expect(app.newSources).toBe(true);
+          // A plan file within the run, and its dialog cancelled: back on the ways.
+          fileCommands.fromRuleSet();
+          const opening = app.openFile(picked("Other.urlaub.json"));
+          await settle();
+          FakeWorker.all.at(-1)!.answer("open", { type: "opened", opened: { kind: "plan", state: shown(), list: list(0) } });
+          await opening;
+          expect(app.opening).toMatchObject({ step: "notRuleSet" });
+          app.cancelOpen();
+          expect(app.newStage).toBe("loading");
+          expect(app.newSources).toBe(true);
+          fileCommands.input = undefined;
+        });
+
+        it("a run whose picker cancel was never reported doesn't keep the box for a plain New or Open", async () => {
+          vi.stubGlobal("window", {});
+          fileCommands.input = { click: vi.fn() } as unknown as HTMLInputElement;
+          // A plain New after the run's picker closed without a word.
+          await ways();
+          app.chooseWay("empty");
+          app.newSources = true;
+          app.backToWays();
+          fileCommands.fromRuleSet();
+          expect(app.newRun).toEqual({ back: "ruleSet" });
+          fileCommands.newPlan(undefined);
+          expect(app.newStage).toBe("loading");
+          expect(app.newSources).toBe(false);
+          // A plain Open after the same: a rule set it opens starts without the box.
+          app.cancelNew();
+          await ways();
+          app.chooseWay("empty");
+          app.newSources = true;
+          app.backToWays();
+          fileCommands.fromRuleSet();
+          expect(app.newRun).toEqual({ back: "ruleSet" });
+          fileCommands.openButton({} as HTMLElement);
+          expect(app.newRun).toBeUndefined();
+          expect(app.newSources).toBe(false);
+          fileCommands.inputCancelled();
           fileCommands.input = undefined;
         });
 

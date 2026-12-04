@@ -83,6 +83,7 @@ The legend is the panel's last section, "Legende" ("Legend") (`src/ui/allowance/
 - After the marks, the legend names each visible calendar source with an entry on a day in the plan period, in the order of the plan's sources. A line in the colour and line style of the source's lanes comes before the name.
 - A name given per language shows the UI language's text, else the English one, else the first one.
 - In the compact bar, the legend is in the details with the rest of the panel.
+- The legend ends with a text button that opens the [Kalenderquellen](calendar-sources.md) dialog with the button as the opener: "Kalenderquellen bearbeiten…" ("Edit calendar sources…", `legend.editSources`) while the plan has calendar sources, else "Kalenderquelle hinzufügen…" ("Add calendar source…", `legend.addSource`). The legend's section then shows also when it lists nothing. In the compact bar's sheet, the button closes the sheet first, and "Details" takes the focus and is the opener, so the focus goes back to it when the dialog closes (`openSources` in `src/ui/screens/MainScreen.svelte`).
 
 ## Panel headings
 

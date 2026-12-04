@@ -92,6 +92,7 @@ describe("importOtherPlan: the charged spans", () => {
     expect(importOtherPlan(writeFile(plan2027), CURRENT)).toEqual({
       ok: true,
       plan: { id: "plan-2027", name: "Muster AG 2027", revision: 4 },
+      period: { from: { year: 2027, month: 1 }, to: { year: 2027, month: 12 } },
       entries: [
         { date: d("2027-05-07"), from: 0, to: FULL, kind: "leave" },
         { date: d("2027-05-28"), from: 0, to: FULL, kind: "leave" },
@@ -193,6 +194,16 @@ describe("importOtherPlan: notices", () => {
     expect(importOtherPlan(writeFile(planA), CURRENT, ref("plan-z", 2))).toMatchObject({ ok: true, notices: [{ code: "differentPlan", previousId: "plan-z" }] }));
   it("reports a lower revision than the one imported before", () =>
     expect(importOtherPlan(writeFile(planA), CURRENT, ref("plan-a", 3))).toMatchObject({ ok: true, notices: [{ code: "olderRevision", previousRevision: 3 }] }));
+  it("takes the plan imported before from a lookup by the read file's id", () => {
+    const asked: string[] = [];
+    const lookup = (id: string) => {
+      asked.push(id);
+      return id === "plan-a" ? ref("plan-a", 3) : undefined;
+    };
+    expect(importOtherPlan(writeFile(planA), CURRENT, lookup)).toMatchObject({ ok: true, notices: [{ code: "olderRevision", previousRevision: 3 }] });
+    expect(asked).toEqual(["plan-a"]);
+    expect(importOtherPlan(writeFile(planA), CURRENT, () => undefined)).toMatchObject({ ok: true, notices: [] });
+  });
   it("reports nothing for the same or a higher revision", () => {
     expect(importOtherPlan(writeFile(planA), CURRENT, ref("plan-a", 2))).toMatchObject({ ok: true, notices: [] });
     expect(importOtherPlan(writeFile(planA), CURRENT, ref("plan-a", 1))).toMatchObject({ ok: true, notices: [] });
@@ -211,6 +222,10 @@ describe("importOtherPlan: refusals", () => {
 
   it("refuses a rule set", () =>
     expect(importOtherPlan(writeFile(toRuleSet(planA, "rules")), CURRENT)).toEqual({ ok: false, refusal: { code: "notAPlan" } }));
+  it("refuses the current plan itself, also an older copy of it", () => {
+    expect(importOtherPlan(writeFile(planA), { id: "plan-a", revision: 1 })).toEqual({ ok: false, refusal: { code: "selfImport" } });
+    expect(importOtherPlan(writeFile(planA), { id: "plan-a", revision: 7 })).toEqual({ ok: false, refusal: { code: "selfImport" } });
+  });
   it("passes on the refusal of an unreadable file", () => {
     expect(importOtherPlan("{", CURRENT)).toEqual({ ok: false, refusal: { code: "notJson", data: { line: 1, column: 2 } } });
     expect(importOtherPlan(writeFile(planA).replace("restlos/1", "restlos/2"), CURRENT)).toEqual({ ok: false, refusal: { code: "newerSchema", path: "schema" } });

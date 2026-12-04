@@ -2,13 +2,17 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { dayFromYmd, isoFromDay } from "../../../src/engine/days.ts";
+import { describe, expect, it, vi } from "vitest";
+import { dayFromYmd, isoFromDay, weekdayOf } from "../../../src/engine/days.ts";
 import { readFile } from "../../../src/engine/file/read.ts";
 import { LIMITS, utf8Length } from "../../../src/engine/file/limits.ts";
 import { writeFile } from "../../../src/engine/file/write.ts";
 import { newPlanFile, type NewSetup, type NextSetup, type PersonalSetup } from "../../../src/engine/file/new.ts";
-import type { PlanFile } from "../../../src/engine/file/types.ts";
+import { EditError } from "../../../src/engine/file/edit.ts";
+import { DEFAULT_HALVES } from "../../../src/engine/file/ics.ts";
+import { readIcs } from "../../../src/import/ical/read.ts";
+import type * as Model from "../../../src/engine/file/model.ts";
+import type { FileSource, PlanFile } from "../../../src/engine/file/types.ts";
 import { SEVERITY } from "../../../src/engine/file/severity.ts";
 import { countries } from "../../../src/data/holidays/index.ts";
 import type { OpenOutcome } from "../../../src/ui/worker/protocol.ts";
@@ -16,6 +20,19 @@ import { EXAMPLE_PLANNED_DAYS } from "../../fixtures/example-planned.ts";
 import { openPlan } from "../../fixtures/open-plan.ts";
 import { respond, Session, writtenWithinLimit } from "../../../src/ui/worker/session.ts";
 import { BAVARIA_CONTRACT, MINIMAL_CONTRACT, minimal, planFile } from "../../engine/file/helpers.ts";
+
+/** How often the counting input was built from a plan file. */
+const inputBuilds = vi.hoisted(() => ({ count: 0 }));
+vi.mock("../../../src/engine/file/model.ts", async (importOriginal) => {
+  const original = await importOriginal<typeof Model>();
+  return {
+    ...original,
+    planInput: (file: Parameters<typeof original.planInput>[0]) => {
+      inputBuilds.count++;
+      return original.planInput(file);
+    },
+  };
+});
 
 const example = readFileSync("examples/plans/beispiel-gmbh-2027.urlaub.json", "utf8");
 const june = (day: number): number => dayFromYmd(2027, 6, day);
@@ -62,10 +79,10 @@ describe("Session", () => {
     const after = s.apply([{ day, take: 480 }]);
     expect(after.result.totals.planned).toBe(opened.result.totals.planned + 480);
     expect(after).toMatchObject({ canUndo: true, canRedo: false, changed: true });
-    const undone = s.undo();
+    const undone = s.undo().state;
     expect(undone.result.totals.planned).toBe(opened.result.totals.planned);
     expect(undone).toMatchObject({ canUndo: false, canRedo: true, changed: false });
-    expect(s.redo().result.totals.planned).toBe(opened.result.totals.planned + 480);
+    expect(s.redo().state.result.totals.planned).toBe(opened.result.totals.planned + 480);
   });
 
   it("adds no undo step when nothing changes", () => {
@@ -100,7 +117,7 @@ describe("Session", () => {
     fresh.undo();
     const state = fresh.apply([{ day: june(15), take: 240, part: "start" }]);
     expect(state.canRedo).toBe(false);
-    expect(fresh.redo().canRedo).toBe(false);
+    expect(fresh.redo().state.canRedo).toBe(false);
   });
 
   it("keeps at most 200 undo steps", () => {
@@ -108,10 +125,10 @@ describe("Session", () => {
     const start = openPlan(fresh, example, true);
     for (let i = 0; i < 201; i++) fresh.apply([{ day: june(14), take: i % 2 === 0 ? 480 : 0 }]);
     let undone = 0;
-    while (fresh.undo().canUndo) undone++;
+    while (fresh.undo().state.canUndo) undone++;
     expect(undone + 1).toBe(200);
     // The oldest step is gone: the state after it is as far back as undo goes.
-    expect(fresh.undo().result.totals.planned).toBe(start.result.totals.planned + 480);
+    expect(fresh.undo().state.result.totals.planned).toBe(start.result.totals.planned + 480);
   });
 
   it("previews without changing the plan", () => {
@@ -278,8 +295,8 @@ describe("saving", () => {
     session.apply([{ day: june(14), take: 480 }]);
     const written = session.save("same");
     expect(session.saved(written.token)).toMatchObject({ changed: false, revision: 5 });
-    expect(session.undo().changed).toBe(true);
-    expect(session.redo().changed).toBe(false);
+    expect(session.undo().state.changed).toBe(true);
+    expect(session.redo().state.changed).toBe(false);
   });
 
   it("undo back to the saved leave is unchanged", () => {
@@ -287,7 +304,7 @@ describe("saving", () => {
     session.apply([{ day: june(14), take: 480 }]);
     session.saved(session.save("same").token);
     expect(session.apply([{ day: june(15), take: 480 }]).changed).toBe(true);
-    expect(session.undo().changed).toBe(false);
+    expect(session.undo().state.changed).toBe(false);
   });
 
   it("a save that isn't confirmed commits nothing", () => {
@@ -339,7 +356,7 @@ describe("saving", () => {
     const entry = outcome.list.entries.find((e) => e.code === "unknownField");
     expect(entry && SEVERITY[entry.code]).toBe("error");
     expect(outcome.state.changed).toBe(true);
-    const undone = session.undo();
+    const undone = session.undo().state;
     expect(undone).toMatchObject({ canUndo: false, changed: true });
     const written = session.save("same");
     // The dropped field isn't written back.
@@ -352,10 +369,10 @@ describe("saving", () => {
     const outcome = session.open(planFile({}, { extra: 1 }), false);
     if (outcome.kind !== "plan") throw new Error("Not opened as a plan");
     expect(session.apply([{ day: june(14), take: 480 }]).changed).toBe(true);
-    expect(session.undo()).toMatchObject({ canUndo: false, changed: true });
+    expect(session.undo().state).toMatchObject({ canUndo: false, changed: true });
     expect(session.saved(session.save("same").token).changed).toBe(false);
-    expect(session.redo().changed).toBe(true);
-    expect(session.undo().changed).toBe(false);
+    expect(session.redo().state.changed).toBe(true);
+    expect(session.undo().state.changed).toBe(false);
   });
 
   it("a file opened with only Warnings is unchanged", () => {
@@ -471,7 +488,7 @@ describe("create", () => {
     expect(opened.list).toEqual({ entries: [], total: 0, counts: { error: 0, warning: 0, info: 0 } });
     expect(opened.state).toMatchObject({ changed: true, revision: 1, canUndo: false, meta: { example: false, regionNameKey: "region.DE.BY", minUnit: 240 } });
     expect(session.apply([{ day: june(14), take: 480 }]).changed).toBe(true);
-    expect(session.undo()).toMatchObject({ canUndo: false, changed: true });
+    expect(session.undo().state).toMatchObject({ canUndo: false, changed: true });
     const written = session.save("copy");
     expect(session.saved(written.token).changed).toBe(false);
     // The written file opens again as it was built.
@@ -483,10 +500,10 @@ describe("create", () => {
     expect(openPlan(session, example, true, true).changed).toBe(true);
     expect(session.apply([{ day: june(14), take: 480 }]).changed).toBe(true);
     // Back at the opened leave, the plan is still changed: it was never saved.
-    expect(session.undo()).toMatchObject({ canUndo: false, changed: true });
+    expect(session.undo().state).toMatchObject({ canUndo: false, changed: true });
     expect(session.saved(session.save("copy").token).changed).toBe(false);
-    expect(session.redo().changed).toBe(true);
-    expect(session.undo().changed).toBe(false);
+    expect(session.redo().state.changed).toBe(true);
+    expect(session.undo().state.changed).toBe(false);
   });
 
   it("replaces the plan opened before, as a second open does", () => {
@@ -649,7 +666,7 @@ describe("next", () => {
     expect(now.changed).toBe(applied.changed);
     expect(now.canUndo).toBe(true);
     expect(now.result.totals.planned).toBe(applied.result.totals.planned);
-    expect(session.undo().result.totals.planned).toBe(applied.result.totals.planned - 480);
+    expect(session.undo().state.result.totals.planned).toBe(applied.result.totals.planned - 480);
   });
 
   it("next with include adds the plan as on screen as a source", () => {
@@ -758,5 +775,820 @@ describe("next", () => {
     const none = respond(new Session(), { id: 3, type: "next", setup: NEXT, include: false });
     expect(none).toMatchObject({ id: 3, type: "failed", message: "No plan is open" });
     expect(none).not.toHaveProperty("reason");
+  });
+});
+
+describe("edits", () => {
+  const SCHOOL = { de: "Schulferien", en: "School holidays" };
+  const PROJECT = { de: "Projektphase", en: "Project phase" };
+  const PREVIOUS = { de: "Urlaub 2026", en: "Leave 2026" };
+  const NONE = { de: "", en: "" };
+  /** A holiday source that frees one working day, Wednesday 16 June 2027. */
+  const holiday: FileSource = {
+    id: "school",
+    name: SCHOOL,
+    type: "holiday",
+    color: { slot: "accent-1" },
+    visible: true,
+    entries: [{ date: june(16), required: 0 }],
+  };
+  const opened = () => {
+    const session = new Session();
+    const state = openPlan(session, example, true);
+    return { session, state };
+  };
+
+  it("answers each edit kind with the edited meta", () => {
+    const { session, state } = opened();
+    expect(session.edit({ kind: "settings", allowance: 25 * 480, minUnit: 480 }, NONE).meta).toMatchObject({ allowance: 25 * 480, minUnit: 480 });
+    expect(session.edit({ kind: "settings", name: "Neu" }, NONE).meta.name).toEqual({ de: "Neu", en: "Neu" });
+    expect(session.edit({ kind: "sourceRename", id: "project", name: "Release" }, PROJECT).meta.sources[0]).toMatchObject({ id: "project", name: "Release" });
+    expect(session.edit({ kind: "sourceColor", id: "project", color: { rgb: "#123abc" } }, PROJECT).meta.sources[0]?.color).toEqual({ rgb: "#123abc" });
+    expect(session.edit({ kind: "sourceVisible", id: "project", visible: false }, PROJECT).meta.sources[0]?.visible).toBe(false);
+    expect(session.edit({ kind: "sourceMove", id: "project", to: 1 }, PROJECT).meta.sources.map((s) => s.id)).toEqual(["previous-year", "project"]);
+    const added = session.edit({ kind: "sourceAdd", source: holiday }, SCHOOL);
+    expect(added.meta.sources.map((s) => s.id)).toEqual(["previous-year", "project", "school"]);
+    // The holiday frees a working day: leave on it costs nothing.
+    expect(session.apply([{ day: june(16), take: 480 }]).result.totals.planned).toBe(added.result.totals.planned);
+    const replaced = session.edit(
+      { kind: "sourceReplace", id: "previous-year", plan: { id: "7005d0ea-dbdf-48e9-a000-d7a22608ca76", name: PREVIOUS, revision: 10 }, entries: [] },
+      PREVIOUS,
+    );
+    expect(replaced.meta.sources.map((s) => s.id)).toEqual(["previous-year", "project", "school"]);
+    expect(session.edit({ kind: "sourceRemove", id: "project" }, PROJECT).meta.sources.map((s) => s.id)).toEqual(["previous-year", "school"]);
+    expect(state.meta.allowance).toBe(30 * 480);
+  });
+
+  it("undoes and redoes across settings, leave and a source add, with the labels", () => {
+    const { session, state } = opened();
+    const settings = session.edit({ kind: "settings", allowance: 25 * 480 }, NONE);
+    expect(settings).toMatchObject({ canUndo: true, canRedo: false, changed: true });
+    const leave = session.apply([{ day: june(14), take: 480 }]);
+    const added = session.edit({ kind: "sourceAdd", source: holiday }, SCHOOL);
+    const undone = [session.undo(), session.undo(), session.undo()];
+    expect(undone.map((u) => u.step)).toEqual([{ kind: "sourceAdd", name: SCHOOL }, { kind: "leave" }, { kind: "settings" }]);
+    expect(undone.map((u) => u.state.changed)).toEqual([true, true, false]);
+    expect(undone[0]?.state.meta.sources).toHaveLength(2);
+    expect(undone[0]?.state.result.totals.planned).toBe(leave.result.totals.planned);
+    expect(undone[1]?.state.result.totals.planned).toBe(settings.result.totals.planned);
+    expect(undone[1]?.state.meta.allowance).toBe(25 * 480);
+    expect(undone[2]?.state).toMatchObject({ canUndo: false, canRedo: true, changed: false });
+    expect(undone[2]?.state.meta.allowance).toBe(30 * 480);
+    expect(undone[2]?.state.result.totals).toEqual(state.result.totals);
+    const redone = [session.redo(), session.redo(), session.redo()];
+    expect(redone.map((r) => r.step)).toEqual([{ kind: "settings" }, { kind: "leave" }, { kind: "sourceAdd", name: SCHOOL }]);
+    expect(redone.map((r) => r.state.changed)).toEqual([true, true, true]);
+    expect(redone[2]?.state).toMatchObject({ canUndo: true, canRedo: false, changed: true });
+    expect(redone[2]?.state.result.totals).toEqual(added.result.totals);
+    expect(redone[2]?.state.meta).toEqual(added.meta);
+  });
+
+  it("answers the current step's label when there is nothing to undo or redo", () => {
+    const { session } = opened();
+    expect(session.undo().step).toEqual({ kind: "opened" });
+    session.apply([{ day: june(14), take: 480 }]);
+    expect(session.redo().step).toEqual({ kind: "leave" });
+  });
+
+  it("is unchanged when the settings return to the saved values", () => {
+    const { session } = opened();
+    expect(session.edit({ kind: "settings", allowance: 25 * 480 }, NONE).changed).toBe(true);
+    expect(session.edit({ kind: "settings", allowance: 30 * 480 }, NONE)).toMatchObject({ changed: false, canUndo: true });
+    // A new contract with the same written form is the same.
+    expect(session.edit({ kind: "settings", minUnit: 480 }, NONE).changed).toBe(true);
+    expect(session.edit({ kind: "settings", minUnit: 240 }, NONE).changed).toBe(false);
+    session.undo();
+    session.undo();
+    expect(session.undo().state.changed).toBe(true);
+    expect(session.undo().state).toMatchObject({ changed: false, canUndo: false });
+  });
+
+  it("merges two renames of one source into one step, but not a rename of another", () => {
+    const { session } = opened();
+    session.edit({ kind: "sourceRename", id: "project", name: "Release" }, PROJECT);
+    session.edit({ kind: "sourceRename", id: "project", name: "Release 4" }, { de: "Release", en: "Release" });
+    session.edit({ kind: "sourceRename", id: "previous-year", name: "2026" }, PREVIOUS);
+    const first = session.undo();
+    expect(first.step).toEqual({ kind: "sourceRename", name: PREVIOUS });
+    expect(first.state.meta.sources.map((s) => s.name)).toEqual(["Release 4", PREVIOUS]);
+    const second = session.undo();
+    // The merged step keeps the old name from the first rename.
+    expect(second.step).toEqual({ kind: "sourceRename", name: PROJECT });
+    expect(second.state).toMatchObject({ canUndo: false, changed: false });
+    expect(second.state.meta.sources[0]?.name).toEqual(PROJECT);
+  });
+
+  it("merges colour edits of one source, but not across an undo", () => {
+    const { session } = opened();
+    session.edit({ kind: "sourceColor", id: "project", color: { slot: "accent-4" } }, PROJECT);
+    session.edit({ kind: "sourceColor", id: "project", color: { slot: "accent-5" } }, PROJECT);
+    expect(session.undo().state.canUndo).toBe(false);
+    session.redo();
+    session.edit({ kind: "sourceColor", id: "project", color: { slot: "accent-6" } }, PROJECT);
+    const undone = session.undo();
+    expect(undone.state.meta.sources[0]?.color).toEqual({ slot: "accent-5" });
+    expect(undone.state.canUndo).toBe(true);
+  });
+
+  it("doesn't merge a rename across a save", () => {
+    const session = new Session();
+    openPlan(session, example, false);
+    session.edit({ kind: "sourceRename", id: "project", name: "Release" }, PROJECT);
+    expect(session.saved(session.save("same").token).changed).toBe(false);
+    const renamed = session.edit({ kind: "sourceRename", id: "project", name: "Release 4" }, { de: "Release", en: "Release" });
+    expect(renamed.changed).toBe(true);
+    const undone = session.undo();
+    expect(undone.step).toEqual({ kind: "sourceRename", name: { de: "Release", en: "Release" } });
+    expect(undone.state).toMatchObject({ canUndo: true, changed: false });
+    expect(undone.state.meta.sources[0]?.name).toBe("Release");
+  });
+
+  it("reuses the computed result for a colour or visibility edit", () => {
+    const { session, state } = opened();
+    const coloured = session.edit({ kind: "sourceColor", id: "project", color: { slot: "accent-4" } }, PROJECT);
+    expect(coloured.result).toBe(state.result);
+    const hidden = session.edit({ kind: "sourceVisible", id: "previous-year", visible: false }, PREVIOUS);
+    expect(hidden.result).toBe(state.result);
+    expect(session.undo().state.result).toBe(state.result);
+    expect(session.edit({ kind: "sourceAdd", source: holiday }, SCHOOL).result).not.toBe(state.result);
+  });
+
+  it("adds no step for an edit that changes nothing", () => {
+    const { session, state } = opened();
+    const nothing = [
+      session.edit({ kind: "sourceMove", id: "project", to: 0 }, PROJECT),
+      session.edit({ kind: "sourceColor", id: "project", color: state.meta.sources[0]!.color }, PROJECT),
+      session.edit({ kind: "sourceVisible", id: "project", visible: true }, PROJECT),
+      session.edit({ kind: "settings" }, NONE),
+      session.edit({ kind: "settings", allowance: state.meta.allowance, minUnit: state.meta.minUnit, range: state.meta.period }, NONE),
+    ];
+    for (const after of nothing) expect(after).toMatchObject({ canUndo: false, canRedo: false, changed: false });
+    expect(session.undo().step).toEqual({ kind: "opened" });
+  });
+
+  it("adds no step for a rename to the current name, and drops a merged rename back to the name before it", () => {
+    const { session } = opened();
+    session.edit({ kind: "sourceRename", id: "project", name: "A" }, PROJECT);
+    const same = session.edit({ kind: "sourceRename", id: "project", name: "A" }, { de: "A", en: "A" });
+    expect(same).toMatchObject({ canUndo: true, canRedo: false, changed: true });
+    session.apply([{ day: june(14), take: 480 }]);
+    session.edit({ kind: "sourceRename", id: "project", name: "B" }, { de: "A", en: "A" });
+    const back = session.edit({ kind: "sourceRename", id: "project", name: "A" }, { de: "B", en: "B" });
+    expect(back).toMatchObject({ canUndo: true, canRedo: false, changed: true });
+    expect(back.meta.sources[0]?.name).toBe("A");
+    // The renames to B and back are gone: the steps are the opened file, the rename to A and the leave change.
+    expect(session.undo().step).toEqual({ kind: "leave" });
+    expect(session.undo().step).toEqual({ kind: "sourceRename", name: PROJECT });
+    expect(session.undo().state).toMatchObject({ canUndo: false, changed: false });
+  });
+
+  it("drops a merged colour edit that returns to the colour before it", () => {
+    const { session, state } = opened();
+    session.edit({ kind: "sourceColor", id: "project", color: { slot: "accent-4" } }, PROJECT);
+    const back = session.edit({ kind: "sourceColor", id: "project", color: state.meta.sources[0]!.color }, PROJECT);
+    expect(back).toMatchObject({ canUndo: false, canRedo: false, changed: false });
+    expect(back.meta.sources[0]?.color).toEqual(state.meta.sources[0]?.color);
+    // The next colour edit is a step of its own.
+    session.edit({ kind: "sourceColor", id: "project", color: { slot: "accent-5" } }, PROJECT);
+    expect(session.undo().state).toMatchObject({ canUndo: false, changed: false });
+  });
+
+  it("leaves the plan as it was when an edit is refused", () => {
+    const { session } = opened();
+    const before = session.apply([{ day: june(14), take: 480 }]);
+    expect(() => session.edit({ kind: "sourceRename", id: "nope", name: "X" }, NONE)).toThrow(EditError);
+    expect(() => session.edit({ kind: "settings", allowance: -1 }, NONE)).toThrow(EditError);
+    const after = session.apply([]);
+    expect(after).toMatchObject({ canUndo: true, canRedo: false, changed: true });
+    expect(after.result).toBe(before.result);
+    expect(after.meta).toBe(before.meta);
+    expect(session.undo().step).toEqual({ kind: "leave" });
+  });
+
+  it("builds the input again only when the terms or the sources change", () => {
+    const { session } = opened();
+    const start = inputBuilds.count;
+    session.apply([{ day: june(14), take: 480 }]);
+    session.undo();
+    session.redo();
+    expect(inputBuilds.count).toBe(start);
+    session.edit({ kind: "settings", allowance: 25 * 480 }, NONE);
+    expect(inputBuilds.count).toBe(start + 1);
+    session.apply([{ day: june(15), take: 480 }]);
+    expect(inputBuilds.count).toBe(start + 1);
+    session.undo();
+    expect(inputBuilds.count).toBe(start + 1);
+    session.undo();
+    expect(inputBuilds.count).toBe(start + 2);
+  });
+
+  it("save after a settings edit writes it, and the save is the new baseline", () => {
+    const session = new Session();
+    openPlan(session, planFile({}, { revision: 4 }), false);
+    session.edit({ kind: "settings", allowance: 25 * 480 }, NONE);
+    const written = session.save("same");
+    expect((JSON.parse(written.text) as { plan: { allowance: string } }).plan.allowance).toBe("25");
+    expect(written.revision).toBe(5);
+    expect(session.saved(written.token)).toMatchObject({ changed: false, revision: 5 });
+    expect(session.undo().state.changed).toBe(true);
+    expect(session.redo().state.changed).toBe(false);
+    session.edit({ kind: "settings", allowance: 20 * 480 }, NONE);
+    const again = session.save("same");
+    expect(again.revision).toBe(6);
+    expect(planOf(again.text)).toMatchObject({ id: "test-plan", revision: 6, plan: { allowance: 20 * 480 } });
+  });
+
+  it("next builds from the edited plan without a save", () => {
+    const { session } = opened();
+    const week = { mon: 240, tue: 480, wed: 480, thu: 480, fri: 480, sat: 0, sun: 0 };
+    session.edit({ kind: "settings", week, allowance: 25 * 480 }, NONE);
+    session.edit({ kind: "sourceAdd", source: holiday }, SCHOOL);
+    session.apply([{ day: june(14), take: 480 }]);
+    const file = planOf(session.next({ ...NEXT, allowance: session.apply([]).meta.allowance }, true).text);
+    expect(file.plan.allowance).toBe(25 * 480);
+    expect(file.contract.week).toEqual([{ from: dayFromYmd(2027, 1, 1), required: week }]);
+    expect(file.sources.map((s) => s.id)).toEqual(["project", "previous-year", "school", "previous-plan"]);
+    const included = file.sources.at(-1);
+    if (included?.type !== "otherPlan") throw new Error("No source of leave from another plan");
+    expect(included.plan.id).toBe(planOf(example).id);
+    expect(included.entries.some((entry) => "date" in entry && entry.date === june(14))).toBe(true);
+  });
+
+  it("keeps at most 200 undo steps with mixed steps", () => {
+    const { session } = opened();
+    for (let i = 0; i < 201; i++) {
+      if (i % 2 === 0) session.apply([{ day: june(14), take: i % 4 === 0 ? 480 : 0 }]);
+      else session.edit({ kind: "settings", allowance: (20 + (i % 3)) * 480 }, NONE);
+    }
+    let undone = 0;
+    while (session.undo().state.canUndo) undone++;
+    expect(undone + 1).toBe(200);
+    // The oldest step, the opened file, is gone: the floor is the first step kept, a leave change of 14 June.
+    const floor = session.undo();
+    expect(floor.step).toEqual({ kind: "leave" });
+    expect(floor.state).toMatchObject({ canUndo: false, changed: true });
+  });
+
+  it("respond answers undo and redo with the state and the step's label", () => {
+    const { session } = opened();
+    session.edit({ kind: "settings", allowance: 25 * 480 }, NONE);
+    expect(respond(session, { id: 1, type: "undo" })).toMatchObject({
+      id: 1,
+      type: "state",
+      state: { canUndo: false, meta: { allowance: 30 * 480 } },
+      step: { kind: "settings" },
+    });
+    expect(respond(session, { id: 2, type: "redo" })).toMatchObject({
+      id: 2,
+      type: "state",
+      state: { canRedo: false, meta: { allowance: 25 * 480 } },
+      step: { kind: "settings" },
+    });
+    // The other state answers carry no label.
+    expect(respond(session, { id: 3, type: "apply", changes: [] })).not.toHaveProperty("step");
+  });
+
+  it("respond answers an edit with the state, and a refused edit with failed and its reason", () => {
+    const { session } = opened();
+    expect(respond(session, { id: 1, type: "edit", edit: { kind: "sourceRename", id: "project", name: "Release" }, names: PROJECT })).toMatchObject({
+      id: 1,
+      type: "state",
+      state: { canUndo: true, meta: { sources: [{ id: "project", name: "Release" }, { id: "previous-year" }] } },
+    });
+    const refused = respond(session, { id: 2, type: "edit", edit: { kind: "sourceRemove", id: "nowhere" }, names: NONE });
+    expect(refused).toMatchObject({ id: 2, type: "failed", edit: "unknownSource" });
+    expect(refused).not.toHaveProperty("reason");
+    // The refused edit left the plan as it was: one undo goes back to the opened file.
+    expect(session.undo().step).toEqual({ kind: "sourceRename", name: PROJECT });
+    expect(session.undo().state.canUndo).toBe(false);
+  });
+});
+
+describe("terms", () => {
+  it("the example's meta carries its region and its week as stored", () => {
+    expect(openPlan(new Session(), example, true).meta.terms).toEqual({
+      country: "DE",
+      state: "BY",
+      options: { assumption: true, augsburg: false },
+      week: [{ from: dayFromYmd(2026, 1, 1), required: { mon: 480, tue: 480, wed: 480, thu: 480, fri: 480, sat: 0, sun: 0 } }],
+    });
+  });
+
+  it("a plan from a rule set with two week entries carries both", () => {
+    const twoWeeks = ruleSetText.replace(
+      '"week": [',
+      '"week": [{ "from": "2025-01-01", "required": { "mon": "1", "tue": "1", "wed": "1", "thu": "1", "fri": "1/2", "sat": "0", "sun": "0" } }, ',
+    );
+    expect(twoWeeks).not.toBe(ruleSetText);
+    const session = new Session();
+    expect(session.open(twoWeeks, false).kind).toBe("ruleSet");
+    const opened = session.plan(PERSONAL);
+    if (opened.kind !== "plan") throw new Error("Not opened as a plan");
+    const full = { mon: 480, tue: 480, wed: 480, thu: 480, fri: 480, sat: 0, sun: 0 };
+    // The built plan stores only the local rules set to true.
+    expect(opened.state.meta.terms).toEqual({
+      country: "DE",
+      state: "BY",
+      options: { assumption: true },
+      week: [
+        { from: dayFromYmd(2025, 1, 1), required: { ...full, fri: 240 } },
+        { from: dayFromYmd(2026, 1, 1), required: full },
+      ],
+    });
+    expect(clone(opened.state.meta)).toEqual(opened.state.meta);
+  });
+
+  it("an open plan's session answers setupData as New's does", () => {
+    const session = new Session();
+    openPlan(session, example, true);
+    expect(session.setupData()).toEqual(new Session().setupData());
+    expect(respond(session, { id: 1, type: "setupData" })).toEqual({ id: 1, type: "setupData", data: new Session().setupData() });
+  });
+});
+
+describe("settingsCheck", () => {
+  const opened = () => {
+    const session = new Session();
+    const state = openPlan(session, example, true);
+    return { session, state };
+  };
+  const firstHalf = { from: { year: 2027, month: 1 }, to: { year: 2027, month: 6 } };
+
+  it("counts the leave days a shorter period leaves outside, as the counting reports them", () => {
+    const { session } = opened();
+    const days = planOf(example).plan.days;
+    const expected = days.filter((d) => d.day > dayFromYmd(2027, 6, 30)).length;
+    expect(expected).toBeGreaterThan(0);
+    expect(expected).toBeLessThan(days.length);
+    expect(session.settingsCheck({ kind: "settings", range: firstHalf })).toEqual({ outside: expected, offUnit: [], offUnitCount: 0, freeDays: 0 });
+    // The same days the counting reports once the edit is made.
+    const edited = session.edit({ kind: "settings", range: firstHalf }, { de: "", en: "" });
+    expect(edited.result.problems.filter((p) => p.code === "leaveOutsidePeriod")).toHaveLength(expected);
+  });
+
+  it("counts only the leave days the changed period moves out, not those already outside", () => {
+    const { session } = opened();
+    // The example's August leave lies outside January to June once this edit is made.
+    session.edit({ kind: "settings", range: firstHalf }, { de: "", en: "" });
+    const days = planOf(example).plan.days;
+    const april = dayFromYmd(2027, 4, 1);
+    const june30 = dayFromYmd(2027, 6, 30);
+    const movedOut = days.filter((d) => d.day >= april && d.day <= june30).length;
+    expect(movedOut).toBeGreaterThan(0);
+    const firstQuarter = { from: { year: 2027, month: 1 }, to: { year: 2027, month: 3 } };
+    expect(session.settingsCheck({ kind: "settings", range: firstQuarter })).toEqual({ outside: movedOut, offUnit: [], offUnitCount: 0, freeDays: 0 });
+    // A longer period that still leaves August out moves nothing out.
+    const toJuly = { from: { year: 2027, month: 1 }, to: { year: 2027, month: 7 } };
+    expect(session.settingsCheck({ kind: "settings", range: toJuly })).toEqual({ outside: 0, offUnit: [], offUnitCount: 0, freeDays: 0 });
+  });
+
+  it("lists the first four leave days a coarser unit doesn't fit, and counts them all", () => {
+    const { session } = opened();
+    const halves = [june(14), june(15), june(16), june(17), june(18)].map((day) => ({ day, take: 240 }));
+    // Given in reverse, so the answer's order comes from the session.
+    session.apply(halves.toReversed());
+    expect(session.settingsCheck({ kind: "settings", minUnit: 480 })).toEqual({
+      outside: 0,
+      offUnit: [june(14), june(15), june(16), june(17)],
+      offUnitCount: 5,
+      freeDays: 0,
+    });
+    expect(session.settingsCheck({ kind: "settings", minUnit: 240 })).toEqual({ outside: 0, offUnit: [], offUnitCount: 0, freeDays: 0 });
+  });
+
+  it("counts the leave days a free Friday turns into problems", () => {
+    const { session, state } = opened();
+    const before = new Set(state.result.problems.map((p) => p.day));
+    const fridays = planOf(example).plan.days.filter((d) => weekdayOf(d.day) === "fri" && !before.has(d.day)).length;
+    expect(fridays).toBeGreaterThan(0);
+    const full = { mon: 480, tue: 480, wed: 480, thu: 480, fri: 480, sat: 0, sun: 0 };
+    expect(session.settingsCheck({ kind: "settings", week: { ...full, fri: 0 } })).toEqual({ outside: 0, offUnit: [], offUnitCount: 0, freeDays: fridays });
+    // The same days the counting reports once the edit is made.
+    const edited = session.edit({ kind: "settings", week: { ...full, fri: 0 } }, { de: "", en: "" });
+    const now = edited.result.problems.filter((p) => (p.code === "leaveWithoutRequiredWork" || p.code === "leaveOnFreeTime") && !before.has(p.day));
+    expect(now).toHaveLength(fridays);
+  });
+
+  it("counts the leave days a state's holiday turns into problems", () => {
+    const { session } = opened();
+    // Buß- und Bettag, a holiday in Saxony only, on a Wednesday.
+    session.apply([{ day: dayFromYmd(2027, 11, 17), take: 480 }]);
+    expect(session.settingsCheck({ kind: "settings", state: "SN", options: {} })).toMatchObject({ freeDays: 1 });
+    expect(session.settingsCheck({ kind: "settings", state: "BY", options: { assumption: true } })).toMatchObject({ freeDays: 0 });
+  });
+
+  it("answers zeros for an edit without a period, a unit, a week, a state or local rules", () => {
+    const { session } = opened();
+    session.apply([{ day: june(14), take: 240 }]);
+    expect(session.settingsCheck({ kind: "settings", allowance: 20 * 480, name: "Neu" })).toEqual({ outside: 0, offUnit: [], offUnitCount: 0, freeDays: 0 });
+  });
+
+  it("changes neither the plan nor its history", () => {
+    const { session, state } = opened();
+    session.settingsCheck({ kind: "settings", range: firstHalf, minUnit: 480 });
+    const after = session.apply([]);
+    expect(after).toMatchObject({ canUndo: false, canRedo: false, changed: false });
+    expect(after.meta).toBe(state.meta);
+    expect(after.result).toBe(state.result);
+  });
+
+  it("respond answers settingsCheck, and a refused edit with failed and its reason", () => {
+    const { session } = opened();
+    expect(respond(session, { id: 1, type: "settingsCheck", edit: { kind: "settings", range: firstHalf } })).toMatchObject({
+      id: 1,
+      type: "settingsCheck",
+      offUnit: [],
+      offUnitCount: 0,
+    });
+    const refused = respond(session, { id: 2, type: "settingsCheck", edit: { kind: "settings", minUnit: 7 } });
+    expect(refused).toMatchObject({ id: 2, type: "failed", edit: "minUnit" });
+    expect(refused).not.toHaveProperty("reason");
+    expect(session.apply([]).canUndo).toBe(false);
+  });
+});
+
+describe("iCal", () => {
+  const kmk = readFileSync("tests/import/ical/fixtures/kmk.ics", "utf8");
+  const READ = { zone: "Europe/Berlin", halves: DEFAULT_HALVES } as const;
+  const FERIEN = { de: "Ferien Bayern", en: "Bavarian school holidays" };
+  const SETUP_HOLIDAY = { type: "holiday", name: "Ferien Bayern", color: { slot: "accent-2" } } as const;
+  const d = (y: number, m: number, day: number): number => dayFromYmd(y, m, day);
+  const opened = () => {
+    const session = new Session();
+    const state = openPlan(session, example, true);
+    return { session, state };
+  };
+  const calendar = (...lines: string[]): string => ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//restlos//tests//EN", ...lines, "END:VCALENDAR", ""].join("\r\n");
+  let uid = 0;
+  const event = (...lines: string[]): string[] => ["BEGIN:VEVENT", `UID:session-${String(++uid)}`, "DTSTAMP:20261120T000000Z", ...lines, "END:VEVENT"];
+
+  it("reads a file with the plan period, then reads the kept text again with another window", () => {
+    const { session } = opened();
+    const read = session.icsRead({ text: kmk, ...READ });
+    expect(read).toMatchObject({ ok: true, calendarName: "Ferien Bayern 2026/2027", skipped: [] });
+    if (!read.ok) throw new Error("refused");
+    expect(read.groups.map((group) => group.name)).toEqual([
+      "Herbstferien Bayern",
+      "Buß- und Bettag Bayern",
+      "Weihnachtsferien Bayern",
+      "Frühjahrsferien Bayern",
+      "Osterferien Bayern",
+      "Pfingstferien Bayern",
+      "Sommerferien Bayern",
+    ]);
+    // The page's view of a group: no spans or repeats.
+    expect(read.groups[0]).toEqual({
+      name: "Herbstferien Bayern",
+      count: 1,
+      first: d(2026, 11, 2),
+      last: d(2026, 11, 6),
+      timed: false,
+      expanded: false,
+      suggested: "full",
+      repeats: false,
+    });
+    const again = session.icsRead({ ...READ, from: { year: 2027, month: 1 } });
+    if (!again.ok) throw new Error("refused");
+    expect(again.groups.map((group) => group.name)).toEqual([
+      "Weihnachtsferien Bayern",
+      "Frühjahrsferien Bayern",
+      "Osterferien Bayern",
+      "Pfingstferien Bayern",
+      "Sommerferien Bayern",
+    ]);
+    expect(again.skipped).toEqual([
+      { reason: "outsideWindow", name: "Buß- und Bettag Bayern", count: 1 },
+      { reason: "outsideWindow", name: "Herbstferien Bayern", count: 1 },
+    ]);
+  });
+
+  it("answers a refusal, and a read without a kept text with failed", () => {
+    const { session } = opened();
+    expect(respond(session, { id: 1, type: "icsRead", ...READ })).toMatchObject({ id: 1, type: "failed" });
+    const refused = respond(session, { id: 2, type: "icsRead", text: "not a calendar", ...READ });
+    expect(refused).toEqual({ id: 2, type: "icsRefused", refusal: "notIcs" });
+    // The refused text is not kept: a read without text has nothing to read, and nothing can be added.
+    expect(respond(session, { id: 3, type: "icsRead", ...READ })).toMatchObject({ id: 3, type: "failed" });
+    expect(respond(session, { id: 4, type: "icsAdd", choices: [{ name: "x", extent: "full" }], setup: SETUP_HOLIDAY, names: FERIEN })).toMatchObject({
+      id: 4,
+      type: "failed",
+    });
+    const read = respond(session, { id: 5, type: "icsRead", text: kmk, ...READ });
+    expect(read).toMatchObject({ id: 5, type: "icsRead", calendarName: "Ferien Bayern 2026/2027", skipped: [] });
+    expect(clone(read)).toEqual(read);
+  });
+
+  it("drops a good read when a first read with text is refused", () => {
+    const { session } = opened();
+    session.icsRead({ text: kmk, ...READ });
+    expect(session.icsRead({ text: "not a calendar", ...READ })).toEqual({ ok: false, refusal: "notIcs" });
+    expect(respond(session, { id: 1, type: "icsRead", ...READ })).toMatchObject({ id: 1, type: "failed" });
+    expect(respond(session, { id: 2, type: "icsAdd", choices: [{ name: "Sommerferien Bayern", extent: "full" }], setup: SETUP_HOLIDAY, names: FERIEN })).toMatchObject({
+      id: 2,
+      type: "failed",
+    });
+  });
+
+  it("keeps the last good read and its text when a re-read without text is refused", { timeout: 30_000 }, () => {
+    const { session } = opened();
+    // A daily series of more days than a source may hold: a month of it reads, the whole of it is refused.
+    const text = calendar(...event("SUMMARY:Täglich", "DTSTART;VALUE=DATE:20000101", `RRULE:FREQ=DAILY;COUNT=${String(LIMITS.sourceDays + 1)}`));
+    const march = { year: 2027, month: 3 } as const;
+    const first = session.icsRead({ text, ...READ, from: march, to: march });
+    if (!first.ok) throw new Error(first.refusal);
+    expect(first.groups.map(({ name, first, last }) => [name, first, last])).toEqual([["Täglich", d(2027, 3, 1), d(2027, 3, 31)]]);
+    const wide = respond(session, { id: 1, type: "icsRead", ...READ, from: { year: 1583, month: 1 }, to: { year: 9999, month: 12 } });
+    expect(wide).toEqual({ id: 1, type: "icsRefused", refusal: "tooManyEvents" });
+    // The add builds from the last good read, of March.
+    const added = session.icsAdd([{ name: "Täglich", extent: "full" }], { type: "info", name: "Täglich", color: { slot: "accent-3" } }, FERIEN);
+    expect(added.meta.sources.at(-1)).toMatchObject({ id: "täglich", type: "info" });
+    // The kept text is the good read's: a re-read of it with the plan's window reads again.
+    const again = session.icsRead({ ...READ });
+    if (!again.ok) throw new Error(again.refusal);
+    expect(again.groups.map(({ name, first, last }) => [name, first, last])).toEqual([["Täglich", d(2026, 11, 2), d(2028, 2, 29)]]);
+  });
+
+  it("reads before a plan is open as failed", () => {
+    expect(respond(new Session(), { id: 1, type: "icsRead", text: kmk, ...READ })).toMatchObject({ id: 1, type: "failed" });
+  });
+
+  it("gives a group the times of its first timed event that suggests nothing, spans before repeats", () => {
+    const { session } = opened();
+    const text = calendar(
+      ...event("SUMMARY:Termin", "DTSTART:20270312T090000", "DTEND:20270312T110000"),
+      ...event("SUMMARY:Termin", "DTSTART:20270320T110000", "DTEND:20270320T130000"),
+      ...event("SUMMARY:Termin", "DTSTART:20270310T100000", "DTEND:20270310T140000"),
+      ...event("SUMMARY:Termin", "DTSTART:20270305T150000", "DTEND:20270305T160000"),
+      ...event("SUMMARY:Kurs", "DTSTART:20270302T103000", "DTEND:20270302T130000", "RRULE:FREQ=WEEKLY;UNTIL=20270330T235959"),
+      ...event("SUMMARY:Morgens", "DTSTART:20270301T080000", "DTEND:20270301T110000"),
+      ...event("SUMMARY:Ganztags", "DTSTART;VALUE=DATE:20270301"),
+      ...event("SUMMARY:Punkt", "DTSTART:20270315T100000", "DTEND:20270315T100000"),
+    );
+    const raw = readIcs(text, { ...READ, range: { from: { year: 2027, month: 1 }, to: { year: 2027, month: 12 } } });
+    if (!raw.ok) throw new Error("refused");
+    // The course is a simple repeat, so its times come from the repeat.
+    expect(raw.groups.find((group) => group.name === "Kurs")?.repeats).toHaveLength(1);
+    const read = session.icsRead({ text, ...READ });
+    if (!read.ok) throw new Error("refused");
+    const view = (name: string) => read.groups.find((group) => group.name === name);
+    expect(view("Termin")).toMatchObject({ timed: true, offHalf: { from: 600, to: 840 } });
+    expect(view("Termin")).not.toHaveProperty("suggested");
+    expect(view("Kurs")).toMatchObject({ timed: true, offHalf: { from: 630, to: 780 } });
+    expect(view("Morgens")).toMatchObject({ timed: true, suggested: "start" });
+    expect(view("Morgens")).not.toHaveProperty("offHalf");
+    expect(view("Ganztags")).not.toHaveProperty("offHalf");
+    // `times`: the first timed event's, whatever it suggests; `repeats`: a simple or an expanded repeat.
+    expect(view("Termin")).toMatchObject({ times: { from: 900, to: 960 }, repeats: false });
+    expect(view("Kurs")).toMatchObject({ times: { from: 630, to: 780 }, repeats: true });
+    expect(view("Morgens")).toMatchObject({ times: { from: 480, to: 660 }, repeats: false });
+    expect(view("Ganztags")).toMatchObject({ repeats: false });
+    expect(view("Ganztags")).not.toHaveProperty("times");
+    // A timed event of no length has no times.
+    expect(view("Punkt")).toMatchObject({ timed: true, repeats: false });
+    expect(view("Punkt")).not.toHaveProperty("times");
+  });
+
+  it("gives the Outlook fixture's groups their times and no repeats", () => {
+    const { session } = opened();
+    const read = session.icsRead({ text: readFileSync("tests/import/ical/fixtures/outlook.ics", "utf8"), ...READ });
+    if (!read.ok) throw new Error(read.refusal);
+    expect(read.groups).toEqual([
+      { name: "Teamtag", count: 2, first: d(2027, 7, 5), last: d(2027, 11, 8), timed: true, expanded: false, suggested: "full", times: { from: 480, to: 990 }, repeats: false },
+      { name: "Betriebsferien", count: 1, first: d(2027, 12, 24), last: d(2027, 12, 26), timed: false, expanded: false, suggested: "full", repeats: false },
+    ]);
+  });
+
+  it("gives an expanded repeat repeats", () => {
+    const { session } = opened();
+    // 23:30 UTC is 00:30 the next day in Berlin, so the days are not those of the rule: expanded.
+    const read = session.icsRead({ text: calendar(...event("SUMMARY:Nachts", "DTSTART:20270301T233000Z", "DTEND:20270302T000000Z", "RRULE:FREQ=WEEKLY;COUNT=2")), ...READ });
+    if (!read.ok) throw new Error(read.refusal);
+    expect(read.groups[0]).toMatchObject({ expanded: true, repeats: true, times: { from: 30, to: 60 } });
+  });
+
+  it("adds the chosen groups as one source in one undo step, and undo removes it", () => {
+    const { session, state } = opened();
+    session.icsRead({ text: kmk, ...READ });
+    const choices = [
+      { name: "Pfingstferien Bayern", extent: "full" },
+      { name: "Buß- und Bettag Bayern", extent: "start" },
+    ] as const;
+    const added = session.icsAdd(choices, SETUP_HOLIDAY, FERIEN);
+    expect(added.meta.sources.map((s) => s.id)).toEqual(["project", "previous-year", "ferien-bayern"]);
+    expect(added.meta.sources[2]).toEqual({ id: "ferien-bayern", name: "Ferien Bayern", type: "holiday", color: { slot: "accent-2" }, visible: true });
+    expect(added).toMatchObject({ canUndo: true, canRedo: false, changed: true });
+    // The holidays free working days: the plan's leave on Friday 28 May, a day of the Whitsun holidays, costs nothing.
+    const may28 = d(2027, 5, 28);
+    const costOn = (result: typeof state.result) => result.days.find((day) => day.day === may28)?.evaluation.cost;
+    expect(costOn(state.result)).toBe(480);
+    expect(costOn(added.result)).toBe(0);
+    expect(added.result.totals.planned).toBe(state.result.totals.planned - 480);
+    const undone = session.undo();
+    expect(undone.step).toEqual({ kind: "sourceAdd", name: FERIEN });
+    expect(undone.state.meta.sources.map((s) => s.id)).toEqual(["project", "previous-year"]);
+    expect(undone.state).toMatchObject({ canUndo: false, canRedo: true });
+    // The kept read serves another add; a taken id gets a free one.
+    session.redo();
+    const twice = respond(session, { id: 1, type: "icsAdd", choices: [{ name: "Sommerferien Bayern", extent: "full" }], setup: SETUP_HOLIDAY, names: FERIEN });
+    expect(twice).toMatchObject({ id: 1, type: "state" });
+    if (twice.type !== "state") throw new Error(twice.type);
+    expect(twice.state.meta.sources.map((s) => s.id)).toEqual(["project", "previous-year", "ferien-bayern", "ferien-bayern-2"]);
+  });
+
+  it("adds to the current step after an undo and after a save", () => {
+    const { session } = opened();
+    session.icsRead({ text: kmk, ...READ });
+    session.edit({ kind: "settings", allowance: 25 * 480 }, { de: "", en: "" });
+    session.undo();
+    const choice = [{ name: "Pfingstferien Bayern", extent: "full" }] as const;
+    const afterUndo = session.icsAdd(choice, SETUP_HOLIDAY, FERIEN);
+    // The add replaces the undone settings edit: the allowance stays, nothing can be redone.
+    expect(afterUndo).toMatchObject({ canUndo: true, canRedo: false, meta: { allowance: 30 * 480 } });
+    expect(afterUndo.meta.sources.map((s) => s.id)).toEqual(["project", "previous-year", "ferien-bayern"]);
+    expect(session.undo().state.meta.sources.map((s) => s.id)).toEqual(["project", "previous-year"]);
+    expect(session.redo().step).toEqual({ kind: "sourceAdd", name: FERIEN });
+
+    session.saved(session.save("same").token);
+    expect(session.apply([]).changed).toBe(false);
+    const afterSave = session.icsAdd([{ name: "Sommerferien Bayern", extent: "full" }], SETUP_HOLIDAY, FERIEN);
+    expect(afterSave).toMatchObject({ changed: true, canRedo: false });
+    expect(afterSave.meta.sources.map((s) => s.id)).toEqual(["project", "previous-year", "ferien-bayern", "ferien-bayern-2"]);
+    const undone = session.undo();
+    expect(undone.step).toEqual({ kind: "sourceAdd", name: FERIEN });
+    expect(undone.state).toMatchObject({ changed: false });
+    expect(undone.state.meta.sources.map((s) => s.id)).toEqual(["project", "previous-year", "ferien-bayern"]);
+  });
+
+  it("derives the id from the name and builds from the last read", () => {
+    const { session } = opened();
+    session.icsRead({ text: kmk, ...READ });
+    session.icsRead({ ...READ, from: { year: 2027, month: 1 } });
+    const choice = [{ name: "Weihnachtsferien Bayern", extent: "full" }] as const;
+    const added = session.icsAdd(choice, { type: "info", name: "  Schul-Ferien (BY) 2027!  ", color: { slot: "accent-3" } }, FERIEN);
+    expect(added.meta.sources.at(-1)).toMatchObject({ id: "schul-ferien-by-2027", type: "info" });
+    // A group left out of the last read can't be chosen.
+    const gone = respond(session, { id: 1, type: "icsAdd", choices: [{ name: "Herbstferien Bayern", extent: "full" }], setup: SETUP_HOLIDAY, names: FERIEN });
+    expect(gone).toMatchObject({ id: 1, type: "failed" });
+    expect(gone).not.toHaveProperty("edit");
+    const symbols = session.icsAdd(choice, { type: "info", name: "!!!", color: { slot: "accent-3" } }, FERIEN);
+    expect(symbols.meta.sources.at(-1)?.id).toBe("calendar");
+  });
+
+  it("answers a refused add with failed and its reason, and the plan stays as it was", () => {
+    const { session, state } = opened();
+    session.icsRead({ text: kmk, ...READ });
+    const refused = respond(session, {
+      id: 1,
+      type: "icsAdd",
+      choices: [{ name: "Sommerferien Bayern", extent: "full" }],
+      setup: { ...SETUP_HOLIDAY, name: "" },
+      names: FERIEN,
+    });
+    expect(refused).toMatchObject({ id: 1, type: "failed", edit: "name" });
+    const after = session.apply([]);
+    expect(after).toMatchObject({ canUndo: false, changed: state.changed });
+    expect(after.meta).toBe(state.meta);
+  });
+
+  it("drops the kept read on an open and a create", () => {
+    const { session } = opened();
+    session.icsRead({ text: kmk, ...READ });
+    openPlan(session, example, true);
+    expect(respond(session, { id: 1, type: "icsRead", ...READ })).toMatchObject({ id: 1, type: "failed" });
+    expect(respond(session, { id: 2, type: "icsAdd", choices: [{ name: "Sommerferien Bayern", extent: "full" }], setup: SETUP_HOLIDAY, names: FERIEN })).toMatchObject({
+      id: 2,
+      type: "failed",
+    });
+    session.icsRead({ text: kmk, ...READ });
+    session.create(SETUP);
+    expect(respond(session, { id: 3, type: "icsRead", ...READ })).toMatchObject({ id: 3, type: "failed" });
+  });
+});
+
+describe("leave from another plan", () => {
+  const muster2027 = readFileSync("examples/plans/muster-ag-2027.urlaub.json", "utf8");
+  const MUSTER_ID = "dacb09ce-a1c4-427c-8633-95857a146af5";
+  const MUSTER_NAME = { de: "Muster AG (Testbeispiel)", en: "Muster AG (test example)" };
+  const LEAVE_2027 = { de: "Urlaub 2027", en: "Leave 2027" };
+  const SETUP_OTHER = { name: "Urlaub 2027", color: { slot: "accent-4" } } as const;
+  const opened = () => {
+    const session = new Session();
+    const state = openPlan(session, example, true);
+    return { session, state };
+  };
+
+  it("reads another plan: its reference, the notices and the days it charged in the plan period", () => {
+    const { session } = opened();
+    const read = respond(session, { id: 1, type: "otherPlanRead", text: muster2027 });
+    // What 2027 charged in the example's period, January to December 2027: 4 Jan, 7 May, 2–13 Aug (10), 24 Dec (two
+    // spans) and 27–31 Dec (5); not 3, 4, 5 and 7 Jan 2028, which lie only in the computation window.
+    expect(read).toEqual({ id: 1, type: "otherPlanRead", plan: { id: MUSTER_ID, name: MUSTER_NAME, revision: 1 }, period: { from: { year: 2027, month: 1 }, to: { year: 2028, month: 1 } }, notices: [], days: 18 });
+    expect(clone(read)).toEqual(read);
+  });
+
+  it("counts only the days inside the plan period", () => {
+    const session = new Session();
+    // A plan for January 2028 alone: 3, 4, 5 and 7 Jan 2028; not December 2027, which its window holds.
+    openPlan(session, writeFile(newPlanFile({ ...SETUP, range: { from: { year: 2028, month: 1 }, to: { year: 2028, month: 1 } } }, "january")), false);
+    expect(session.otherPlanRead(muster2027)).toMatchObject({ ok: true, days: 4 });
+  });
+
+  it("counts no day of a previous plan whose leave lies only in the computation window", () => {
+    const session = new Session();
+    // February to December 2028: the window starts on 3 December 2027 and holds 24 Dec, 27–31 Dec and 3–7 Jan; the
+    // period holds none of them.
+    openPlan(session, writeFile(newPlanFile({ ...SETUP, range: { from: { year: 2028, month: 2 }, to: { year: 2028, month: 12 } } }, "later")), false);
+    expect(session.otherPlanRead(muster2027)).toMatchObject({ ok: true, days: 0 });
+  });
+
+  it("refuses the plan itself, a rule set and a broken file", () => {
+    const { session } = opened();
+    expect(respond(session, { id: 1, type: "otherPlanRead", text: example })).toEqual({ id: 1, type: "otherPlanRefused", refusal: { code: "selfImport" } });
+    expect(respond(session, { id: 2, type: "otherPlanRead", text: "{" })).toMatchObject({ id: 2, type: "otherPlanRefused", refusal: { code: "notJson" } });
+    // A refused read keeps nothing to add.
+    expect(respond(session, { id: 3, type: "otherPlanAdd", setup: SETUP_OTHER, names: LEAVE_2027 })).toMatchObject({ id: 3, type: "failed" });
+  });
+
+  it("reads before a plan is open as failed", () => {
+    expect(respond(new Session(), { id: 1, type: "otherPlanRead", text: muster2027 })).toMatchObject({ id: 1, type: "failed" });
+  });
+
+  it("adds the kept read as one source in one undo step", () => {
+    const { session } = opened();
+    session.otherPlanRead(muster2027);
+    const added = respond(session, { id: 1, type: "otherPlanAdd", setup: SETUP_OTHER, names: LEAVE_2027 });
+    if (added.type !== "state") throw new Error(added.type);
+    expect(added.state.meta.sources.map((s) => s.id)).toEqual(["project", "previous-year", "urlaub-2027"]);
+    expect(added.state.meta.sources[2]).toEqual({ id: "urlaub-2027", name: "Urlaub 2027", type: "otherPlan", color: { slot: "accent-4" }, visible: true });
+    expect(session.undo().step).toEqual({ kind: "sourceAdd", name: LEAVE_2027 });
+    // The written file holds the source in the shape of the file format.
+    session.redo();
+    const written = readFile(session.save("same").text);
+    if (!written.ok) throw new Error(written.refusal.code);
+    const source = written.file.sources.at(-1);
+    expect(source).toMatchObject({ id: "urlaub-2027", type: "otherPlan", name: "Urlaub 2027", color: { slot: "accent-4" }, visible: true, plan: { id: MUSTER_ID, revision: 1 } });
+    if (source?.type !== "otherPlan") throw new Error("not otherPlan");
+    expect(source.entries).toHaveLength(23);
+  });
+
+  it("answers a refused add with failed and its reason", () => {
+    const { session, state } = opened();
+    session.otherPlanRead(muster2027);
+    expect(respond(session, { id: 1, type: "otherPlanAdd", setup: { ...SETUP_OTHER, name: "" }, names: LEAVE_2027 })).toMatchObject({ id: 1, type: "failed", edit: "name" });
+    expect(session.apply([]).meta).toBe(state.meta);
+  });
+
+  it("a second read of an added plan names its source, and the replace keeps the source in one step", () => {
+    const { session } = opened();
+    // The plan was added at revision 3; the file read now has revision 1.
+    session.otherPlanRead(muster2027.replace('"revision": 1', '"revision": 3'));
+    session.otherPlanAdd(SETUP_OTHER, LEAVE_2027);
+    session.edit({ kind: "sourceMove", id: "urlaub-2027", to: 0 }, LEAVE_2027);
+    const again = respond(session, { id: 1, type: "otherPlanRead", text: muster2027 });
+    expect(again).toEqual({
+      id: 1,
+      type: "otherPlanRead",
+      plan: { id: MUSTER_ID, name: MUSTER_NAME, revision: 1 },
+      period: { from: { year: 2027, month: 1 }, to: { year: 2028, month: 1 } },
+      notices: [{ code: "olderRevision", previousRevision: 3 }],
+      days: 18,
+      existing: { id: "urlaub-2027", name: "Urlaub 2027" },
+    });
+    const before = session.apply([]);
+    const replaced = respond(session, { id: 2, type: "otherPlanReplace", source: "urlaub-2027", names: LEAVE_2027 });
+    if (replaced.type !== "state") throw new Error(replaced.type);
+    expect(replaced.state.meta.sources).toEqual(before.meta.sources);
+    const undone = session.undo();
+    expect(undone.step).toEqual({ kind: "sourceReplace", name: LEAVE_2027 });
+    expect(undone.state.meta.sources).toEqual(before.meta.sources);
+    session.redo();
+    const written = readFile(session.save("same").text);
+    if (!written.ok) throw new Error(written.refusal.code);
+    expect(written.file.sources[0]).toMatchObject({ id: "urlaub-2027", name: "Urlaub 2027", color: { slot: "accent-4" }, plan: { id: MUSTER_ID, revision: 1 } });
+  });
+
+  it("names the plan's own source of the plan read", () => {
+    const session = new Session();
+    openPlan(session, readFileSync("examples/plans/muster-ag-2028.urlaub.json", "utf8"), false);
+    expect(session.otherPlanRead(muster2027)).toMatchObject({ ok: true, notices: [], existing: { id: "previous-year", name: LEAVE_2027 } });
+    expect(respond(session, { id: 1, type: "otherPlanReplace", source: "nope", names: LEAVE_2027 })).toMatchObject({ id: 1, type: "failed", edit: "unknownSource" });
+  });
+
+  it("drops the kept read on an open and a create", () => {
+    const { session } = opened();
+    session.otherPlanRead(muster2027);
+    openPlan(session, example, true);
+    expect(respond(session, { id: 1, type: "otherPlanAdd", setup: SETUP_OTHER, names: LEAVE_2027 })).toMatchObject({ id: 1, type: "failed" });
+    session.otherPlanRead(muster2027);
+    session.create(SETUP);
+    expect(respond(session, { id: 2, type: "otherPlanAdd", setup: SETUP_OTHER, names: LEAVE_2027 })).toMatchObject({ id: 2, type: "failed" });
+    expect(respond(session, { id: 3, type: "otherPlanReplace", source: "x", names: LEAVE_2027 })).toMatchObject({ id: 3, type: "failed" });
+  });
+
+  it("drops the kept read on a refused read", () => {
+    const { session } = opened();
+    session.otherPlanRead(muster2027);
+    session.otherPlanRead(example);
+    expect(respond(session, { id: 1, type: "otherPlanAdd", setup: SETUP_OTHER, names: LEAVE_2027 })).toMatchObject({ id: 1, type: "failed" });
   });
 });

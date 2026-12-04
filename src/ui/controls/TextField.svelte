@@ -19,9 +19,13 @@ SPDX-License-Identifier: EUPL-1.2
     width?: "short" | "full";
     /** The `<input>`, for the owner's focus. */
     element?: HTMLInputElement | undefined;
+    /** A key in the field, such as Enter to commit or Escape to restore the text. */
+    onkeydown?: ((event: KeyboardEvent) => void) | undefined;
+    /** The field loses the focus. */
+    onblur?: (() => void) | undefined;
   }
 
-  let { label, value, oninput, inputmode = "text", hint, error, width = "full", element = $bindable() }: Props = $props();
+  let { label, value, oninput, inputmode = "text", hint, error, width = "full", element = $bindable(), onkeydown, onblur }: Props = $props();
 
   const uid = $props.id();
   const describedBy = $derived([hint ? `${uid}-hint` : undefined, error ? `${uid}-error` : undefined].filter(Boolean).join(" ") || undefined);
@@ -41,6 +45,8 @@ SPDX-License-Identifier: EUPL-1.2
     aria-describedby={describedBy}
     aria-invalid={error ? "true" : undefined}
     oninput={(event) => oninput(event.currentTarget.value)}
+    {onkeydown}
+    onblur={() => onblur?.()}
   />
   {#if hint}
     <p id="{uid}-hint" class="field-hint">{hint}</p>

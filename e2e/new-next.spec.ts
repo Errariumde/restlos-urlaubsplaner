@@ -248,6 +248,57 @@ test("a left-out leave holds the plan back with a warning until Ohne diesen Urla
   await expectNoPageProblems(page);
 });
 
+const sourcesBox = (page: Page): Locator =>
+  dialog(page).getByRole("checkbox", { name: "Danach Kalenderquellen hinzufügen, zum Beispiel Schulferien", exact: true });
+const SOURCES_HINT =
+  "Eine Kalenderquelle aus einer iCal-Datei hat nur die Termine der Monate, die beim Import gelesen wurden; regelmäßige Wiederholungen gehen weiter. Für den neuen Zeitraum fügst du die Datei, zum Beispiel die Schulferien, noch einmal hinzu.";
+
+test("the next period's page has the box with its hint", async ({ page }) => {
+  await openPlan(page);
+  await toNextPage(page);
+  await expect(sourcesBox(page)).not.toBeChecked();
+  await expect(sourcesBox(page)).toHaveAccessibleDescription(SOURCES_HINT);
+  // In the page's form, after its fieldset, so it is the last control before the actions.
+  const place = await sourcesBox(page).evaluate((box) => ({ form: box.closest("form") !== null, fieldset: box.closest("fieldset") !== null }));
+  expect(place).toEqual({ form: true, fieldset: false });
+  const [includeBox, box] = await Promise.all([include(page).boundingBox(), sourcesBox(page).boundingBox()]);
+  expect(box!.y).toBeGreaterThan(includeBox!.y);
+  await sourcesBox(page).check();
+  expect(await axeViolations(page)).toEqual([]);
+  // The English texts.
+  await button(page, "Zurück").click();
+  await dialog(page).getByRole("button", { name: "EN", exact: true }).click();
+  await dialog(page).getByRole("button", { name: "Plan for the next period", exact: true }).click();
+  const english = dialog(page).getByRole("checkbox", { name: "Then add calendar sources, for example school holidays", exact: true });
+  await expect(english).toBeChecked();
+  await expect(english).toHaveAccessibleDescription(
+    "A calendar source from an iCal file holds only the events of the months read at the import; regular repeats go on. For the new period, add the file again, for example the school holidays.",
+  );
+  await expectNoPageProblems(page);
+});
+
+test("the box acts on Ohne diesen Urlaub anlegen", async ({ page }) => {
+  await stubNext(page, { left: "sourceDays" });
+  await openPlan(page, (file) => (file.plan.range = { from: "2027-01", to: "2028-01" }));
+  await toNextPage(page);
+  await allowance(page).fill("30");
+  await sourcesBox(page).check();
+  await button(page, "Plan anlegen").click();
+  await expect(dialog(page).getByRole("alert")).toBeFocused();
+  await expect(sourcesBox(page)).toBeChecked();
+  await button(page, "Ohne diesen Urlaub anlegen").click();
+  await expect(dialog(page)).toBeHidden();
+  const sources = page.getByRole("dialog", { name: "Kalenderquellen" });
+  await expect(sources.getByRole("button", { name: "Aus iCal-Datei…", exact: true })).toBeFocused();
+  // After the next period the paragraph has its short form: the box's hint said what to do with the copied sources.
+  await expect(sources.locator('[role="status"] + p')).toHaveText("Plan angelegt. Er ist noch nicht gespeichert; speichere ihn, wenn du fertig bist.");
+  await page.keyboard.press("Escape");
+  await expect(sources).toBeHidden();
+  await expect(title(page)).toHaveText(NAME);
+  await expect(title(page)).toBeFocused();
+  await expectNoPageProblems(page);
+});
+
 test("a failed Create shows its alert at the top with the focus, and the answers stay", async ({ page }) => {
   await stubNext(page, { failed: "sourceDays" });
   await openPlan(page);

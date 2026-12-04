@@ -2,15 +2,14 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 import { countries } from "../../data/holidays";
-import { computationWindow, periodBounds } from "../counting/plan";
-import { monthsIn } from "../counting/period";
 import type { PlanPeriod } from "../counting/types";
 import { WEEKDAYS, dayFromYmd, type Weekday } from "../days";
 import { MAX_AMOUNT_DAYS, UNITS_PER_DAY, checkUnits, type Units } from "../weight";
 import { LIMITS } from "./limits";
-import { expandSources } from "./model";
-import { isId } from "./read-contract";
-import { Report, isPrototypeKey } from "./report";
+import { freeSourceId, sourceDaysFit } from "./model";
+import { isId, isLocalRule, isMinUnit, isState } from "./read-contract";
+import { checkPeriod } from "./read-plan";
+import { Report } from "./report";
 import { readText } from "./text";
 import type { FilePlan, FileRegion, FileRule, FileSource, OtherPlanRef, PlanFile, RuleSetFile, Text } from "./types";
 
@@ -83,15 +82,13 @@ function checkedRegion(countryId: string, state: string | undefined, options: Re
   if (country === undefined) throw new BuildError("setup", `Unknown country ${countryId}`);
   if (state === undefined) {
     if (country.regions.length > 0) throw new BuildError("setup", "A plan needs a state");
-  } else if (!country.regions.some((candidate) => candidate.id === state)) {
+  } else if (!isState(country, state)) {
     throw new BuildError("setup", `Unknown state ${state}`);
   }
   const chosen: [string, true][] = [];
   // The page hands in what its controls hold; a value that isn't a boolean is refused, not taken as false.
   for (const [key, flag] of Object.entries(options as Readonly<Record<string, unknown>>)) {
-    const defined =
-      state !== undefined && !isPrototypeKey(key) && country.localRules.some((rule) => rule.id === key && rule.regions.includes(state));
-    if (!defined) throw new BuildError("setup", `The local rule ${key} does not apply in ${state ?? "this country"}`);
+    if (!isLocalRule(country, state, key)) throw new BuildError("setup", `The local rule ${key} does not apply in ${state ?? "this country"}`);
     if (typeof flag !== "boolean") throw new BuildError("setup", `The local rule ${key} must be true or false`);
     if (flag === true) chosen.push([key, flag]);
   }
@@ -109,11 +106,7 @@ function checkWeek(week: Readonly<Record<Weekday, Units>>): Record<Weekday, Unit
 
 /** The plan part of a new plan: `range` and `allowance`, no days. Throws a BuildError of the setup for values the reader would refuse. */
 function emptyPlan(range: PlanPeriod, allowance: Units): FilePlan {
-  setupCheck(() => periodBounds(range)); // throws for a bad month or year
-  const months = monthsIn(range);
-  if (months < 1 || months > LIMITS.periodMonths) {
-    throw new BuildError("setup", `The period must span 1 to ${String(LIMITS.periodMonths)} months`);
-  }
+  setupCheck(() => checkPeriod(range));
   if (!Number.isInteger(allowance) || allowance < 0 || allowance > MAX_AMOUNT_DAYS * UNITS_PER_DAY) {
     throw new BuildError("setup", `The allowance must be a whole number of units from 0 to ${String(MAX_AMOUNT_DAYS)} days`);
   }
@@ -135,8 +128,7 @@ export function newPlanFile(setup: NewSetup, id: string): PlanFile {
   checkId(id);
   const contractRegion = checkedRegion(setup.country, setup.state, setup.options);
   const week = checkWeek(setup.week);
-  setupCheck(() => checkUnits(setup.minUnit, "The smallest leave unit", 1));
-  if (UNITS_PER_DAY % setup.minUnit !== 0) throw new BuildError("setup", "The smallest leave unit must divide a day");
+  if (!isMinUnit(setup.minUnit)) throw new BuildError("setup", "The smallest leave unit must be a whole number of units that divides a day");
   const plan = emptyPlan(setup.range, setup.allowance);
   const rules = setup.eves
     ? [eveRule("christmas-eve", 24, setup.eves.christmasEve), eveRule("new-years-eve", 31, setup.eves.newYearsEve)]
@@ -228,21 +220,6 @@ export interface PreviousPlan {
   readonly entries: OtherPlanSource["entries"];
 }
 
-/** `base`, or `base-2`, `base-3` … : the first that no source in `sources` has. */
-function freeSourceId(sources: readonly FileSource[], base: string): string {
-  const ids = new Set(sources.map((source) => source.id));
-  if (!ids.has(base)) return base;
-  let suffix = 2;
-  while (ids.has(`${base}-${String(suffix)}`)) suffix++;
-  return `${base}-${String(suffix)}`;
-}
-
-/** Whether the reader accepts `sources` for `range`: their days in its computation window stay within the limit. */
-function sourceDaysFit(sources: readonly FileSource[], range: PlanPeriod): boolean {
-  const window = computationWindow(range);
-  return expandSources(sources, window.from, window.to) !== null;
-}
-
 /** Why `nextPlanFile` left the previous plan out: the limit of sources, or the limit of source days. */
 export type LeftOut = "sources" | "sourceDays";
 
@@ -287,7 +264,7 @@ export function nextPlanFile(
     return { file: next, left: "sources" };
   }
   const source: OtherPlanSource = {
-    id: freeSourceId(file.sources, "previous-plan"),
+    id: freeSourceId(file, "previous-plan"),
     name: setup.previousName ?? file.contract.name ?? previous.plan.name,
     type: "otherPlan",
     color: { slot: "accent-3" },

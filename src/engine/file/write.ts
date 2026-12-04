@@ -104,7 +104,8 @@ function writeRule(rule: FileRule, withOrigin: boolean): Json {
   ]);
 }
 
-function writeContract(contract: FileContract, withOrigin: boolean): Json {
+/** The contract as the file writes it; the worker compares written forms with it. */
+export function writeContract(contract: FileContract, withOrigin: boolean): Json {
   const keys = Object.keys(contract.references);
   return ordered([
     ["name", writeText(contract.name)],
@@ -151,7 +152,8 @@ function writeEntry(source: FileSource, entry: FileSource["entries"][number]): J
   }
 }
 
-function writeSource(source: FileSource, withOrigin: boolean): Json {
+/** A source as the file writes it; the worker compares written forms with it. */
+export function writeSource(source: FileSource, withOrigin: boolean): Json {
   return ordered([
     ["id", source.id],
     ["origin", withOrigin ? source.origin : undefined],
@@ -179,7 +181,8 @@ function writeTemplate(template: Template, withOrigin: boolean): Json {
 const writeDay = (leave: LeaveDay): Json => ordered([["date", isoFromDay(leave.day)], ["take", formatWeight(leave.take)], ["part", leave.part]]);
 const writeOverride = (override: RequiredOverride): Json =>
   ordered([["date", isoFromDay(override.day)], ["required", formatWeight(override.required)], ["part", override.part]]);
-const writeRangeMonths = (range: PlanPeriod): Json => ({ from: month(range.from), to: month(range.to) });
+/** A plan period as the file writes it. */
+export const writeRangeMonths = (range: PlanPeriod): Json => ({ from: month(range.from), to: month(range.to) });
 
 const byDay = <T extends { readonly day: number }>(list: readonly T[]): T[] => [...list].sort((a, b) => a.day - b.day);
 

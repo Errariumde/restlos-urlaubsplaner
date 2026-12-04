@@ -11,7 +11,7 @@ SPDX-License-Identifier: EUPL-1.2
   import { stateOptions, type NewAnswers } from "../new-setup.ts";
 
   // The first step of New, "Where do you work?": the country, the state, and below it that state's local rules. For a
-  // rule set without a state, the rule set fixes the country, which shows as text.
+  // rule set without a state, the rule set fixes the country, which shows as text; so does the Plan settings dialog.
 
   interface Props {
     countries: readonly CountryMeta[];
@@ -23,9 +23,11 @@ SPDX-License-Identifier: EUPL-1.2
     stateElement?: HTMLSelectElement | undefined;
     /** The rule set New starts from: its country is fixed. */
     ruleSet?: RuleSetMeta | undefined;
+    /** The country shows as text, without a select, as for a rule set: the Plan settings dialog keeps the plan's country. */
+    countryFixed?: boolean;
   }
 
-  let { countries, answers, onchange, stateError, stateElement = $bindable(), ruleSet }: Props = $props();
+  let { countries, answers, onchange, stateError, stateElement = $bindable(), ruleSet, countryFixed = false }: Props = $props();
 
   const uid = $props.id();
 
@@ -49,7 +51,7 @@ SPDX-License-Identifier: EUPL-1.2
 </script>
 
 <div class="selects">
-  {#if ruleSet === undefined}
+  {#if ruleSet === undefined && !countryFixed}
     <Select label={i18n.t("new.place.country")} options={countryOptions} value={answers.country} onchange={chooseCountry} />
   {:else if country !== undefined}
     <p class="fixed">{i18n.t("new.place.countryFixed", { country: i18n.t(country.nameKey) })}</p>

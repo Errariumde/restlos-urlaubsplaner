@@ -6,12 +6,16 @@ SPDX-License-Identifier: EUPL-1.2
   // What the gesture going on would do (docs/dev/en/reference/calendar-interaction.md, "Mouse"): the working days
   // it changes, its cost, the resulting stretch and the remaining allowance, on a band. Without a gesture it says,
   // quietly, what the last change did or why a key did nothing (`app.status`, status.ts); without either it shows
-  // `idle`. A new plan's main hint line shows a resting text until the plan's first change (`resting`).
+  // `idle`. The result of a calendar source edit shows beside the live region: the dialog announced it already. A
+  // new plan's main hint line shows a resting text until the plan's first leave change (`resting`); what shows when
+  // is `lineContent`'s (hint-line.ts).
   import type { Snippet } from "svelte";
+  import { modals } from "../controls/modals.svelte.ts";
   import { pluralCount, formatDate, formatDays } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { app } from "../state/app.svelte.ts";
-  import { announced, statusText } from "./status.ts";
+  import { announcesResting, lineContent } from "./hint-line.ts";
+  import { announced, statusText, type Status } from "./status.ts";
 
   interface Props {
     /** What the line says while there is no hint (the selection bar's instruction). */
@@ -28,7 +32,7 @@ SPDX-License-Identifier: EUPL-1.2
     /** The slot's height in px with `overlay`. */
     slotSize?: number;
     /**
-     * The variant of the resting text this line shows for a new plan until its first change
+     * The variant of the resting text this line shows for a new plan until its first leave change
      * (docs/dev/en/reference/calendar-interaction.md, "First steps"); `undefined` for a line without it.
      */
     resting?: "pointer" | "touch" | "keyboard" | undefined;
@@ -36,20 +40,24 @@ SPDX-License-Identifier: EUPL-1.2
 
   let { idle = "", end, overlay = false, lineSize = $bindable(0), slotSize = $bindable(0), resting }: Props = $props();
 
-  /**
-   * The resting text: while the plan on screen is new and has no change to undo or redo, and the line shows neither a
-   * hint nor a status. "" otherwise.
-   */
-  const restingText = $derived.by(() => {
-    const state = app.state;
-    if (resting === undefined || !app.isNew || state === undefined || state.canUndo || state.canRedo) return "";
-    if (app.hint !== undefined || app.status !== undefined) return "";
-    return i18n.t("hint.firstUse", { input: resting });
-  });
+  /** What the line shows. */
+  const content = $derived(
+    lineContent({
+      preview: app.hint !== undefined,
+      status: app.status,
+      isNew: app.isNew,
+      leaveChanged: app.leaveChanged,
+      resting: resting !== undefined && app.state !== undefined,
+    }),
+  );
+
+  /** The resting text while the line shows it; "" otherwise. */
+  const restingText = $derived(content === "resting" && resting !== undefined ? i18n.t("hint.firstUse", { input: resting }) : "");
 
   /**
    * The resting text this line has put into its live region. It goes in once per new plan, a frame after the line is
-   * in place, so screen readers announce it; a later variant or language shows beside the live region, unannounced.
+   * in place and the last modal dialog has closed, so screen readers announce it: behind a modal dialog the live
+   * region is inert. A later variant or language shows beside the live region, unannounced.
    */
   let announcedText = $state("");
 
@@ -61,7 +69,7 @@ SPDX-License-Identifier: EUPL-1.2
 
   $effect(() => {
     const text = restingText;
-    if (text === "" || app.restingAnnounced) return;
+    if (text === "" || app.restingAnnounced || !announcesResting(content, modals.count)) return;
     const frame = requestAnimationFrame(() => {
       app.restingAnnounced = true;
       announcedText = text;
@@ -78,11 +86,17 @@ SPDX-License-Identifier: EUPL-1.2
   /** A date without a line break inside: Intl separates day and month with a normal space. */
   const unbroken = (date: string): string => date.replaceAll(" ", "\u00a0");
 
+  /** The status in words, in the UI language. */
+  const statusWords = (status: Status): string => statusText(status, app.state, { t: (key, args) => i18n.t(key, args), locale: i18n.locale });
+
+  /** A status shown beside the live region, unannounced; "" for every other. */
+  const quiet = $derived(content === "quiet" && app.status !== undefined ? statusWords(app.status) : "");
+
   const text = $derived.by(() => {
     const hint = app.hint;
     if (hint === undefined) {
-      if (app.status === undefined) return restingText !== "" && restingText === announcedText ? restingText : "";
-      return announced(statusText(app.status, app.state, { t: (key, args) => i18n.t(key, args), locale: i18n.locale }), app.statusCount);
+      if (content === "status" && app.status !== undefined) return announced(statusWords(app.status), app.statusCount);
+      return restingText !== "" && restingText === announcedText ? restingText : "";
     }
     const { stretch } = hint;
     const locale = i18n.locale;
@@ -113,7 +127,8 @@ SPDX-License-Identifier: EUPL-1.2
 
 {#snippet line()}
   <!--
-    Only real hints, and the resting text once, are announced: the idle text sits next to the live region, not in it.
+    Only real hints, and the resting text once, are announced: the idle text and a source edit's result sit next to
+    the live region, not in it.
   -->
   <div class="hint" class:active={app.hint !== undefined} class:with-end={end !== undefined} data-testid="hint-line" bind:offsetHeight={lineSize}>
     {#if end}
@@ -132,7 +147,7 @@ SPDX-License-Identifier: EUPL-1.2
     no room beside the idle or the resting text.
   -->
   <div aria-live="polite" aria-atomic="true">{text}</div>
-  {#if text === "" && restingText !== ""}<span>{restingText}</span>{:else if text === "" && idle !== ""}<span>{idle}</span>{/if}
+  {#if quiet !== ""}<span>{quiet}</span>{:else if text === "" && restingText !== ""}<span>{restingText}</span>{:else if text === "" && idle !== ""}<span>{idle}</span>{/if}
 {/snippet}
 
 <style>

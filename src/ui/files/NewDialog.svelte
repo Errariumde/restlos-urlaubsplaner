@@ -7,8 +7,10 @@ SPDX-License-Identifier: EUPL-1.2
   import { ymdFromDay } from "../../engine/days.ts";
   import type { Text } from "../../engine/file/types.ts";
   import Button from "../controls/Button.svelte";
+  import Checkbox from "../controls/Checkbox.svelte";
   import Dialog from "../controls/Dialog.svelte";
   import Icon from "../controls/Icon.svelte";
+  import { reveal } from "../controls/reveal.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import LanguageSwitch from "../screens/LanguageSwitch.svelte";
   import { app, type NewWay } from "../state/app.svelte.ts";
@@ -27,7 +29,8 @@ SPDX-License-Identifier: EUPL-1.2
   // and on a return the button of the way the user left. "Leerer Plan" leads to Empty's three steps, each a form whose
   // submit is Next, or Create on the last step; step 1's Back returns to the ways. Each step's heading takes the focus
   // on every step change. Empty's answers stay in this component while the dialog is open; Cancel and "Aus
-  // Regelwerk…" hand them to `app.newAnswers`, which the next New starts from, once Empty was shown.
+  // Regelwerk…" hand them to `app.newAnswers`, which the next New starts from, once Empty was shown. The last step
+  // ends with the box for calendar sources (`app.newSources`), whose Create opens Kalenderquellen on the new plan.
   //
   // "Plan damit anlegen" in the open dialog opens it on a rule set (`app.newMode.kind === "ruleSet"`): the line
   // "Regelwerk: {name}" above the steps describes the dialog, and the steps the rule set leaves open follow, built
@@ -50,6 +53,7 @@ SPDX-License-Identifier: EUPL-1.2
   const formId = `${uid}-form`;
   const nextFormId = `${uid}-next`;
   const sourceId = `${uid}-source`;
+  const sourcesHintId = `${uid}-sources-hint`;
   /** How long the setup data may take before the dialog says that it loads, so a fast start doesn't flash the text. */
   const LOADING_DELAY_MS = 300;
   const PERIOD_ERRORS: readonly string[] = ["order", "tooLong", "years"];
@@ -246,10 +250,7 @@ SPDX-License-Identifier: EUPL-1.2
     await tick();
     const field = fieldOf(code);
     if (field === undefined) heading?.focus();
-    else {
-      field.focus();
-      field.scrollIntoView({ block: "nearest" });
-    }
+    else reveal(field);
   }
 
   /** The field that holds the error `code`, for the focus. */
@@ -445,6 +446,18 @@ SPDX-License-Identifier: EUPL-1.2
             />
           {/if}
         </fieldset>
+        {#if last && (stage === "ready" || stage === "creating")}
+          <!-- After the step's fieldset, so it is no part of the summary, and inside the form, so Enter in it creates. -->
+          <div class="sources">
+            <Checkbox
+              label={i18n.t("new.sources.after")}
+              checked={app.newSources}
+              describedby={sourcesHintId}
+              onchange={(checked: boolean) => (app.newSources = checked)}
+            />
+            <p id={sourcesHintId} class="field-hint">{i18n.t("new.sources.afterHint")}</p>
+          </div>
+        {/if}
       </form>
     {/key}
   {/if}
@@ -530,6 +543,11 @@ SPDX-License-Identifier: EUPL-1.2
 
     p {
       margin: 0;
+    }
+
+    /* The box for calendar sources follows the step's fieldset at the fieldset's own spacing. */
+    .sources {
+      margin-block-start: var(--space-4);
     }
 
     /* The source line sits above the step, apart from it. */

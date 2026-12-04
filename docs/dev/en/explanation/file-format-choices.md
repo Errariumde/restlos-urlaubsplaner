@@ -38,5 +38,5 @@ This page explains the choices behind the format of plan files and rule sets, an
 
 ## Rejected alternatives
 
-- **Clock times (working hours) in the contract:** the counting model doesn't use them. Partial days are to go into `.ics` as all-day events with their share and part, as planned in issue 0010 (iCal import and export of calendar sources). A time zone is used only during the planned iCal import.
+- **Clock times (working hours) in the contract:** the counting model doesn't use them. The planned iCal import and export take their clock times from a device setting instead, the times of a morning and an afternoon half day, which both dialogs can change (issue 0010, iCal import and export of calendar sources). A time zone is used only during an import or an export.
 - **A text mini-syntax** such as `"12-31"` or `"08:00-12:00"`: a hyphen between two times is not a standard notation, and it would need its own parser. Fields have names instead.

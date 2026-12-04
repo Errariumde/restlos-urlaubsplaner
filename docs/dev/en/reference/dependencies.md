@@ -20,7 +20,7 @@ The approved packages and the measures against supply chain attacks. Exact versi
 | eslint, eslint-plugin-svelte, svelte-check | lint, type checking | no | yes |
 | typescript-eslint | ESLint parser and rules for TypeScript | no | yes |
 | @eslint/js | ESLint's recommended rule set | no | yes |
-| ical.js | read iCal, verify the iCal export | yes | with the iCal import |
+| ical.js | read iCal, verify the iCal export | yes | yes |
 | intl-messageformat (FormatJS) | ICU messages | yes | yes |
 | markdown-it 15.0.3, approved 2026-11-14 | parses the help Markdown | no | with the help |
 | mdBook 0.5.2, approved 2026-11-14 | builds the documentation website; a tool from the Nix dev shell, not an npm package | no | with the documentation website |

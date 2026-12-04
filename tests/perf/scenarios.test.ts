@@ -1,10 +1,21 @@
 // SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 // SPDX-License-Identifier: EUPL-1.2
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { checkScenarios } from "../../scripts/perf-verdict";
+import { dayFromYmd, MAX_DAY } from "../../src/engine/days";
+import * as repeat from "../../src/import/ical/repeat";
 import { minimal, planFile } from "../engine/file/helpers";
 import { SCENARIOS, type Scenario } from "./scenarios";
+
+// The reader's calls into the walks and the yearly match stay real; the spies only count them.
+vi.mock("../../src/import/ical/repeat", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../src/import/ical/repeat")>();
+  return { ...original, walk: vi.fn(original.walk), yearlyOccursOn: vi.fn(original.yearlyOccursOn) };
+});
+
+/** Reads of an iCal file up to its limits take seconds, more under a full check on a busy machine; Vitest's default is 5 s. */
+const AT_LIMITS = { timeout: 30_000 };
 
 const reading = SCENARIOS.filter((scenario) => scenario.name.startsWith("read"));
 /** The reading scenarios that measure a loaded file; `read:notJsonAtEnd` measures a refusal and has its own tests. */
@@ -35,6 +46,60 @@ describe("the scenarios of the performance gate", () => {
     expect(() => { named("read:notJsonAtEnd").run(minimal()); }).toThrow(/not refused as notJson with a position/));
   it("read:notJsonAtEnd throws on another refusal", () =>
     expect(() => { named("read:notJsonAtEnd").run(minimal({ schema: "restlos/2" })); }).toThrow(/not refused as notJson with a position/));
+  // An edit that is refused would measure only the refusal.
+  it.each(["edit:settingsLimitsPlan", "edit:sourceAddLimits"])("%s is accepted at both sizes the gate measures", (name) => {
+    const scenario = named(name);
+    for (const n of [8 * scenario.base, 16 * scenario.base]) expect(() => { scenario.run(scenario.input(n)); }).not.toThrow();
+  });
+  // A refused read would measure only the refusal, and a read without days in the period would skip their count.
+  it("otherPlanRead:limitsPlan is read at both sizes the gate measures and throws on a refused input", AT_LIMITS, () => {
+    const scenario = named("otherPlanRead:limitsPlan");
+    for (const n of [8 * scenario.base, 16 * scenario.base]) expect(() => { scenario.run(scenario.input(n)); }).not.toThrow();
+    expect(() => { scenario.run("{"); }).toThrow(/refused/);
+    expect(() => { scenario.run(planFile({ range: { from: "2030-01", to: "2030-12" } }, { id: "other" })); }).toThrow(/no day in the plan period/);
+  });
+  // A plan that doesn't open, a move that makes no step or a check that counts nothing would skip the work measured.
+  it.each(["session:sourceMoveLimits", "settingsCheck:limitsPlan"])("%s runs at both sizes the gate measures and throws on a refused input", AT_LIMITS, (name) => {
+    const scenario = named(name);
+    for (const n of [8 * scenario.base, 16 * scenario.base]) expect(() => { scenario.run(scenario.input(n)); }).not.toThrow();
+    expect(() => { scenario.run("{"); }).toThrow(/doesn't open/);
+  });
+  it("session:sourceMoveLimits throws on a plan with fewer than 50 sources", () => {
+    const one = planFile({}, { sources: [{ id: "s0", name: "S", type: "info", color: { slot: "accent-1" }, visible: true, entries: [] }] });
+    expect(() => { named("session:sourceMoveLimits").run(one); }).toThrow(/doesn't hold 50 sources/);
+  });
+  it("settingsCheck:limitsPlan throws on a plan without leave", () =>
+    expect(() => { named("settingsCheck:limitsPlan").run(planFile({ range: { from: "2027-01", to: "2029-12" } })); }).toThrow(/found no leave day/));
+  // A refused read would measure only the refusal.
+  it("ics:readLimits is read at both sizes the gate measures and throws on a refused input", AT_LIMITS, () => {
+    const scenario = named("ics:readLimits");
+    for (const n of [8 * scenario.base, 16 * scenario.base]) expect(() => { scenario.run(scenario.input(n)); }).not.toThrow();
+    expect(() => { scenario.run("{"); }).toThrow(/refused/);
+  });
+  // The input reaches the walk over a whole weekly series past the window, which alone walks to MAX_DAY, and a
+  // yearly exception in a year after the window, which ends 2028-02-29. The filter `stop === MAX_DAY` relies on
+  // the scenario's window: the reader's other walks stop at the window's end, and this one doesn't.
+  it("ics:readLimits reaches the walks over whole weekly series and the yearly exceptions after the window", AT_LIMITS, () => {
+    const scenario = named("ics:readLimits");
+    vi.mocked(repeat.walk).mockClear();
+    vi.mocked(repeat.yearlyOccursOn).mockClear();
+    scenario.run(scenario.input(8 * scenario.base));
+    const seriesWalks = vi.mocked(repeat.walk).mock.calls.filter(([, bounds]) => bounds.stop === MAX_DAY);
+    expect(seriesWalks.length).toBeGreaterThan(0);
+    const windowEnd = dayFromYmd(2028, 2, 29);
+    const later = vi.mocked(repeat.yearlyOccursOn).mock.calls.filter(([, , day], i) => day > windowEnd && vi.mocked(repeat.yearlyOccursOn).mock.results[i]!.value === true);
+    expect(later.length).toBeGreaterThan(0);
+  });
+  // The builder's work grows with the spans of the groups, so the larger input must hold more of them.
+  it("icsSource:readLimits builds at both sizes the gate measures, from groups whose spans grow with n", AT_LIMITS, () => {
+    const scenario = named("icsSource:readLimits");
+    const spans = [8 * scenario.base, 16 * scenario.base].map((n) => {
+      const input = scenario.input(n);
+      expect(() => { scenario.run(input); }).not.toThrow();
+      return (JSON.parse(input) as { spans: unknown[] }[]).reduce((sum, group) => sum + group.spans.length, 0);
+    });
+    expect(spans[1]).toBeGreaterThan(1.9 * spans[0]!);
+  });
   // Both sizes the gate measures are valid input and give the problem the scenario measures.
   it("readAndCompute:mandatoryOnFreeTime runs at both sizes the gate measures", () => {
     const scenario = named("readAndCompute:mandatoryOnFreeTime");

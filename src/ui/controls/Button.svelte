@@ -19,20 +19,35 @@ SPDX-License-Identifier: EUPL-1.2
     form?: string | undefined;
     /** A toggle button: sets aria-pressed. Leave it out for a plain button. */
     pressed?: boolean;
+    /** Unavailable only for a moment (`aria-disabled`): the button keeps the focus, looks disabled and ignores clicks. */
+    ariaDisabled?: boolean;
     disabled?: boolean;
     /** A disclosure button: sets aria-expanded, and aria-controls to the id of what it shows. */
     expanded?: boolean;
     controls?: string;
+    /** The id of an element that describes the button (`aria-describedby`), such as a dialog's warnings. */
+    describedby?: string | undefined;
+    /** The accessible name (`aria-label`) when it says more than the text, which it must contain, such as the item a button acts on. */
+    label?: string | undefined;
     onclick?: (event: MouseEvent) => void;
     /** The rendered <button>, for anchoring a popover to it. */
     element?: HTMLButtonElement | undefined;
     children: Snippet;
   }
 
-  let { variant = "default", icon, type = "button", form, pressed, disabled = false, expanded, controls, onclick, element = $bindable(), children }: Props = $props();
+  let { variant = "default", icon, type = "button", form, pressed, ariaDisabled = false, disabled = false, expanded, controls, describedby, label, onclick, element = $bindable(), children }: Props = $props();
+
+  /** While `ariaDisabled`, a click does nothing, not even submit a form. */
+  function click(event: MouseEvent): void {
+    if (ariaDisabled) {
+      event.preventDefault();
+      return;
+    }
+    onclick?.(event);
+  }
 </script>
 
-<button bind:this={element} {type} {form} class={["control", variant === "primary" && "primary"]} aria-pressed={pressed} aria-expanded={expanded} aria-controls={controls} {disabled} {onclick}>
+<button bind:this={element} {type} {form} class={["control", variant === "primary" && "primary"]} aria-pressed={pressed} aria-expanded={expanded} aria-controls={controls} aria-describedby={describedby} aria-label={label} aria-disabled={ariaDisabled ? "true" : undefined} {disabled} onclick={click}>
   {#if icon}
     <Icon name={icon} />
   {/if}

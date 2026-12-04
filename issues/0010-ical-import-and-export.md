@@ -21,25 +21,30 @@ The file-format branch stores calendar sources as entries (a date or a repeating
 
 - `docs/dev/en/reference/file-format.md`, "Calendar sources".
 - `docs/SPEC.md`, "Multiple calendar sources (iCal)" and ".ics export" (updated in the file-format branch).
-- Issue 0006: its `.ics` criterion moved here.
+- Issue 0006 (other-plan sources include mandatory leave): its `.ics` criterion moved here.
+- The import as built: `docs/dev/en/reference/ical-import.md` (the reader) and `docs/dev/en/reference/calendar-sources.md`, "iCal import" (the Kalenderquellen dialog's import page).
 
 ## Acceptance criteria
 
-- **Import once.** The user chooses which events to keep; the result is stored as entries; the `.ics` file is not kept. "Update source" imports again; its preview shows the differences with checkboxes, marks entries the user changed and doesn't preselect those for replacement.
-- **The user chooses the meaning, as easily as possible.** The preview groups events by name (twelve "Schulferien" events or a repeating "Elternabend" are one decision) and offers every source type, including "Time off needed". Nothing is guessed silently; events that don't fit (for example 10:00–14:00, or shorter than `minUnit`) are the user's decision.
-- **Defaults without working hours.** All-day events become full days; an event that ends by 12:00 suggests "½ start"; one that starts at 12:00 or later suggests "½ end"; one that spans noon gets no suggestion.
-- **Time zone only during the import:** the browser's by default, changeable in the import dialog, never stored.
-- **Repeats.** Simple repeats (weekly on weekdays, yearly on a date, with an end) become a `match`; anything else (exceptions, complex rules) is expanded to dates for a period chosen at import, and the preview says so; iCal exceptions become `except`.
-- **Export.** Every source can be exported as `.ics`, so the user doesn't maintain it in several programs: a `match` becomes a repeating event where iCal can express it, otherwise dates for a chosen period. Partial days are all-day events with share and part in the title, plus `X-RESTLOS-TAKE`, `X-RESTLOS-PART` and `X-RESTLOS-TYPE`, so restlos reads its own export back exactly. This marks mandatory leave for re-import as "Leave from another plan" (0006's `.ics` criterion).
-- **Limits** for the import: file size and number of events, refused or skipped with a message.
-- Tests with real example files from Google, Outlook and Thunderbird (spec, "Test strategy").
+- [x] **Import once.** The user chooses which events to keep; the result is stored as entries; the `.ics` file is not kept.
+- [ ] **"Update source"** imports again; its preview shows the differences with checkboxes, marks entries the user changed and doesn't preselect those for replacement.
+- [x] **The user chooses the meaning, as easily as possible.** The preview groups events by name (twelve "Schulferien" events or a repeating "Elternabend" are one decision) and offers every source type, including "Time off needed". Nothing is guessed silently; events that don't fit (for example 10:00–14:00, or shorter than `minUnit`) are the user's decision. As built, the import page offers the five types other than "Leave from another plan", which an `.ics` file gives only together with the export below.
+- [ ] **Defaults from the half-day times.** The half-day times are a device setting that the import and the export dialog show and can change: the morning (08:00–12:00 by default) and the afternoon (12:30–16:30 by default); the full day runs from the morning's start to the afternoon's end. Changed times are remembered on the device, never in the plan. All-day events become full days; a timed event that ends by the morning's end suggests "½ start", one that starts at the afternoon's start or later "½ end", one that covers the whole full day a full day; any other gets no suggestion. The import part is built: the import page shows the half-day times, suggests from them and keeps changed times until the page reloads. Remembering them on the device and the export dialog are still missing.
+- [x] **Time zone only during the import:** the browser's by default, changeable in the import dialog, never stored.
+- [ ] **Repeats.** Simple repeats (weekly on weekdays, yearly on a date, with an end) become a `match`; anything else (exceptions, complex rules) is expanded to dates for a period chosen at import, and the preview says so; iCal exceptions become `except`. As built, the reader and the source do all of this, and the import page shows the months to choose when a group's repeats are expanded; what's missing is that the page doesn't yet say when a group's repeats were expanded to dates for the chosen months: its group line says only that the group repeats.
+- [ ] **Export.** Every source can be exported as `.ics`, so the user doesn't maintain it in several programs: a `match` becomes a repeating event where iCal can express it, otherwise dates for a chosen period. Half days are timed events at the half-day times, other shares get proportional times on the morning and afternoon blocks, and full days are all-day events unless a checkbox in the export dialog writes them at the full day's times. Every event carries its share and part in the title plus `X-RESTLOS-TAKE`, `X-RESTLOS-PART` and `X-RESTLOS-TYPE`, so restlos reads its own export back exactly. This marks mandatory leave for re-import as "Leave from another plan" (the `.ics` criterion of issue 0006, other-plan sources include mandatory leave).
+- [x] **Limits** for the import: file size and number of events, refused or skipped with a message.
+- [ ] Tests with real example files from Google, Outlook and Thunderbird (spec, "Test strategy"). As built, the test fixtures are hand-written files in the shapes of those exports; a test with real exports needs a person, which issue 0085 (manual checks of the Kalenderquellen dialog) holds.
 
 ## Notes
 
-Later, the maintainer's extended option B: the user decides how partial days are converted in both directions (for example "½ start" ↔ "08:00–12:00"), with the browser's time zone as default and changeable. Points to solve then:
+`wp-calendar-sources` delivered the import: the iCal reader, the source built from the chosen groups and the Kalenderquellen dialog's import page, as the criteria above say where they are ticked or say "As built". "Update source", the export, the half-day times as a device setting, the preview's text for expanded repeats and the tests with real exports stay open.
+
+**Half-day times in version 1 (decided by the maintainer on 2026-11-22).** An export that writes half days as all-day events shows them as full days to everyone who reads the calendar, which is too large a flaw for version 1. So a simple form of the maintainer's extended option B comes into version 1, as the criteria above state: two half-day times as a device setting, editable in the import and the export dialog; the full day derived from them; full days as all-day events by default, with a checkbox for the full day's times; other shares at proportional times on the two blocks.
+
+Later, the full feature: a default mapping the user can change, and times changed by hand for single days. Points to solve then:
 
 - one working-day layout (time blocks) serves both directions and finer steps better than a table per share;
-- it is a device setting for export and an import-dialog setting, never stored in the plan;
 - events that don't fit go to the preview.
 
 ### Feasibility branch, 2026-10-24

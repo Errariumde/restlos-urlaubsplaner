@@ -4,10 +4,10 @@
 import { countries } from "../../data/holidays";
 import { computationWindow } from "../counting/plan";
 import { ruleDays } from "../counting/match";
-import type { DayRule, PlanInput, SourceDay } from "../counting/types";
+import type { DayRule, PlanInput, PlanPeriod, SourceDay } from "../counting/types";
 import type { DayNumber } from "../days";
 import type { FileRule, FileSource, PlanFile } from "./types";
-import { LIMITS } from "./limits";
+import { LIMITS, textLength } from "./limits";
 
 /** The days of one entry between `from` and `to`, ascending. */
 function entryDays(entry: FileSource["entries"][number], from: DayNumber, to: DayNumber): DayNumber[] {
@@ -60,6 +60,27 @@ export function expandSources(
     }
   }
   return result;
+}
+
+/** Whether the reader accepts `sources` for `range`: their days in its computation window stay within the limit. */
+export function sourceDaysFit(sources: readonly FileSource[], range: PlanPeriod): boolean {
+  const window = computationWindow(range);
+  return expandSources(sources, window.from, window.to) !== null;
+}
+
+/**
+ * `base`, or `base-2`, `base-3` … : the first id that no source of `file` has. A suffixed id stays within the
+ * reader's id limit (`LIMITS.shortText` code points): the base is cut where the suffix would take it over.
+ */
+export function freeSourceId(file: Pick<PlanFile, "sources">, base: string): string {
+  const ids = new Set(file.sources.map((source) => source.id));
+  if (!ids.has(base)) return base;
+  for (let suffix = 2; ; suffix++) {
+    const tail = `-${String(suffix)}`;
+    const room = LIMITS.shortText - tail.length;
+    const head = textLength(base) > room ? Array.from(base).slice(0, room).join("") : base;
+    if (!ids.has(head + tail)) return head + tail;
+  }
 }
 
 function counted(rule: FileRule): DayRule {

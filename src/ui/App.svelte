@@ -8,6 +8,9 @@ SPDX-License-Identifier: EUPL-1.2
   import FileLayer from "./files/FileLayer.svelte";
   import NewDialog from "./files/NewDialog.svelte";
   import { i18n } from "./i18n/i18n.svelte.ts";
+  import PlanSettingsDialog from "./plan/PlanSettingsDialog.svelte";
+  import { planCommands } from "./plan/commands.svelte.ts";
+  import SourcesDialog from "./plan/sources/SourcesDialog.svelte";
   import MainScreen from "./screens/MainScreen.svelte";
   import StartScreen from "./screens/StartScreen.svelte";
   import { app } from "./state/app.svelte.ts";
@@ -75,3 +78,10 @@ SPDX-License-Identifier: EUPL-1.2
 {/if}
 <FileLayer />
 <NewDialog open={app.newStage !== undefined} opener={fileCommands.opener} />
+<PlanSettingsDialog open={planCommands.settingsOpen} opener={planCommands.opener} onclose={() => planCommands.closeSettings()} />
+<SourcesDialog
+  open={planCommands.sourcesOpen}
+  opener={planCommands.opener}
+  created={planCommands.sourcesCreated}
+  onclose={() => planCommands.closeSources()}
+/>

@@ -25,6 +25,7 @@ CLAUDE.local.md
 !examples/**/*.regeln.json
 !tests/**/*.urlaub.json
 !tests/**/*.regeln.json
+!e2e/fixtures/*.urlaub.json
 # Claude Code sandbox: placeholders it mounts over protected paths that don't
 # exist yet. They are only visible inside the sandbox, but there they would
 # break `git add -A` and `reuse lint`. To share project agents, commands or

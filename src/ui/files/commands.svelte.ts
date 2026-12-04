@@ -216,10 +216,12 @@ class FileCommands {
 
   /**
    * A plain open ends a New run that is left over: a run's picker whose cancel the browser never reported must not
-   * make the next plan file a "no rule set".
+   * make the next plan file a "no rule set", nor give a rule set it opens the run's box for calendar sources.
    */
   #endRun(): void {
-    if (app.opening === undefined) app.newRun = undefined;
+    if (app.opening !== undefined) return;
+    app.newRun = undefined;
+    app.newSources = false;
   }
 
   /**

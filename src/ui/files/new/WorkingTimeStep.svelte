@@ -16,6 +16,7 @@ SPDX-License-Identifier: EUPL-1.2
   // The second step of New, "Your working time": a radio group per weekday, the 24 and 31 December box, and the
   // smallest leave unit. For a rule set, the week starts from its preset, a line above it names a later week entry,
   // and the rule set's smallest leave unit shows as a line; there is no box, since the rule set brings its own rules.
+  // The Plan settings dialog uses it too, without the box, with the plan's week and its own line on a later entry.
 
   interface Props {
     country: CountryMeta;
@@ -27,9 +28,31 @@ SPDX-License-Identifier: EUPL-1.2
     preset?: Readonly<Record<Weekday, Units>> | undefined;
     /** The day the rule set's week changes within the default period, for the line above the week. */
     weekChange?: number | undefined;
+    /** The line above the week names the plan's week change rather than the rule set's, as in the Plan settings dialog. */
+    planWeekChange?: boolean;
+    /** Whether the 24 and 31 December box shows; the Plan settings dialog leaves the plan's day rules alone. */
+    eves?: boolean;
+    /** The plan's own smallest leave unit, offered as a choice of its own when it is neither half nor whole days. */
+    planUnit?: Units | undefined;
+    /** The error below the smallest leave unit. */
+    unitError?: string | undefined;
+    /** The radio of the smallest leave unit that Tab reaches, for the focus on an error. */
+    unitElement?: HTMLInputElement | undefined;
   }
 
-  let { country, answers, onchange, ruleSet, preset, weekChange }: Props = $props();
+  let {
+    country,
+    answers,
+    onchange,
+    ruleSet,
+    preset,
+    weekChange,
+    planWeekChange = false,
+    eves = true,
+    planUnit,
+    unitError,
+    unitElement = $bindable(),
+  }: Props = $props();
 
   const uid = $props.id();
   /** 1 January 2024 was a Monday: the days from it name the weekdays in the UI language. */
@@ -75,10 +98,18 @@ SPDX-License-Identifier: EUPL-1.2
     }),
   );
 
-  const minUnits = $derived([
-    { value: String(HALF), label: i18n.t("new.workingTime.halfDays"), hint: i18n.t("new.workingTime.halfDaysHint") },
-    { value: String(UNITS_PER_DAY), label: i18n.t("new.workingTime.wholeDays"), hint: i18n.t("new.workingTime.wholeDaysHint") },
-  ]);
+  /** Half and whole days, and the plan's own unit in its place by size when it is another. */
+  const minUnits = $derived.by(() => {
+    const units: { value: string; label: string; hint?: string; size: Units }[] = [
+      { value: String(HALF), label: i18n.t("new.workingTime.halfDays"), hint: i18n.t("new.workingTime.halfDaysHint"), size: HALF },
+      { value: String(UNITS_PER_DAY), label: i18n.t("new.workingTime.wholeDays"), hint: i18n.t("new.workingTime.wholeDaysHint"), size: UNITS_PER_DAY },
+    ];
+    if (planUnit !== undefined && planUnit !== HALF && planUnit !== UNITS_PER_DAY) {
+      const label = i18n.t("new.summary.minUnitFixed", { unit: "other", fraction: formatDays(planUnit, i18n.locale) });
+      units.push({ value: String(planUnit), label, size: planUnit });
+    }
+    return units.sort((a, b) => a.size - b.size).map(({ value, label, hint }) => ({ value, label, hint }));
+  });
 
   /** The rule set's smallest leave unit: whole days, half days, or a fraction of a day as the day detail writes it. */
   const fixedUnit = $derived.by(() => {
@@ -87,13 +118,20 @@ SPDX-License-Identifier: EUPL-1.2
     return i18n.t("new.workingTime.minUnitFixed", { unit, fraction: formatDays(ruleSet.minUnit, i18n.locale) });
   });
 
+  /** The line above the week on a later week entry: the plan's in the Plan settings dialog, else the rule set's. */
+  const weekChangeText = $derived.by(() => {
+    if (weekChange === undefined) return "";
+    const date = formatDate(weekChange, i18n.locale, "long");
+    return planWeekChange ? i18n.t("plan.settings.weekChange", { date }) : i18n.t("new.workingTime.weekChange", { date });
+  });
+
   function setDay(weekday: Weekday, value: string): void {
     onchange({ ...answers, week: { ...answers.week, [weekday]: Number(value) } });
   }
 </script>
 
 {#if weekChange !== undefined}
-  <p id="{uid}-change" class="change">{i18n.t("new.workingTime.weekChange", { date: formatDate(weekChange, i18n.locale, "long") })}</p>
+  <p id="{uid}-change" class="change">{weekChangeText}</p>
 {/if}
 <!-- The line on a later week entry describes the week it is about. -->
 <fieldset class="week" aria-describedby={weekChange === undefined ? undefined : `${uid}-change`}>
@@ -113,20 +151,24 @@ SPDX-License-Identifier: EUPL-1.2
 {#if fixedUnit !== undefined}
   <p class="unit">{fixedUnit}</p>
 {:else}
-  <div class="eves">
-    <Checkbox
-      label={i18n.t("new.workingTime.eves")}
-      checked={answers.eves}
-      describedby="{uid}-eves"
-      onchange={(checked: boolean) => onchange({ ...answers, eves: checked })}
-    />
-    <p id="{uid}-eves" class="field-hint">{i18n.t("new.workingTime.evesHint")}</p>
-  </div>
+  {#if eves}
+    <div class="eves">
+      <Checkbox
+        label={i18n.t("new.workingTime.eves")}
+        checked={answers.eves}
+        describedby="{uid}-eves"
+        onchange={(checked: boolean) => onchange({ ...answers, eves: checked })}
+      />
+      <p id="{uid}-eves" class="field-hint">{i18n.t("new.workingTime.evesHint")}</p>
+    </div>
+  {/if}
   <RadioGroup
     legend={i18n.t("new.workingTime.minUnit")}
     options={minUnits}
     value={String(answers.minUnit)}
     hint={i18n.t("new.workingTime.minUnitHint")}
+    error={unitError}
+    bind:element={unitElement}
     onchange={(value: string) => onchange({ ...answers, minUnit: Number(value) })}
   />
 {/if}

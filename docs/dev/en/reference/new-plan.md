@@ -73,7 +73,7 @@ Each step is a `<form>` with one `<fieldset>`. Its `<legend>` holds a level-3 he
 
 ### Period and allowance
 
-The period controls are `src/ui/files/new/PeriodFields.svelte`, which the [next period's page](#next-period) uses too.
+The period controls are `src/ui/files/new/PeriodFields.svelte`, which the [next period's page](#next-period) and the [Plan settings](plan-settings.md#form) dialog use too.
 
 - **Period:** a `RadioGroup` "Zeitraum" ("Period") whose options show the range they give:
   - "Kalenderjahr" ("Calendar year"), "Januar bis Dezember 2027" ("January to December 2027");
@@ -96,6 +96,8 @@ The period controls are `src/ui/files/new/PeriodFields.svelte`, which the [next 
   - "Kontingent" ("Allowance"), when the allowance is valid.
 
   Day counts show up to two decimal places with the UI language's decimal separator.
+
+- **The box for calendar sources:** after the step's `<fieldset>`, inside its `<form>`, so it is the last control before the buttons and Enter in it submits the step, a `Checkbox` "Danach Kalenderquellen hinzufügen, zum Beispiel Schulferien" ("Then add calendar sources, for example school holidays", `new.sources.after`). It is not part of the summary. It starts unchecked (`app.newSources`). Its hint describes it (`aria-describedby`): "Kalenderquellen zeigen Termine aus einer Datei im Kalender, etwa aus einer iCal-Datei (.ics). Das geht auch später über „Plan“ → „Kalenderquellen…“." (in English: calendar sources show events from a file in the calendar, such as an iCal file, and can also be added later through “Plan” → “Calendar sources…”; `new.sources.afterHint`). What Create does with it: [Create](#create).
 
 ## From rule set
 
@@ -134,21 +136,24 @@ The [summary](#period-and-allowance) lists Empty's rows, with these changes:
 - **24 and 31 December:** no row, since no box asks for it.
 - **Smallest leave unit:** the rule set's unit as in the working time's line (`new.summary.minUnitFixed`), with the mark "aus dem Regelwerk". The working time's line itself keeps "(aus dem Regelwerk)".
 
+The [box for calendar sources](#period-and-allowance) follows the summary on the rule set's last step, as on Empty's.
+
 ### Create from a rule set
 
 "Plan anlegen" checks the steps as [Checks](#checks) says and sends `plan { setup: PersonalSetup }` to the rule set's worker (`personalSetupOf`, `app.createFromRuleSet`).
 
 - **The setup:** the period and the allowance; the state and the local rules that are on and apply to it, when the place step showed; and the week, only when a weekday differs from the preset.
 - **The week in the file:** without a changed weekday the plan keeps every week entry of the rule set. With one, the plan has one entry, the answers' week from the period's first day.
-- **Success and failure** are as for [Create](#create). The plan's contract name is the rule set's, so the toolbar's heading shows it.
+- **Success and failure** are as for [Create](#create), the box for calendar sources included. The plan's contract name is the rule set's, so the toolbar's heading shows it. With the box checked, the Kalenderquellen dialog's paragraph after the Create also counts the sources that came from the rule set ([Calendar sources, Dialog](calendar-sources.md#dialog)).
 - **After a failure** the worker answered, with a reason or without, the rule set stays for another Create, and the alert names the reason, or reads "Etwas ist schiefgegangen. Versuche es noch einmal." without one.
 - **When the worker dies** during Create, or before it, no worker holds the rule set any more: the step shows "„Neuer Plan“ konnte nicht starten. Lade die Seite neu und versuche es noch einmal." (`new.setupFailed`) in place of its fields, and only "Abbrechen" and "Zurück" are left. "Zurück" returns to the ways-in page, as from the first step. A failure in the page itself, such as an answer that isn't a plan, ends the same way.
 
 ## Next period
 
-"Plan für den nächsten Zeitraum" ("Plan for the next period") on the [ways-in page](#ways-in-page) shows one page (`src/ui/files/new/NextPage.svelte`, `app.newMode.kind === "next"`) that builds the next period's plan from the plan on screen (`app.nextBasis`). The new plan keeps the plan's contract, calendar sources, templates and theme, and starts with no leave, no manual changes and no notes ([File operations, New](file-operations.md#new)). The page asks for the period and the allowance, and whether the plan's own leave shows in the new plan.
+"Plan für den nächsten Zeitraum" ("Plan for the next period") on the [ways-in page](#ways-in-page) shows one page (`src/ui/files/new/NextPage.svelte`, `app.newMode.kind === "next"`) that builds the next period's plan from the plan on screen (`app.nextBasis`). The new plan keeps the plan's contract, calendar sources, templates and theme as they are on screen, also before a save, and starts with no leave, no manual changes and no notes ([File operations, New](file-operations.md#new)). The page asks for the period and the allowance, and whether the plan's own leave shows in the new plan.
 
 - **The page** is a `<form>` with one `<fieldset>`, whose `<legend>` holds the level-3 heading "Plan für den nächsten Zeitraum" (`new.nextPeriod.question`) with `tabindex="-1"` and without a step line. The heading takes the focus when the way shows the page. The language switch doesn't show.
+- **The box for calendar sources:** after the `<fieldset>`, inside the `<form>`, the box of [Period and allowance](#period-and-allowance), with the same label and state (`app.newSources`), unchecked at the start. Its own hint describes it (`aria-describedby`): "Eine Kalenderquelle aus einer iCal-Datei hat nur die Termine der Monate, die beim Import gelesen wurden; regelmäßige Wiederholungen gehen weiter. Für den neuen Zeitraum fügst du die Datei, zum Beispiel die Schulferien, noch einmal hinzu." ("A calendar source from an iCal file holds only the events of the months read at the import; regular repeats go on. For the new period, add the file again, for example the school holidays.", `new.nextPeriod.sourcesHint`). A change of the box keeps a held file: the file doesn't depend on it.
 - **The actions:** "Abbrechen" ("Cancel"), "Zurück" ("Back") and "Plan anlegen" ("Create plan"). The page needs nothing from the setup data, so it works while that loads and after it failed.
 - **Back** returns to the ways-in page, with the focus on "Plan für den nächsten Zeitraum".
 - **Cancel and Escape** close the dialog, and the plan on screen stays as it was.
@@ -163,9 +168,9 @@ The [summary](#period-and-allowance) lists Empty's rows, with these changes:
 
 ### The plan's leave in the new plan
 
-- **The box:** a checkbox "Urlaub aus diesem Plan im neuen Plan zeigen" ("Show this plan's leave in the new plan", `new.nextPeriod.include`).
-- **Checked or not:** checked when the chosen period shares a month with the plan's (`periodsOverlap`). Without a shared month it is unchecked and disabled, and "Plan anlegen" sends `include: false`. It follows each change of the period until the user changes the box; from then on it keeps the user's value while the dialog is open, and shows it again once the periods share a month.
-- **Its hint** describes the box (`aria-describedby`) and follows the chosen period (`new.nextPeriod.includeHint`):
+- **The box for the plan's own leave:** a checkbox "Urlaub aus diesem Plan im neuen Plan zeigen" ("Show this plan's leave in the new plan", `new.nextPeriod.include`).
+- **Checked or not:** checked when the chosen period shares a month with the plan's (`periodsOverlap`). Without a shared month it is unchecked and disabled, and "Plan anlegen" sends `include: false`. It follows each change of the period until the user changes it; from then on it keeps the user's value while the dialog is open, and shows it again once the periods share a month.
+- **Its hint** describes the box for the plan's own leave (`aria-describedby`) and follows the chosen period (`new.nextPeriod.includeHint`):
   - with a shared month, "So siehst du im neuen Plan die Tage, die dieser Plan schon verbucht, zum Beispiel im Januar." ("So the new plan shows the days this plan already books, for example in January.");
   - without one, "Die Zeiträume überschneiden sich nicht, der neue Plan zeigt damit keine Tage." ("The periods don't overlap; the new plan shows no days from it.").
 - **Checked,** the new plan gets the plan on screen, with its current leave, as a calendar source of leave from another plan ([Architecture, Worker](architecture.md#worker)). The source is named "Urlaub {period}" ("Leave {period}", `new.nextPeriod.sourceName`), with the plan's period as the toolbar writes it (`planPeriodText`), in German and English. The page always sends it as `previousName`, which the worker prefers over the contract name.
@@ -175,8 +180,8 @@ The [summary](#period-and-allowance) lists Empty's rows, with these changes:
 "Plan anlegen" checks the period and the allowance (`nextSetupOf`), with the errors and the focus of [Checks](#checks), and sends `next { setup, include }` to the worker of the plan on screen (`app.createNext`). That worker's plan, its changes and its undo history stay as they are.
 
 - **While it runs:** the primary button reads "Wird angelegt …" ("Creating…") and is disabled, and so is "Zurück". "Abbrechen" stays.
-- **Success:** the answer's text opens in a fresh worker as unsaved, and the new plan lands as after [Create](#create): the dialog closes, the toolbar's heading takes the focus, the first-save note and the resting text show.
-- **A left-out leave:** when the worker leaves the plan's leave out (`left`), the new file is held, not opened (`app.heldNext`). A warning alert (`role="alert"`) with the warning icon sits at the end of the page, above the actions, and takes the focus. It has the style of the ways-in page's note, a bordered box in the normal text colour, not the red of an error, since the plan can still be created. The primary button becomes "Ohne diesen Urlaub anlegen" ("Create without this leave", `new.nextPeriod.createWithout`), which opens the held file (`app.createHeld`). Any change on the page, to the period, the allowance or the box, drops the held file (`app.dropHeld`), since it was built from the answers as they were, the warning goes, and the primary button is "Plan anlegen" again. The texts (`new.nextPeriod.left`), with {name} as in way 1's hint:
+- **Success:** the answer's text opens in a fresh worker as unsaved, and the new plan lands as after [Create](#create): the dialog closes, the toolbar's heading takes the focus, the first-save note and the resting text show, and with the box for calendar sources checked the Kalenderquellen dialog opens. "Ohne diesen Urlaub anlegen" lands the same way, the box for calendar sources included.
+- **A left-out leave:** when the worker leaves the plan's leave out (`left`), the new file is held, not opened (`app.heldNext`). A warning alert (`role="alert"`) with the warning icon sits at the end of the page's fieldset, above the box for calendar sources and the actions, and takes the focus. It has the style of the ways-in page's note, a bordered box in the normal text colour, not the red of an error, since the plan can still be created. The primary button becomes "Ohne diesen Urlaub anlegen" ("Create without this leave", `new.nextPeriod.createWithout`), which opens the held file (`app.createHeld`). Any change on the page, to the period, the allowance or the box for the plan's own leave, drops the held file (`app.dropHeld`), since it was built from the answers as they were, the warning goes, and the primary button is "Plan anlegen" again. The texts (`new.nextPeriod.left`), with {name} as in way 1's hint:
 
 | `left` | Text |
 | --- | --- |
@@ -190,7 +195,7 @@ The [summary](#period-and-allowance) lists Empty's rows, with these changes:
 
 ## Checks
 
-"Weiter" checks the steps up to the current one; "Plan anlegen" checks every step. An error keeps the dialog on its step, shows the error below its field and moves the focus to that field. The field gets `aria-invalid="true"` and the error in its `aria-describedby`. The error goes once the answer it is about changes.
+"Weiter" checks the steps up to the current one; "Plan anlegen" checks every step. An error keeps the dialog on its step, shows the error below its field and moves the focus to that field, then scrolls the field's wrapper with its label, hint and error into view (`reveal` in `src/ui/controls/reveal.ts`). The field gets `aria-invalid="true"` and the error in its `aria-describedby`. The error goes once the answer it is about changes.
 
 | Step | Error | Field | Text |
 | --- | --- | --- | --- |
@@ -216,8 +221,9 @@ A year outside 1583 to 9998 is refused as well (`periodOf`), with "Wähle ein Ja
 
 "Plan anlegen" sends the setup to the dialog's worker, which builds the plan file and opens it.
 
-- **While it runs:** the primary button reads "Wird angelegt …" ("Creating…", `new.creating`) and is disabled, and so is Back. "Abbrechen" stays and stops the worker.
-- **Success:** the dialog closes and the new plan is the one on screen, not saved yet ([Unsaved state](file-operations.md#unsaved-state)). The toolbar's heading takes the focus ([File operations, New](file-operations.md#new)). Nothing is saved at Create. The plan shows the [first-save note](file-operations.md#first-save-note) until its first save, and the hint line its resting text until its first change ([Calendar interaction, First steps](calendar-interaction.md#first-steps)).
+- **While it runs:** the primary button reads "Wird angelegt …" ("Creating…", `new.creating`) and is disabled, and so is Back. "Abbrechen" stays and stops the worker. The box for calendar sources stays enabled, and its state when Create ends counts.
+- **Success:** the dialog closes and the new plan is the one on screen, not saved yet ([Unsaved state](file-operations.md#unsaved-state)). The toolbar's heading takes the focus ([File operations, New](file-operations.md#new)). Nothing is saved at Create. The plan shows the [first-save note](file-operations.md#first-save-note) until its first save, and the hint line its resting text until its first leave change ([Calendar interaction, First steps](calendar-interaction.md#first-steps)).
+- **With the box for calendar sources checked:** after the landing the Kalenderquellen dialog opens on the new plan, with the toolbar's heading as its opener, so its close returns the focus there (`app.sourcesAfterCreate`; [Calendar sources, Dialog](calendar-sources.md#dialog)). The hint line announces its resting text once that dialog is closed. This holds for every way: Empty, a rule set and the next period.
 - **Failure:** an alert at the top of the last step takes the focus. It starts with the warning icon of the field errors, and its text names the worker's reason (`new.failed`):
 
 | Reason | Text |
@@ -235,5 +241,6 @@ The answers stay after a failure, and "Plan anlegen" tries again.
 - Cancel, Escape and "Aus Regelwerk…" keep the answers in memory for the page session (`app.newAnswers`), once the steps showed in this dialog or answers were kept before. A dialog that never showed a step keeps nothing, so its presets don't count as answers.
 - The next New starts on the ways-in page, whose "Leerer Plan" hint says that the answers are kept. Step 1 then starts from them. The hint shows only for answers kept from an earlier New (`app.newAnswers`), not after Back to the ways-in page within the same dialog, whose answers live in the dialog until it closes.
 - A successful Create clears them.
-- The next period's answers stay in the dialog while it is open: Back and the way again keep them, the box's own setting included. Cancel and Escape drop them, as they belong to the plan on screen; a held file goes with them.
+- The next period's answers stay in the dialog while it is open: Back and the way again keep them, the setting of the box for the plan's own leave included. Cancel and Escape drop them, as they belong to the plan on screen; a held file goes with them.
+- The box for calendar sources (`app.newSources`) is kept for the New run: Back, Next, the ways-in page, a failed Create, and "Aus Regelwerk…" with its picker and its open dialog keep it. Cancel, Escape, a successful Create and every New started afresh, from a menu, a button or a plain Open, drop it, so it is never kept across a Cancel. It is never kept with the answers in `app.newAnswers`.
 - The answers are never written to the browser's storage.

@@ -18,6 +18,8 @@ import {
   openApp,
   openExampleFromStart,
   openThroughInput,
+  recorded,
+  recordTexts,
   stubFilePicker,
   stubSavePicker,
   useDownload,
@@ -120,6 +122,24 @@ const RESTING = {
   keyboard: "Mit Tab kommst du in den Kalender. Dort trägst du mit der Leertaste am markierten Tag Urlaub ein, mit Shift und den Pfeiltasten wählst du mehrere Tage aus.",
   touch: "Tippe auf einen Tag, um Urlaub einzutragen. Für mehrere Tage schalte „Auswählen“ ein.",
 };
+
+/** The box on the last step that opens Kalenderquellen after Create. */
+const sourcesBox = (page: Page): Locator =>
+  dialog(page).getByRole("checkbox", { name: /^(Danach Kalenderquellen hinzufügen, zum Beispiel Schulferien|Then add calendar sources, for example school holidays)$/ });
+const SOURCES_BOX_HINT =
+  "Kalenderquellen zeigen Termine aus einer Datei im Kalender, etwa aus einer iCal-Datei (.ics). Das geht auch später über „Plan“ → „Kalenderquellen…“.";
+const sourcesDialog = (page: Page): Locator => page.getByRole("dialog", { name: "Kalenderquellen" });
+const fromIcs = (page: Page): Locator => sourcesDialog(page).getByRole("button", { name: "Aus iCal-Datei…", exact: true });
+/** The paragraph of the opening after a Create, right after the dialog's live line. */
+const createdParagraph = (page: Page): Locator => sourcesDialog(page).locator('[role="status"] + p');
+const CREATED = "Plan angelegt. Er ist noch nicht gespeichert; speichere ihn, wenn du fertig bist.";
+const NO_SOURCES =
+  "Noch keine Kalenderquellen. Schulferien gibt es als iCal-Datei (.ics), zum Beispiel bei der Kultusministerkonferenz für jedes Bundesland. Speichere die Datei und wähle sie hier. Du kannst das auch später über „Plan“ → „Kalenderquellen…“ tun.";
+
+/** The ids in `locator`'s `aria-describedby`, in their order. */
+async function describedIds(locator: Locator): Promise<string[]> {
+  return ((await locator.getAttribute("aria-describedby")) ?? "").split(" ").filter((id) => id !== "");
+}
 
 /** Each element of `locator` has the accessible name at the same place in `names`, and there are as many. */
 async function expectNames(locator: Locator, names: readonly (string | RegExp)[]): Promise<void> {
@@ -946,6 +966,7 @@ test("Create shows its busy state, and a failed Create its alert", async ({ page
   await placeInBavaria(page);
   await next(page).click();
   await allowance(page).fill("28");
+  await sourcesBox(page).check();
   await create(page).click();
   const busy = dialog(page).getByRole("button", { name: /^Wird angelegt/ });
   await expect(busy).toHaveText("Wird angelegt …");
@@ -956,7 +977,9 @@ test("Create shows its busy state, and a failed Create its alert", async ({ page
   const alert = dialog(page).getByRole("alert");
   await expect(alert).toHaveText("Etwas ist schiefgegangen. Versuche es noch einmal.");
   await expect(alert).toBeFocused();
-  // The answers are kept, and Create works again.
+  // The answers and the box are kept, nothing else opens, and Create works again.
+  await expect(sourcesDialog(page)).toHaveCount(0);
+  await expect(sourcesBox(page)).toBeChecked();
   await expect(allowance(page)).toHaveValue("28");
   await expect(create(page)).toBeEnabled();
   await expect(back(page)).toBeEnabled();
@@ -966,8 +989,13 @@ test("Create shows its busy state, and a failed Create its alert", async ({ page
   await next(page).click();
   await next(page).click();
   await page.evaluate(() => ((window as unknown as { holdCreate: boolean }).holdCreate = false));
+  await expect(sourcesBox(page)).toBeChecked();
   await create(page).click();
   await expect(dialog(page)).toBeHidden();
+  // The successful Create opens Kalenderquellen.
+  await expect(fromIcs(page)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(sourcesDialog(page)).toBeHidden();
   await expect(page.getByTestId("allowance")).toHaveText("28");
   await expectNoPageProblems(page);
 });
@@ -1039,6 +1067,215 @@ test("the first booking replaces the resting text, and the note stays", async ({
   await expect(firstSaveNote(page)).toBeVisible();
   await expect(page).toHaveTitle("• Neuer Plan – restlos");
   await expectNoPageProblems(page);
+});
+
+test.describe("calendar sources on a new plan", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  const sources = (page: Page): Locator => page.getByRole("dialog", { name: "Kalenderquellen" });
+
+  /** "Plan" → "Kalenderquellen…". */
+  async function openSources(page: Page): Promise<void> {
+    await page.getByRole("button", { name: "Plan", exact: true }).click();
+    await page.getByRole("dialog", { name: "Planbefehle" }).getByRole("button", { name: "Kalenderquellen…" }).click();
+    await expect(sources(page).getByRole("heading", { level: 2, name: "Kalenderquellen" })).toBeFocused();
+  }
+
+  test("source edits on a new plan keep the resting text", async ({ page }) => {
+    await createBerlin(page);
+    const live = hintLine(page).locator("[aria-live]");
+    await expect(live).toHaveText(RESTING.pointer);
+    await openSources(page);
+    const chooser = page.waitForEvent("filechooser");
+    await sources(page).getByRole("button", { name: "Aus iCal-Datei…", exact: true }).click();
+    await (await chooser).setFiles("e2e/fixtures/kmk.ics");
+    await sources(page).getByRole("group", { name: "Was bedeuten diese Termine?" }).getByRole("radio", { name: /^Nur anzeigen/ }).check();
+    await sources(page).getByRole("button", { name: "Hinzufügen", exact: true }).click();
+    await expect(sources(page).getByRole("status")).toContainText("„Ferien Bayern 2026/2027“ hinzugefügt.");
+    await sources(page).getByRole("button", { name: "Schließen", exact: true }).click();
+    await expect(sources(page)).toBeHidden();
+    // The source's result doesn't replace the resting text, in the live region or beside it.
+    await expect(hintLine(page)).toHaveText(RESTING.pointer);
+    await expect(live).not.toContainText("hinzugefügt");
+    // Undo and redo of the source are announced in its place.
+    await page.keyboard.press("Control+z");
+    await expect(live).toContainText("Rückgängig: Hinzufügen von „Ferien Bayern 2026/2027“.");
+    await page.keyboard.press("Control+y");
+    await expect(live).toContainText("Wiederholt: Hinzufügen von „Ferien Bayern 2026/2027“.");
+    // The first booking ends the resting text, and its undo doesn't bring it back.
+    await cell(page, 6, 14).click();
+    await expect(cell(page, 6, 14)).toHaveAttribute("aria-label", /ganzer Tag Urlaub/);
+    await expect(hintLine(page)).not.toContainText(RESTING.pointer);
+    await page.keyboard.press("Control+z");
+    await expect(hintLine(page)).toContainText("Rückgängig.");
+    await expect(hintLine(page)).not.toContainText(RESTING.pointer);
+    await expectNoPageProblems(page);
+  });
+
+  test("opening and closing Kalenderquellen doesn't announce the resting text again", async ({ page }) => {
+    await createBerlin(page);
+    const live = hintLine(page).locator("[aria-live]");
+    await expect(live).toHaveText(RESTING.pointer);
+    await recordTexts(live);
+    await openSources(page);
+    await sources(page).getByRole("button", { name: "Schließen", exact: true }).click();
+    await expect(sources(page)).toBeHidden();
+    await expect(hintLine(page)).toHaveText(RESTING.pointer);
+    // Two frames for an effect that would put the text in again.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(await recorded(page)).toEqual([]);
+    await expect(live).toHaveText(RESTING.pointer);
+    await expectNoPageProblems(page);
+  });
+});
+
+test.describe("the box for calendar sources", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  /** From the open dialog's ways-in page: Leerer Plan, Berlin, the presets and 30 days, the box checked, and Create by click. */
+  async function createWithBox(page: Page): Promise<void> {
+    await chooseEmpty(page);
+    await stateSelect(page).selectOption("BE");
+    await next(page).click();
+    await expect(heading(page, 2)).toBeFocused();
+    await next(page).click();
+    await expect(heading(page, 3)).toBeFocused();
+    await allowance(page).fill("30");
+    await sourcesBox(page).check();
+    await create(page).click();
+    await expect(dialog(page)).toBeHidden();
+    await expect(fromIcs(page)).toBeFocused();
+  }
+
+  /** "Plan" → "Kalenderquellen…", with the focus on the dialog's title. */
+  async function openSourcesFromPlan(page: Page): Promise<void> {
+    await page.getByRole("button", { name: "Plan", exact: true }).click();
+    await page.getByRole("dialog", { name: "Planbefehle" }).getByRole("button", { name: "Kalenderquellen…" }).click();
+    await expect(sourcesDialog(page).getByRole("heading", { level: 2, name: "Kalenderquellen" })).toBeFocused();
+  }
+
+  test("the box on the last step opens Kalenderquellen after Create", async ({ page }) => {
+    await toPeriodStep(page);
+    await expect(sourcesBox(page)).not.toBeChecked();
+    await expect(sourcesBox(page)).toHaveAccessibleDescription(SOURCES_BOX_HINT);
+    // In the step's form, after its fieldset with the summary, and before the actions.
+    const place = await sourcesBox(page).evaluate((box) => ({ form: box.closest("form") !== null, fieldset: box.closest("fieldset") !== null }));
+    expect(place).toEqual({ form: true, fieldset: false });
+    await allowance(page).fill("30");
+    const [summaryBox, box] = await Promise.all([summary(page).boundingBox(), sourcesBox(page).boundingBox()]);
+    expect(box!.y).toBeGreaterThanOrEqual(summaryBox!.y + summaryBox!.height);
+    // The dialog's content scrolls above its actions: the box is the form's last control.
+    expect(await sourcesBox(page).evaluate((element) => [...element.closest("form")!.querySelectorAll("input, select, textarea, button")].at(-1) === element)).toBe(true);
+    await sourcesBox(page).focus();
+    await page.keyboard.press("Space");
+    await expect(sourcesBox(page)).toBeChecked();
+    // Enter in the box creates the plan.
+    await page.keyboard.press("Enter");
+    await expect(dialog(page)).toBeHidden();
+    await expect(sourcesDialog(page)).toBeVisible();
+    await expect(fromIcs(page)).toBeFocused();
+    // The paragraph after the live line, which is no live region, named first in the button's description.
+    await expect(createdParagraph(page)).toHaveText(CREATED);
+    expect(await createdParagraph(page).evaluate((element) => [element.getAttribute("role"), element.getAttribute("aria-live")])).toEqual([null, null]);
+    const paragraphId = await createdParagraph(page).getAttribute("id");
+    const emptyId = await sourcesDialog(page).getByText(NO_SOURCES, { exact: true }).getAttribute("id");
+    expect(await describedIds(fromIcs(page))).toEqual([paragraphId, emptyId]);
+    // An iCal file added as Nur anzeigen. The wait starts before the last check: Chromium turns on catching the
+    // chooser only after Playwright's request has reached the page, which an Enter right after the wait began can
+    // overtake. The picker then opens uncaught and the headless browser closes it at once. A round trip to the
+    // page in between comes after that request.
+    const chooser = page.waitForEvent("filechooser");
+    await expect(fromIcs(page)).toHaveAccessibleDescription(new RegExp(`^${CREATED.replace(/[.;]/g, "\\$&")}`));
+    await expect(fromIcs(page)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await (await chooser).setFiles("e2e/fixtures/kmk.ics");
+    await sourcesDialog(page).getByRole("group", { name: "Was bedeuten diese Termine?" }).getByRole("radio", { name: /^Nur anzeigen/ }).check();
+    await sourcesDialog(page).getByRole("button", { name: "Hinzufügen", exact: true }).click();
+    await expect(sourcesDialog(page).getByRole("status")).toContainText("„Ferien Bayern 2026/2027“ hinzugefügt.");
+    await page.keyboard.press("Escape");
+    await expect(sourcesDialog(page)).toBeHidden();
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+    await expect(hintLine(page).locator("[aria-live]")).toHaveText(RESTING.keyboard);
+    await expectNoPageProblems(page);
+  });
+
+  test("with the box and nothing added, Escape announces the resting text once", async ({ page }) => {
+    await openApp(page);
+    await page.getByRole("button", { name: "Neuer Plan" }).click();
+    await createWithBox(page);
+    const live = hintLine(page).locator("[aria-live]");
+    await recordTexts(live);
+    // Two frames for the effect that would announce it: while Kalenderquellen is open, the live region stays empty.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(live).toHaveText("");
+    expect(await recorded(page)).toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(sourcesDialog(page)).toBeHidden();
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+    await expect(live).toHaveText(RESTING.keyboard);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(await recorded(page)).toEqual([RESTING.keyboard]);
+    await expectNoPageProblems(page);
+  });
+
+  test("the box lasts through Back and Next and goes with Cancel", async ({ page }) => {
+    await toPeriodStep(page);
+    await sourcesBox(page).check();
+    await back(page).click();
+    await expect(heading(page, 2)).toBeFocused();
+    await next(page).click();
+    await expect(heading(page, 3)).toBeFocused();
+    await expect(sourcesBox(page)).toBeChecked();
+    await dialog(page).getByRole("button", { name: "Abbrechen" }).click();
+    await expect(dialog(page)).toBeHidden();
+    await page.getByRole("button", { name: "Neuer Plan" }).click();
+    await chooseEmpty(page);
+    await next(page).click();
+    await expect(heading(page, 2)).toBeFocused();
+    await next(page).click();
+    await expect(heading(page, 3)).toBeFocused();
+    await expect(sourcesBox(page)).not.toBeChecked();
+    await expectNoPageProblems(page);
+  });
+
+  test("an earlier opener doesn't take the focus back", async ({ page }) => {
+    await openApp(page);
+    await openExampleFromStart(page);
+    await openSourcesFromPlan(page);
+    await page.keyboard.press("Escape");
+    await expect(sourcesDialog(page)).toBeHidden();
+    await expect(page.getByRole("button", { name: "Plan", exact: true })).toBeFocused();
+    await newFromFileMenu(page);
+    await createWithBox(page);
+    await page.keyboard.press("Escape");
+    await expect(sourcesDialog(page)).toBeHidden();
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Plan", exact: true })).not.toBeFocused();
+    await expectNoPageProblems(page);
+  });
+
+  test("the paragraph is for the opening after Create only", async ({ page }) => {
+    await openApp(page);
+    await page.getByRole("button", { name: "Neuer Plan" }).click();
+    await createWithBox(page);
+    await expect(createdParagraph(page)).toHaveText(CREATED);
+    const paragraphId = await createdParagraph(page).getAttribute("id");
+    // The import page and its Abbrechen end it.
+    const chooser = page.waitForEvent("filechooser");
+    await fromIcs(page).click();
+    await (await chooser).setFiles("e2e/fixtures/kmk.ics");
+    await expect(sourcesDialog(page).getByRole("group", { name: "Was bedeuten diese Termine?" })).toBeVisible();
+    await sourcesDialog(page).getByRole("button", { name: "Abbrechen", exact: true }).click();
+    await expect(fromIcs(page)).toBeVisible();
+    await expect(sourcesDialog(page).getByText(CREATED, { exact: true })).toHaveCount(0);
+    expect(await describedIds(fromIcs(page))).not.toContain(paragraphId);
+    // No later opening shows it.
+    await sourcesDialog(page).getByRole("button", { name: "Schließen", exact: true }).click();
+    await expect(sourcesDialog(page)).toBeHidden();
+    await openSourcesFromPlan(page);
+    await expect(sourcesDialog(page).getByText(CREATED, { exact: true })).toHaveCount(0);
+    await expectNoPageProblems(page);
+  });
 });
 
 test("a key press before the landing gives the keyboard variant", async ({ page }) => {
@@ -1387,6 +1624,15 @@ test.describe("at 375 px", () => {
     await next(page).click();
     await expect(heading(page, 3)).toBeFocused();
     await fits();
+    // The box's label wraps inside the dialog.
+    const label = await sourcesBox(page).evaluate((box) => {
+      const text = box.nextElementSibling!.getBoundingClientRect();
+      return { lines: text.height / parseFloat(getComputedStyle(box.nextElementSibling!).lineHeight), end: text.right };
+    });
+    expect(label.lines).toBeGreaterThanOrEqual(2);
+    expect(label.end).toBeLessThanOrEqual(375);
+    await sourcesBox(page).check();
+    await fits();
     await period(page).getByRole("radio", { name: "Eigener Zeitraum" }).check();
     await fits();
     await expectNoPageProblems(page);
@@ -1507,6 +1753,9 @@ test.describe("axe", () => {
     expect(await axeViolations(page)).toEqual([]);
     await next(page).click();
     await expect(heading(page, 3)).toBeFocused();
+    expect(await axeViolations(page)).toEqual([]);
+    // With the box for calendar sources checked.
+    await sourcesBox(page).check();
     expect(await axeViolations(page)).toEqual([]);
     // With the error below the allowance, and a custom period with its error.
     await create(page).click();

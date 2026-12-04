@@ -30,7 +30,7 @@ const parseBoolean: Parse<boolean> = (value) => (typeof value === "boolean" ? va
 const parseList: Parse<readonly unknown[]> = (value) => (Array.isArray(value) ? (value as unknown[]) : undefined);
 
 /** A source's `color`: exactly one of `slot` and `rgb`. */
-function readColor(value: unknown, path: string, report: Report, dropped: string): Color | undefined {
+export function readColor(value: unknown, path: string, report: Report, dropped: string): Color | undefined {
   if (value === undefined) report.error("missingValue", path, dropped);
   else if (!isRecord(value)) report.error("invalidValue", path, dropped);
   else {
@@ -205,7 +205,7 @@ function readSourceEntries(
  * unknown fields. Returns undefined when the source is dropped. A duplicate `id` is read no further. A missing
  * `visible` reads as `true`.
  */
-function readSource(
+export function readSource(
   value: unknown,
   path: string,
   kind: "plan" | "ruleSet",

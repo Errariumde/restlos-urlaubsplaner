@@ -159,7 +159,7 @@ A rule set fixes as much of the region as it knows: an agreement valid everywher
 
 ## Calendar sources
 
-`sources` holds at most 50 sources; the list order is the display priority. A source is stored only as its entries: no iCal text, no file content. `importOtherPlan` in `src/engine/file/other-plan.ts` makes the entries of a source of type `otherPlan` from another plan file. The iCal import is planned, in issue 0010 (iCal import and export of calendar sources).
+`sources` holds at most 50 sources; the list order is the display priority. A source is stored only as its entries: no iCal text, no file content. `importOtherPlan` in `src/engine/file/other-plan.ts` makes the entries of a source of type `otherPlan` from another plan file. The [iCal reader](ical-import.md) reads an `.ics` file into groups of events, and `sourceFromIcs` in `src/engine/file/ics-source.ts` builds a source from the chosen groups ([The source](ical-import.md#the-source)).
 
 | Key | Required | Meaning |
 | --- | --- | --- |
@@ -239,7 +239,7 @@ In the plan that holds the source, a span is free time that never costs. Mandato
 - `plan`: its `id`, its `contract.name` (its `id` when it has no name) and its `revision`;
 - `entries`: for every day of its period with a cost above 0, one entry per span it charged, that is where its leave overlaps its working time. A span is `"mandatory"` where mandatory leave was charged, also where own leave lies on the same part of the day, and `"leave"` for the rest of the charged own leave.
 
-Nothing else of the other plan is stored: no notes, contract or allowance. Because each plan stores what the other actually charged, a shared day is charged in exactly one plan, also when two plans import each other. The import is refused with the reader's refusal, with `notAPlan` for a rule set, and with `limitExceeded` (`entriesPerSource`) when the plan charged more than 2000 spans. For "Update source" it gives notices: `differentPlan` when the file has another `id` than the plan imported before, `olderRevision` when its `revision` is lower than before, and `outdatedCopyOfCurrent` when it contains an older copy of the current plan as a source of its own.
+Nothing else of the other plan is stored: no notes, contract or allowance. The import also gives the other plan's period (`period`, its `plan.range`), which the [Kalenderquellen dialog](calendar-sources.md#leave-from-another-plan) names the new source after; the source doesn't store it. Because each plan stores what the other actually charged, a shared day is charged in exactly one plan, also when two plans import each other. The import is refused with the reader's refusal, with `notAPlan` for a rule set, with `selfImport` for a file whose `id` is the current plan's, the plan itself or a copy of it, before anything is computed, and with `limitExceeded` (`entriesPerSource`) when the plan charged more than 2000 spans. For "Update source" it gives notices: `differentPlan` when the file has another `id` than the plan imported before, `olderRevision` when its `revision` is lower than before, and `outdatedCopyOfCurrent` when it contains an older copy of the current plan as a source of its own.
 
 ## Templates
 

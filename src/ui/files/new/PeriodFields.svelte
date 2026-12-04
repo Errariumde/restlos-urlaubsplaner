@@ -12,8 +12,8 @@ SPDX-License-Identifier: EUPL-1.2
   import { endYearChoices, yearChoices, type PeriodChoice } from "../new-setup.ts";
 
   // The period controls of New: the presets with their range, and a year select or the custom period's first and
-  // last month. Empty's third step and the next period's page use them. The years offered are those of today's
-  // month, with the chosen years added, so a period preset from a plan far off still shows.
+  // last month. Empty's third step, the next period's page and the Plan settings dialog use them. The years offered
+  // are those of today's month, with the chosen years added, so a period preset from a plan far off still shows.
 
   interface Props {
     /** The answers, of which these controls change the period. */
@@ -23,6 +23,8 @@ SPDX-License-Identifier: EUPL-1.2
     today: YearMonth;
     /** The code of the period's error (`order`, `tooLong` or `years`), shown below the last month or the year. */
     periodError?: string | undefined;
+    /** A text of the period's error in place of the one `periodError` names, such as the Plan settings dialog's refusals. */
+    periodMessage?: string | undefined;
     /** The year select of a preset, for the focus on an error. */
     yearElement?: HTMLSelectElement | undefined;
     /** The custom period's last month select, for the focus on an error. */
@@ -31,7 +33,7 @@ SPDX-License-Identifier: EUPL-1.2
     yearHint?: boolean;
   }
 
-  let { answers, onchange, today, periodError, yearElement = $bindable(), lastMonthElement = $bindable(), yearHint = true }: Props = $props();
+  let { answers, onchange, today, periodError, periodMessage, yearElement = $bindable(), lastMonthElement = $bindable(), yearHint = true }: Props = $props();
 
   const choice = $derived(answers.period);
   /** The year the presets show: a preset's own year, or the custom period's first. */
@@ -59,7 +61,7 @@ SPDX-License-Identifier: EUPL-1.2
     { value: "custom", label: i18n.t("new.period.custom") },
   ]);
 
-  const periodText = $derived(periodError === undefined ? undefined : i18n.t("new.period.error", { code: periodError }));
+  const periodText = $derived(periodMessage ?? (periodError === undefined ? undefined : i18n.t("new.period.error", { code: periodError })));
 
   /** A preset keeps the year; the custom period starts as that year's January to December. */
   function chooseKind(kind: string): void {

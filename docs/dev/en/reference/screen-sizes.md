@@ -69,10 +69,45 @@ After every change, by keyboard, mouse or touch, the hint line states the result
 | --- | --- | --- |
 | One day | "15. Jan.: ganzer Tag Urlaub. 6 Tage übrig." | "15 Jan: leave full. 6 days left." |
 | Several days | "5 Tage geändert. 6 Tage übrig." | "5 days changed. 6 days left." |
-| Undo | "Rückgängig. 6 Tage übrig." | "Undone. 6 days left." |
-| Redo | "Wiederholt. 6 Tage übrig." | "Redone. 6 days left." |
+| Plan settings | "Planeinstellungen geändert. 6 Tage übrig." | "Plan settings changed. 6 days left." |
+| Undo of the plan settings | "Rückgängig: Planeinstellungen. 6 Tage übrig." | "Undone: plan settings. 6 days left." |
+| Redo of the plan settings | "Wiederholt: Planeinstellungen. 6 Tage übrig." | "Redone: plan settings. 6 days left." |
+| Undo of a calendar source step | "Rückgängig: Entfernen von „Kita“. 6 Tage übrig." | "Undone: removing “Kita”. 6 days left." |
+| Redo of a calendar source step | "Wiederholt: Reihenfolge der Kalenderquellen. 6 Tage übrig." | "Redone: order of calendar sources. 6 days left." |
+| Any other undo | "Rückgängig. 6 Tage übrig." | "Undone. 6 days left." |
+| Any other redo | "Wiederholt. 6 Tage übrig." | "Redone. 6 days left." |
+| A calendar source edit | "„Kita“ entfernt. 6 Tage übrig." | "Removed “Kita”. 6 days left." |
 
 Past the allowance, the result ends with "3½ Tage über dem Kontingent." or "3½ days over the allowance." instead of the days left. The texts come from the catalog key `status.text`.
+
+An undo or a redo names the step it moved over (`StepLabel` in `src/ui/worker/protocol.ts`): the plan settings, or a calendar source step with the source's name in the UI language. A leave step and a step without a label get the plain text. The source steps' names:
+
+| Step | German | English |
+| --- | --- | --- |
+| Add | "Hinzufügen von „{name}“" | "adding “{name}”" |
+| Remove | "Entfernen von „{name}“" | "removing “{name}”" |
+| Rename | "Umbenennen von „{name}“" | "renaming “{name}”" |
+| Color | "Farbe von „{name}“" | "color of “{name}”" |
+| Show or hide | "Anzeige von „{name}“" | "showing “{name}”" |
+| Move | "Reihenfolge der Kalenderquellen" | "order of calendar sources" |
+| Replace | "Ersetzen von „{name}“" | "replacing “{name}”" |
+
+A rename's step carries the name the source had before it, also when several renames merged into one step.
+
+An edit of a calendar source clears the result. When the Kalenderquellen dialog closes, the hint line shows the result of the dialog's last action, which the dialog's live line stated (`sourceResultText` in `src/ui/plan/sources/results.ts`, `app.sourceResult`). On a new plan before its first leave change, the resting text stays instead ([Calendar interaction, First steps](calendar-interaction.md#first-steps)). The hint line shows this result beside its live region, so screen readers don't announce it a second time. A color change has no result text. The results:
+
+| Action | German | English |
+| --- | --- | --- |
+| Add | "„Kita“ hinzugefügt. 6 Tage übrig." | "Added “Kita”. 6 days left." |
+| Add of a source with time off needed, on days still without it | "„Kita“ hinzugefügt. 3 Tage brauchen noch Freizeit. 6 Tage übrig." | "Added “Kita”. 3 days still need time off. 6 days left." |
+| Replace | "„Kita“ ersetzt. 6 Tage übrig." | "Replaced “Kita”. 6 days left." |
+| Remove | "„Kita“ entfernt. 6 Tage übrig." | "Removed “Kita”. 6 days left." |
+| Rename | "„Kita“ heißt jetzt „Kita Sonne“. 6 Tage übrig." | `"“Kita” is now called “Kita Sonne”. 6 days left."` |
+| Show | "„Kita“ wird im Kalender gezeigt. 6 Tage übrig." | "“Kita” is shown in the calendar. 6 days left." |
+| Hide | "„Kita“ ist im Kalender ausgeblendet. 6 Tage übrig." | "“Kita” is hidden in the calendar. 6 days left." |
+| Move, the place counted from 1 | "„Kita“ steht jetzt an Stelle 2 von 3. 6 Tage übrig." | `"“Kita” is now in place 2 of 3. 6 days left."` |
+
+With one day still without time off, the add says "Ein Tag braucht noch Freizeit." or "One day still needs time off."
 
 When H changes nothing because the plan's smallest leave unit has no half days ([Units](counting-model.md#units)), the hint line says "In diesem Plan gibt es keine halben Tage." or "This plan has no half days." (`noHalfDays` in `src/ui/calendar/status.ts`, catalog key `hint.noHalfDays`).
 
@@ -80,7 +115,7 @@ After a save, the hint line names the saved file: "Gespeichert als {name}." or "
 
 - The result stays until the next preview or change replaces it. No timer removes it.
 - A language switch renders the result again in the new language.
-- Outside the bottom sheets and the engine error's alert line, the hint line is the main screen's one [live region](accessibility.md#live-regions). Screen readers announce every result, also the same text twice in a row.
+- Outside the bottom sheets and the engine error's alert line, the hint line is the main screen's one [live region](accessibility.md#live-regions). Screen readers announce every result but a calendar source edit's, also the same text twice in a row.
 - A bottom sheet makes the rest of the page inert ([Dialogs and popovers](controls.md#dialogs-and-popovers)). The bottom sheets of the allowance details and the day detail each have a [live line](accessibility.md#live-regions) of their own. The line is empty when the sheet opens and states the result of each change made while the sheet is open.
 
 ## Tap targets

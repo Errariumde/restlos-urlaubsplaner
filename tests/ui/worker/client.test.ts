@@ -281,6 +281,182 @@ describe("startEngine", () => {
     await expect(next).rejects.toMatchObject({ message: "The sources have too many days for the new period", reason: "sourceDays" });
   });
 
+  it("sends an edit with plain copies and resolves with its state", async () => {
+    const { engine, worker } = setUp();
+    const names = { de: "Projektphase", en: "Project phase" };
+    const color = { rgb: "#123abc" };
+    const edited = engine.edit({ kind: "sourceColor", id: "project", color }, names);
+    // A later change of the caller's objects doesn't reach the worker.
+    color.rgb = "#000000";
+    names.de = "Anders";
+    expect(worker().received).toEqual([
+      { id: 1, type: "edit", edit: { kind: "sourceColor", id: "project", color: { rgb: "#123abc" } }, names: { de: "Projektphase", en: "Project phase" } },
+    ]);
+    worker().answer(1);
+    expect(await edited).toEqual(state(1));
+  });
+
+  it("sends a settings check with a plain copy and resolves with its consequences", async () => {
+    const { engine, worker } = setUp();
+    const range = { from: { year: 2027, month: 1 }, to: { year: 2027, month: 6 } };
+    const checked = engine.settingsCheck({ kind: "settings", range, minUnit: 480 });
+    range.to.month = 12;
+    expect(worker().received).toEqual([{ id: 1, type: "settingsCheck", edit: { kind: "settings", range: { from: { year: 2027, month: 1 }, to: { year: 2027, month: 6 } }, minUnit: 480 } }]);
+    worker().answer(1, { type: "settingsCheck", outside: 3, offUnit: [10, 11], offUnitCount: 2, freeDays: 4 });
+    expect(await checked).toEqual({ outside: 3, offUnit: [10, 11], offUnitCount: 2, freeDays: 4 });
+  });
+
+  it("rejects a refused settings check with its reason", async () => {
+    const { engine, worker } = setUp();
+    const checked = engine.settingsCheck({ kind: "settings", minUnit: 7 });
+    worker().answer(1, { type: "failed", message: "The smallest leave unit must divide a day", edit: "minUnit" });
+    await expect(checked).rejects.toBeInstanceOf(EngineError);
+    await expect(checked).rejects.toMatchObject({ edit: "minUnit", reason: undefined });
+  });
+
+  it("sends an iCal read with plain copies and resolves with the groups or the refusal", async () => {
+    const { engine, worker } = setUp();
+    const halves = { morning: { from: 480, to: 720 }, afternoon: { from: 750, to: 990 } };
+    const from = { year: 2027, month: 1 };
+    const read = engine.icsRead({ text: "BEGIN:VCALENDAR", zone: "Europe/Berlin", from, halves });
+    // A later change of the caller's objects doesn't reach the worker.
+    from.month = 6;
+    halves.morning.to = 700;
+    const again = engine.icsRead({ zone: "Europe/Berlin", halves });
+    expect(worker().received).toEqual([
+      {
+        id: 1,
+        type: "icsRead",
+        text: "BEGIN:VCALENDAR",
+        zone: "Europe/Berlin",
+        from: { year: 2027, month: 1 },
+        halves: { morning: { from: 480, to: 720 }, afternoon: { from: 750, to: 990 } },
+      },
+      { id: 2, type: "icsRead", zone: "Europe/Berlin", halves: { morning: { from: 480, to: 700 }, afternoon: { from: 750, to: 990 } } },
+    ]);
+    const group = { name: "Ferien", count: 1, first: 10, last: 12, timed: false, expanded: false, suggested: "full", repeats: false } as const;
+    worker().answer(1, { type: "icsRead", calendarName: "Kalender", groups: [group], skipped: [] });
+    worker().answer(2, { type: "icsRefused", refusal: "tooManyEvents" });
+    expect(await read).toEqual({ ok: true, calendarName: "Kalender", groups: [group], skipped: [] });
+    expect(await again).toEqual({ ok: false, refusal: "tooManyEvents" });
+  });
+
+  it("sends an iCal add with plain copies, resolves with its state and rejects a refusal with its reason", async () => {
+    const { engine, worker } = setUp();
+    const choices = [{ name: "Ferien", extent: "start" as const }];
+    const setup = { type: "holiday" as const, name: "Ferien", color: { slot: "accent-1" as const } };
+    const names = { de: "Ferien", en: "Holidays" };
+    const added = engine.icsAdd(choices, setup, names);
+    choices[0]!.name = "Anders";
+    setup.name = "Anders";
+    names.en = "Other";
+    expect(worker().received).toEqual([
+      {
+        id: 1,
+        type: "icsAdd",
+        choices: [{ name: "Ferien", extent: "start" }],
+        setup: { type: "holiday", name: "Ferien", color: { slot: "accent-1" } },
+        names: { de: "Ferien", en: "Holidays" },
+      },
+    ]);
+    worker().answer(1);
+    expect(await added).toEqual(state(1));
+    const refused = engine.icsAdd(choices, setup, names);
+    worker().answer(2, { type: "failed", message: "A source needs a name", edit: "name" });
+    await expect(refused).rejects.toBeInstanceOf(EngineError);
+    await expect(refused).rejects.toMatchObject({ edit: "name", reason: undefined });
+  });
+
+  it("reads another plan, resolves with its read or its refusal", async () => {
+    const { engine, worker } = setUp();
+    const read = engine.otherPlanRead("{ plan }");
+    const refused = engine.otherPlanRead("{");
+    expect(worker().received).toEqual([
+      { id: 1, type: "otherPlanRead", text: "{ plan }" },
+      { id: 2, type: "otherPlanRead", text: "{" },
+    ]);
+    const plan = { id: "other", name: "Other", revision: 2 };
+    const period = { from: { year: 2026, month: 1 }, to: { year: 2026, month: 12 } };
+    const notices = [{ code: "olderRevision", previousRevision: 3 }] as const;
+    worker().answer(1, { type: "otherPlanRead", plan, period, notices, days: 4, existing: { id: "urlaub", name: "Urlaub" } });
+    worker().answer(2, { type: "otherPlanRefused", refusal: { code: "notJson", data: { line: 1, column: 2 } } });
+    expect(await read).toEqual({ ok: true, plan, period, notices, days: 4, existing: { id: "urlaub", name: "Urlaub" } });
+    expect(await refused).toEqual({ ok: false, refusal: { code: "notJson", data: { line: 1, column: 2 } } });
+    const without = engine.otherPlanRead("{ plan }");
+    worker().answer(3, { type: "otherPlanRead", plan, period, notices: [], days: 0 });
+    expect(await without).toEqual({ ok: true, plan, period, notices: [], days: 0 });
+  });
+
+  it("sends another plan's add and replace with plain copies, resolves with the state and rejects a refusal with its reason", async () => {
+    const { engine, worker } = setUp();
+    const setup = { name: "Urlaub 2027", color: { slot: "accent-4" } };
+    const names = { de: "Urlaub 2027", en: "Leave 2027" };
+    const added = engine.otherPlanAdd(setup, names);
+    const replaced = engine.otherPlanReplace("urlaub-2027", names);
+    setup.name = "Anders";
+    setup.color.slot = "accent-1";
+    names.en = "Other";
+    expect(worker().received).toEqual([
+      { id: 1, type: "otherPlanAdd", setup: { name: "Urlaub 2027", color: { slot: "accent-4" } }, names: { de: "Urlaub 2027", en: "Leave 2027" } },
+      { id: 2, type: "otherPlanReplace", source: "urlaub-2027", names: { de: "Urlaub 2027", en: "Leave 2027" } },
+    ]);
+    worker().answer(1);
+    worker().answer(2);
+    expect(await added).toEqual(state(1));
+    expect(await replaced).toEqual(state(2));
+    const refused = engine.otherPlanAdd({ name: "", color: { rgb: "#123abc" } }, names);
+    expect(worker().received.at(-1)).toMatchObject({ setup: { name: "", color: { rgb: "#123abc" } } });
+    worker().answer(3, { type: "failed", message: "A source needs a name", edit: "name" });
+    await expect(refused).rejects.toBeInstanceOf(EngineError);
+    await expect(refused).rejects.toMatchObject({ edit: "name", reason: undefined });
+    const unknown = engine.otherPlanReplace("nope", names);
+    worker().answer(4, { type: "failed", message: "Unknown source", edit: "unknownSource" });
+    await expect(unknown).rejects.toMatchObject({ edit: "unknownSource" });
+  });
+
+  it("asks an open plan's engine for the setup data", async () => {
+    const { engine, worker } = setUp();
+    const open = engine.open("{}", false);
+    const data = engine.setupData();
+    expect(worker().received.map((r) => r.type)).toEqual(["open", "setupData"]);
+    worker().answer(1);
+    worker().answer(2);
+    expect(await open).toEqual(opened(1));
+    expect(await data).toEqual(setupData);
+  });
+
+  it("rejects a refused edit with its reason", async () => {
+    const { engine, worker } = setUp();
+    const edited = engine.edit({ kind: "sourceRemove", id: "nowhere" }, { de: "", en: "" });
+    worker().answer(1, { type: "failed", message: "The plan has no source nowhere", edit: "unknownSource" });
+    await expect(edited).rejects.toBeInstanceOf(EngineError);
+    await expect(edited).rejects.toMatchObject({ message: "The plan has no source nowhere", edit: "unknownSource", reason: undefined });
+    // The engine takes the next request.
+    const applied = engine.apply([day(1)]);
+    worker().answer(2);
+    expect(await applied).toEqual(state(2));
+  });
+
+  it("resolves undo and redo with the state and the label of the step", async () => {
+    const { engine, worker } = setUp();
+    const undone = engine.undo();
+    const redone = engine.redo();
+    worker().answer(1, { type: "state", state: state(1), step: { kind: "settings" } });
+    worker().answer(2, { type: "state", state: state(2), step: { kind: "sourceRename", name: { de: "A", en: "B" } } });
+    expect(await undone).toEqual({ state: state(1), step: { kind: "settings" } });
+    expect(await redone).toEqual({ state: state(2), step: { kind: "sourceRename", name: { de: "A", en: "B" } } });
+  });
+
+  it("resolves an undo or a redo answered without a label with step undefined", async () => {
+    const { engine, worker } = setUp();
+    const undone = engine.undo();
+    const redone = engine.redo();
+    worker().answer(1, { type: "state", state: state(1) });
+    worker().answer(2, { type: "state", state: state(2) });
+    expect(await undone).toStrictEqual({ state: state(1), step: undefined });
+    expect(await redone).toStrictEqual({ state: state(2), step: undefined });
+  });
+
   it("rejects what is pending when the worker fails or stops", async () => {
     const { engine, worker } = setUp();
     const opened = engine.open("{}", false);

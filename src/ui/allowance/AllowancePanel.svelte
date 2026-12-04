@@ -35,9 +35,13 @@ SPDX-License-Identifier: EUPL-1.2
     legend?: Legend | undefined;
     /** The plan's rules and sources: with them a problem's sentence names those it points to; without them it speaks of them in general. */
     meta?: Pick<PlanMeta, "rules" | "sources"> | undefined;
+    /** Opens the Kalenderquellen dialog: the legend then ends with its button, also when it lists nothing. */
+    onsources?: ((opener: HTMLElement) => void) | undefined;
   }
 
-  let { allowance, totals, stretches, showBar = true, problems = [], onproblem, onremove, period, legend, meta }: Props = $props();
+  let { allowance, totals, stretches, showBar = true, problems = [], onproblem, onremove, period, legend, meta, onsources }: Props = $props();
+
+  const sourceCount = $derived(meta?.sources.length ?? 0);
 
   // Per instance: the gallery shows several panels on one page.
   const uid = $props.id();
@@ -162,10 +166,10 @@ SPDX-License-Identifier: EUPL-1.2
     </tbody>
   </table>
 
-  {#if legend && (legend.marks.length > 0 || legend.calendars.length > 0)}
+  {#if legend && (legend.marks.length > 0 || legend.calendars.length > 0 || onsources !== undefined)}
     <section class="stack" style:--gap="var(--space-2)">
       <h3 id={legendId}>{i18n.t("legend.heading")}</h3>
-      <LegendList {legend} labelledby={legendId} />
+      <LegendList {legend} labelledby={legendId} {sourceCount} {onsources} />
     </section>
   {/if}
 </div>

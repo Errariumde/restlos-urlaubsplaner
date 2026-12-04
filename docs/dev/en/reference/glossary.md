@@ -21,9 +21,12 @@ Where space is tight, a short UI label may stand for its term. For example, the 
 | Plandatei | Plan file | file with one plan and its rules; see [Files](files.md) |
 | Regelwerk | Rule set | file with the rules of a company or collective agreement, without a plan; see [Files](files.md) and [Rule sets](file-format.md#rule-sets) |
 | Geräte-Einstellungen | Device settings | personal settings of one device: language, display options and own color schemes; see [Kinds and versions](file-format.md#kinds-and-versions) |
+| Halbtagszeiten | Half-day times | clock times of a morning and an afternoon half day that the iCal import uses; the full day runs from the morning's start to the afternoon's end; the plan stores no times. The iCal import page of the Kalenderquellen dialog shows them in a fieldset of that name, suggests a full or a half day for a timed event from them, reads the file again when they change and keeps them until the page reloads; they are planned as a device setting that the iCal import and export share; see [Half-day times](calendar-sources.md#half-day-times) |
 | Arbeitswoche | Work week | required work per weekday, with validity; see [Work week](file-format.md#work-week) |
 | Tagesregel | Day rule | own rule that lowers or fixes the required work or marks mandatory leave; see [Day rules](day-rules-format.md) |
 | Kalenderquelle | Calendar source | named list of days (dates or repeating matches) with type and color; see [Calendar sources](file-format.md#calendar-sources) |
+| Nur anzeigen | Show only | the type of a calendar source (`info`) whose days are only shown and change neither the required work nor the leave; see [Types](file-format.md#types) |
+| Arbeitsfrei wie ein Feiertag | Day off like a holiday | the type of a calendar source (`holiday`) whose entries lower the required work of their days to at most their `required` share, as a public holiday does; see [Types](file-format.md#types) |
 | Pflichturlaub | Mandatory leave | leave that charges the allowance automatically; see [Mandatory leave](counting-model.md#mandatory-leave) |
 | Bezahlte Betriebsruhe | Paid closure | closure with required work 0 that costs nothing; see [Types](file-format.md#types) |
 | Urlaub aus anderem Plan | Leave from another plan | leave charged in another plan, shown and not counted in this one; see [Leave from another plan](file-format.md#leave-from-another-plan) |
@@ -33,6 +36,7 @@ Where space is tight, a short UI label may stand for its term. For example, the 
 | Sonderschalter | Local rule | regional exception, for example Augsburger Friedensfest; see [Local rules](holiday-data-format.md#local-rules) |
 | Zeitraum | Period | the months of a plan, at most 36; see [Plan](file-format.md#plan) |
 | Neuer Plan | New plan | a plan created in the app that was never saved, and the command that creates one; see [New plan](new-plan.md) and [Unsaved state](file-operations.md#unsaved-state) |
+| Planeinstellungen | Plan settings | the terms of the plan on screen that its dialog edits: name, place of work, work week, smallest leave unit, period and allowance; also the name of that undo step; see [Plan settings](plan-settings.md) |
 | Arbeitsort | Place of work | where the user works, which decides the local rules; see [New plan](new-plan.md#place) |
 | Kleinste Urlaubseinheit | Smallest leave unit | the share of a day that leave is planned in, `contract.minUnit`; see [Smallest leave unit](file-format.md#smallest-leave-unit) |
 | Grundlage | Reference | a document a day rule cites, such as a law or a collective agreement, in `contract.references`; see [References](file-format.md#references) |

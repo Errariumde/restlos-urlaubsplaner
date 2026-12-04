@@ -12,8 +12,8 @@ import { insertCsp, insertDataBlock, scriptHashes, standardPolicy, utf8Length } 
 
 /** The name of the built app. */
 export const OUTPUT_FILE = "restlos-urlaubsplaner.html";
-/** The largest HTML file the build accepts (600 KB). */
-export const MAX_BYTES = 614_400;
+/** The largest HTML file the build accepts (2.5 MB, measured uncompressed). */
+export const MAX_BYTES = 2_621_440;
 
 /** What the CSP plugin does with the page besides adding the policy. */
 interface PageOptions {
@@ -116,6 +116,9 @@ function engineWorker(): Plugin {
           copyPublicDir: false,
           reportCompressedSize: false,
           lib: { entry: WORKER_ENTRY, formats: ["iife"], name: "restlosEngineWorker", fileName: () => "engine-worker.js" },
+          // The minified worker keeps the `/*! … */` licence notices of the code it bundles (ical.js's in
+          // src/import/ical/read.ts); Vite drops them when it minifies.
+          rolldownOptions: { output: { comments: { legal: true } } },
         },
       });
       const results = Array.isArray(output) ? output : [output];

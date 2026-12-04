@@ -62,13 +62,16 @@ The contrast of the border is under [Contrast](colors.md#contrast), the focus ou
 
 - **Pressing:** while a control is pressed (`:active`), its bottom edge has the border colour.
 - **Icon and text:** `Button` with `icon` shows that [icon](#icons) before its text. The text stays the button's name.
+- **Description:** `Button` with `describedby` sets `aria-describedby` to that id, such as the warnings that "Übernehmen" ("Apply") names in the [Plan settings](plan-settings.md#warnings) dialog.
+- **Name:** `Button` with `label` sets `aria-label`, for a name that says more than the text and contains it, such as "„Kita“ bearbeiten" ("Edit “Kita”") on a "Bearbeiten" ("Edit") button of the [Kalenderquellen](calendar-sources.md#rows) dialog.
 - **Submit button:** `Button` with `type="submit"` submits its form. With `form`, the id of that form, it may sit outside the form, as the primary button of the New dialog does among the dialog's buttons.
 - **Primary button:** `Button` with `variant="primary"` is filled with `--r-primary`, `--r-primary-hover` on hover, with text in `--r-on-primary` ([Primary action colour](colors.md#primary-action-colour)). It keeps the border and the bottom edge.
 - **Pressed toggle:** a control with `aria-pressed="true"` is filled with `--r-primary`, `--r-primary-hover` on hover, with text in `--r-on-primary`. It keeps the border, its bottom edge has the border colour, and a 1px ring in `--r-on-primary` lies inside the border.
-- **Disabled:** a disabled control has an opacity of 0.5, its bottom edge has the border colour, and hover and pressing do not change it.
+- **Disabled:** a disabled control has an opacity of 0.5, its bottom edge has the border colour, and hover and pressing do not change it. A control with `aria-disabled="true"` looks the same.
+- **Unavailable for a moment:** a button that is unavailable only for a moment, such as the add buttons of the [Kalenderquellen](calendar-sources.md#dialog) dialog while a picked file is read, is `Button` with `ariaDisabled`: it sets `aria-disabled="true"`, ignores clicks and keeps the focus. A button that stays unavailable uses `disabled`, which takes it out of the Tab order.
 - **Hover:** a hover rule changes only the look of a control that shows anyway: its fill, border, ring or underline. No control shows only on hover. A day cell's `title` repeats its label and holds no action.
 - **Buttons with a look of their own:** three kinds of button don't use the class `control`. The [calendar week](calendar-views.md#calendar-weeks) numbers are small boxes in the weekend colour, the switches of the [leave bar](day-detail.md#switches) are parts of the bar, and the rows of the problems list are text underlined like a link ([Allowance panel](problems.md#allowance-panel)).
-- **One primary button per area:** an area has at most one primary button. The primary buttons are "Neuer Plan" ("New plan") on the start screen, "Ganzer Tag" ("Full day") in the selection bar, "Speichern" ("Save") in the [prompt over unsaved changes](file-operations.md#unsaved-changes), "Datei wählen…" ("Choose file…") in the [Open dialog](file-operations.md#open-dialog), "Ohne diese Teile öffnen" ("Open without these parts"), "Plan damit anlegen" ("Create a plan from it"), "Plan ohne diese Teile anlegen" ("Create a plan without these parts") or "OK" in the [open dialog](file-operations.md#opening), "Andere Datei wählen…" ("Choose another file…") on its [plan-file page](file-operations.md#within-a-new-run), and "Weiter" ("Continue"), "Plan anlegen" ("Create plan") or, on the [next-period page](new-plan.md#create-of-the-next-period), "Ohne diesen Urlaub anlegen" ("Create without this leave") in the [New dialog](new-plan.md#dialog).
+- **One primary button per area:** an area has at most one primary button. The primary buttons are "Neuer Plan" ("New plan") on the start screen, "Ganzer Tag" ("Full day") in the selection bar, "Speichern" ("Save") in the [prompt over unsaved changes](file-operations.md#unsaved-changes), "Datei wählen…" ("Choose file…") in the [Open dialog](file-operations.md#open-dialog), "Ohne diese Teile öffnen" ("Open without these parts"), "Plan damit anlegen" ("Create a plan from it"), "Plan ohne diese Teile anlegen" ("Create a plan without these parts") or "OK" in the [open dialog](file-operations.md#opening), "Andere Datei wählen…" ("Choose another file…") on its [plan-file page](file-operations.md#within-a-new-run), "Weiter" ("Continue"), "Plan anlegen" ("Create plan") or, on the [next-period page](new-plan.md#create-of-the-next-period), "Ohne diesen Urlaub anlegen" ("Create without this leave") in the [New dialog](new-plan.md#dialog), and "Übernehmen" ("Apply") in the [Plan settings](plan-settings.md#dialog) dialog.
 
 ## Wide toolbar
 
@@ -76,7 +79,7 @@ The wide toolbar (`src/ui/screens/Toolbar.svelte`) holds its controls in four gr
 
 | Group | Controls |
 | --- | --- |
-| file | "Öffnen" ("Open"), the [Save button](#save-button), "Datei" ("File", the [File menu](#file-menu)) |
+| file | "Öffnen" ("Open"), the [Save button](#save-button), "Datei" ("File", the [File menu](#file-menu)), "Plan" (the [Plan menu](#plan-menu)) |
 | view | the view switch, "Kalenderwochen" ("Calendar weeks"), "Nach Wochentag ausrichten" ("Align by weekday") |
 | edit | "Auswählen" ("Select") when it shows, "Rückgängig" ("Undo"), "Wiederholen" ("Redo") |
 | settings | the mode switch, the language switch |
@@ -114,6 +117,16 @@ The compact toolbar has no groups ([More menu](#more-menu)).
 - **Compact toolbar:** there is no File menu. Its commands are at the top of the More menu.
 - **Narrowing:** when the toolbar becomes compact, the File menu closes, and it stays closed when the toolbar is wide again.
 
+## Plan menu
+
+"Plan" (`toolbar.plan`) is a `Button` on the wide toolbar, after "Datei" ("File"). It opens and closes the Plan menu, a dialog named "Planbefehle" ("Plan commands", `toolbar.planLabel`) with the id `toolbar-plan`. The button is pressed (`aria-pressed="true"`) while the menu is open.
+
+- **Form:** like the [File menu](#file-menu), a bottom sheet when the primary pointer is coarse, a popover at "Plan" otherwise. Escape closes it, and the focus goes back to "Plan".
+- **Content:** two plain buttons, "Planeinstellungen…" ("Plan settings…", `toolbar.planSettings`), which opens the [Plan settings](plan-settings.md) dialog, and "Kalenderquellen…" ("Calendar sources…", `toolbar.planSources`), which opens the [Kalenderquellen](calendar-sources.md) dialog.
+- **A command's click** closes the menu first, gives the focus to "Plan" and opens its dialog with "Plan" as the opener (`src/ui/plan/commands.svelte.ts`).
+- **Compact toolbar:** there is no Plan menu. Its commands follow the file commands in the More menu.
+- **Narrowing:** when the toolbar becomes compact, the Plan menu closes, and it stays closed when the toolbar is wide again.
+
 ## More menu
 
 The toolbar is compact when the main screen is narrower than the compact toolbar's threshold under [Breakpoints](screen-sizes.md#breakpoints) (`COMPACT_BELOW` in `src/ui/screens/MainScreen.svelte`). The width is the main screen's own, not the window's.
@@ -122,7 +135,7 @@ The compact toolbar changes the toolbar (`src/ui/screens/Toolbar.svelte`):
 
 - The view switch shows only its icons. The names "Kacheln" and "Spalten" ("Tiles" and "Columns") stay as accessible names and titles.
 - The [Save button](#save-button) stays on the bar as an icon button, its first control.
-- The File menu's "Neuer Plan…" ("New plan…"), the button "Öffnen" ("Open"), and the File menu's "Speichern unter" ("Save as") and "Datei schließen" ("Close file") move to the top of the More menu, in this order. A click on "Neuer Plan…", "Speichern unter" or "Datei schließen" closes the menu, gives the focus to "Mehr" ("More") and runs its command with "Mehr" as the opener, as "Öffnen" does.
+- The File menu's "Neuer Plan…" ("New plan…"), the button "Öffnen" ("Open"), and the File menu's "Speichern unter" ("Save as") and "Datei schließen" ("Close file") move to the top of the More menu, in this order. The Plan menu's "Planeinstellungen…" ("Plan settings…") and "Kalenderquellen…" ("Calendar sources…") follow them, in this order, set apart from them by a gap twice the menu's own. A click on "Neuer Plan…", "Speichern unter", "Datei schließen", "Planeinstellungen…" or "Kalenderquellen…" closes the menu, gives the focus to "Mehr" ("More") and runs its command with "Mehr" as the opener, as "Öffnen" does.
 - The checkboxes "Kalenderwochen" ("Calendar weeks") and "Nach Wochentag ausrichten" ("Align by weekday"), the mode switch and the language switch move into the More menu.
 - "Rückgängig" ("Undo") and "Wiederholen" ("Redo") stay on the bar, and so does "Auswählen" ("Select") when it shows ([Touch](calendar-interaction.md#touch)).
 - The icon button "Mehr" ("More") at the end of the bar opens and closes the menu. It is pressed (`aria-pressed="true"`) while the menu is open.
@@ -142,7 +155,8 @@ A settings switch is a native checkbox: `src/ui/controls/Checkbox.svelte` render
 - A click anywhere on the label switches it.
 - The mixed state shows as the browser's `indeterminate` box.
 - The checkbox shows the state its owner holds: a click asks the owner to change it.
-- Its label is its text only. `describedby` names the ids of the texts that describe it, such as an explanation below it, as `aria-describedby`.
+- Its label is its text only. `describedby` names the ids of the texts that describe it, such as an explanation below it, as `aria-describedby`. `labelId` gives the label's text an id, so another control's name can include it.
+- A bindable `element`, the `<input>`, is for the owner's focus.
 
 The More menu shows the same checkboxes. The app has no menu with `menuitemcheckbox` items.
 
@@ -152,9 +166,9 @@ The form fields are three components in `src/ui/controls/`, each around a native
 
 | Component | Element | Props |
 | --- | --- | --- |
-| `Select` | `<select>` | `label`, `options` (value and label), `value`, `onchange`, `hint`, `error`, `placeholder` |
-| `TextField` | `<input type="text">` | `label`, `value`, `oninput`, `inputmode` (`text`, `decimal` or `numeric`), `hint`, `error`, `width` (`short` or `full`) |
-| `RadioGroup` | `<fieldset>` of `<input type="radio">` | `legend`, `options` (value, label, an optional hint and an optional column), `value`, `onchange`, `hint`, `layout` (`column` or `row`), `legendSize`, `columns` |
+| `Select` | `<select>` | `label`, `options` (value and label), `value`, `onchange`, `hint`, `error`, `placeholder`, `describedby`, `invalid`, `labelledby` |
+| `TextField` | `<input type="text">` | `label`, `value`, `oninput`, `inputmode` (`text`, `decimal` or `numeric`), `hint`, `error`, `width` (`short` or `full`), `onkeydown`, `onblur` |
+| `RadioGroup` | `<fieldset>` of `<input type="radio">` | `legend`, `options` (value, label, an optional hint and an optional column), `value`, `onchange`, `hint`, `error`, `layout` (`column`, `row` or `wrap`), `legendSize`, `columns`, `swatch` |
 
 - **Owner:** the owner holds the value. `Select` and `RadioGroup` show the value the owner left after `onchange`, as the [settings switches](#settings-switches) do. `TextField` passes each edit's text to `oninput`; an edit the owner ignores stays in the field until `value` changes.
 - **Placeholder:** while its `value` is `undefined`, `Select` shows the `placeholder` as a disabled first option.
@@ -166,12 +180,13 @@ The form fields are three components in `src/ui/controls/`, each around a native
 - The label is a `<label>` above the field, in bold. In `RadioGroup` it is the fieldset's `<legend>`.
 - The hint is a line below the field in `--r-text-muted`.
 - The error is a line below the hint in `--r-overdraft`, in bold, after the icon `warning`, so it doesn't rely on the colour alone. The field's border then has the colour `--r-overdraft`.
-- In `RadioGroup`, an option's hint is a line below its label, inside the `<label>`, so it is part of the radio's accessible name. The group's own `hint` is a line below the options that describes the fieldset (`aria-describedby`). The group has no error.
+- In `RadioGroup`, an option's hint is a line below its label, inside the `<label>`, so it is part of the radio's accessible name. The group's own `hint` is a line below the options, and its `error` a line below the hint; both describe the fieldset (`aria-describedby`), and the error describes each radio too, so the radio that has the focus carries it. The fieldset gets no `aria-invalid`.
 
 **ARIA:**
 
-- `aria-describedby` on the field names the hint's id and then the error's id, each when it shows. Without a hint and an error it is not set.
-- `aria-invalid="true"` is set while an error shows, and is not set otherwise.
+- `aria-describedby` on the field names the hint's id and then the error's id, each when it shows. Without a hint and an error it is not set. `Select` puts the ids of its `describedby`, texts outside the field such as a line of the page, before them.
+- `Select` with `labelledby` gets `aria-labelledby` with those ids and then its label's, so its name starts with the item it sets, such as a group's name before "Umfang".
+- `aria-invalid="true"` is set while an error shows, and is not set otherwise. `Select` with `invalid` sets it too, for an error outside the field that its `describedby` names, such as the line of an iCal read without groups ([Adding](calendar-sources.md#adding)).
 
 **Look:** the classes `field`, `field-label`, `field-input`, `field-hint` and `field-error` in `src/ui/controls/control.css`.
 
@@ -179,7 +194,8 @@ The form fields are three components in `src/ui/controls/`, each around a native
 - The focus outline is the default one under [Contrast and focus](accessibility.md#contrast-and-focus).
 - A radio is 1.125rem square in the accent colour `--r-primary`, as a checkbox is.
 - `TextField` with `width="short"` is 8rem wide, with `full` as wide as its container. `Select` is at least 12rem wide.
-- `RadioGroup` with `layout="column"`, the default, puts its options below the legend, one per row. With `row` the legend floats at the inline start, `legendSize` wide (8rem by default), and the options follow it on one line that wraps below it when it is too narrow. Groups with the same `legendSize` line up as a grid, as the weekdays of the [New dialog](new-plan.md#working-time) do. With `columns`, one label per column, the row layout's options sit in a grid of those columns, each as wide as its options, on one line that doesn't wrap. Each option takes the column it names; an empty column keeps its label's width with an invisible copy, so the columns of groups with the same labels line up. In a window narrower than 32.5rem the legend is at most 6rem wide and the options sit closer.
+- `RadioGroup` with `layout="column"`, the default, puts its options below the legend, one per row. With `row` the legend floats at the inline start, `legendSize` wide (8rem by default), and the options follow it on one line that wraps below it when it is too narrow. Groups with the same `legendSize` line up as a grid, as the weekdays of the [New dialog](new-plan.md#working-time) do. With `columns`, one label per column, the row layout's options sit in a grid of those columns, each as wide as its options, on one line that doesn't wrap. Each option takes the column it names; an empty column keeps its label's width with an invisible copy, so the columns of groups with the same labels line up. In a window narrower than 32.5rem the legend is at most 6rem wide and the options sit closer. With `wrap` the options follow the legend side by side and wrap where the line ends.
+- `RadioGroup` with `swatch`, a snippet of the option's value, draws it between each radio and its label, hidden from screen readers, such as the colour swatches of the [Kalenderquellen](calendar-sources.md#panel) dialog.
 - On a coarse pointer every radio row, and the legend of the row layout, is at least 2.5rem high ([Tap targets](screen-sizes.md#tap-targets)).
 
 **Keyboard:** the browser's own keys.
@@ -228,13 +244,13 @@ The app's dialogs are three components, each with an accessible name of its own.
 - It has the icon button "Schließen" ("Close"). On opening, the focus goes to its first focusable element, that button.
 - Escape, "Schließen" and a press that starts and ends on the shade close it. The focus then goes back to the element that opened it.
 
-**Dialog** (`src/ui/controls/Dialog.svelte`): a modal `<dialog>` in the middle of the window, at most 40rem wide with at least 1rem of the window on each side, and at most 85 % of the window's height. Its title is a level-2 heading and its accessible name. With `describedby`, the element of that id inside the dialog is its description (`aria-describedby`), read when it opens, such as the New dialog's line naming a rule set. The content scrolls between the title and the buttons at the end.
+**Dialog** (`src/ui/controls/Dialog.svelte`): a modal `<dialog>` in the middle of the window, at most 40rem wide with at least 1rem of the window on each side, and at most 85 % of the window's height. Its title is a level-2 heading and its accessible name. With `describedby`, the element of that id inside the dialog is its description (`aria-describedby`), read when it opens, such as the New dialog's line naming a rule set. The content scrolls between the title and the buttons at the end. With `footer`, what it renders stays in view directly above the buttons, outside the scrolling content, and takes no space while it renders nothing; the Plan settings dialog keeps its warnings there.
 
 - `showModal()` opens it. The page behind it is shaded and inert.
-- On opening, the focus goes to the first enabled button at the end. With `initialFocus`, it goes to that element instead, such as the heading of the New dialog's ways-in page, which has `tabindex="-1"`.
+- On opening, the focus goes to the first enabled button at the end. With `initialFocus`, it goes to that element instead, such as the heading of the New dialog's ways-in page, which has `tabindex="-1"`. With `titleFocus`, the title gets `tabindex="-1"` and takes the focus, as in the Plan settings dialog.
 - While the content is taller than its box, the box is a Tab stop, a `group` named by the title, so keys scroll it. A `ResizeObserver` on the box and its content keeps this up to date.
 - With `scrollCue`, a shadow at the box's top or bottom edge shows while content lies beyond that edge. It is made of backgrounds alone: covers in the dialog's colour that scroll with the content (`background-attachment: local`) hide the shadows at an edge the content reaches. Forced colours drop it.
-- Escape asks the dialog's owner, which closes it: Escape is the cancel button, or the OK button where OK is the only choice. A close the browser makes itself, such as Chromium's on a second Escape, asks the owner the same way.
+- Escape asks the dialog's owner, which closes it: Escape is the cancel button, or the OK button where OK is the only choice. A close the browser makes itself, such as Chromium's on a second Escape, asks the owner the same way. A `cancel` event that bubbles up from an element inside the dialog, such as a file input's when its picker closes without a file, is no Escape: the dialog stays open (`e2e/calendar-sources.spec.ts`).
 - A click on the shade does nothing.
 - On close, the focus goes back to the element that opened it: the one the owner names, else the one that had the focus when it opened, if that is still on the page. With `returnFocus` false, read at the close, it gives no focus back and the owner moves it, as the New dialog does after a successful Create.
 
@@ -244,10 +260,12 @@ The app's dialogs are three components, each with an accessible name of its own.
 | allowance details of the compact bar | inline, or a sheet below the threshold in [Breakpoints](screen-sizes.md#breakpoints) |
 | More menu | popover or sheet ([More menu](#more-menu)) |
 | File menu | popover or sheet ([File menu](#file-menu)) |
+| Plan menu | popover or sheet ([Plan menu](#plan-menu)) |
 | [open dialog](file-operations.md#opening): reading and checking a file, then its report | dialog |
 | Open dialog of Ctrl+O, with "Choose file…" | dialog |
 | prompt over unsaved changes before Open, before New and before Close | dialog |
 | New dialog | dialog |
+| Plan settings dialog | dialog |
 
 ## Fonts
 

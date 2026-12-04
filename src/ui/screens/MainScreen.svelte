@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
 SPDX-License-Identifier: EUPL-1.2
 -->
 <script lang="ts">
-  import { tick } from "svelte";
+  import { flushSync, tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import type { DayNumber } from "../../engine/days.ts";
   import AllowanceBar from "../allowance/AllowanceBar.svelte";
@@ -23,6 +23,7 @@ SPDX-License-Identifier: EUPL-1.2
   import FirstSaveNote from "../files/FirstSaveNote.svelte";
   import { pluralCount, formatDays } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
+  import { planCommands } from "../plan/commands.svelte.ts";
   import { app } from "../state/app.svelte.ts";
   import { shortcut } from "../state/keys.ts";
   import { today as todayNow } from "../state/today.ts";
@@ -80,11 +81,20 @@ SPDX-License-Identifier: EUPL-1.2
   // The main screen has just replaced the start screen: the focus would otherwise be lost with the old button.
   // After the update: a file from the start screen's "Open file" comes in through the modal open dialog, which
   // keeps the page inert, and so unable to take the focus, until it closes in this same update. A new plan from
-  // the New dialog lands here too, also from the File or More menu: the new plan replaces the screen.
+  // the New dialog lands here too, also from the File or More menu: the new plan replaces the screen. A Create
+  // whose box asked for calendar sources then opens the Kalenderquellen dialog, with the heading as its opener, so
+  // its close returns the focus there (docs/dev/en/reference/calendar-sources.md, "Opening").
   $effect(() => {
     void app.createdPlans;
     const target = heading;
-    if (target) void tick().then(() => target.focus());
+    if (!target) return;
+    void tick().then(() => {
+      target.focus();
+      const way = app.sourcesAfterCreate;
+      if (way === undefined) return;
+      app.sourcesAfterCreate = undefined;
+      planCommands.openSources(target, way);
+    });
   });
   const compact = $derived(width !== undefined && belowRem(width, COMPACT_BELOW, rem()));
   const sidebar = $derived(width !== undefined && !belowRem(width, SIDEBAR_FROM, rem()));
@@ -218,6 +228,21 @@ SPDX-License-Identifier: EUPL-1.2
   }
 
   /**
+   * The legend's button opens the Kalenderquellen dialog (docs/dev/en/reference/calendar-sources.md). The phone's
+   * sheet closes first, and "Details" takes the focus and is the opener, as the button goes with the sheet.
+   */
+  function openSources(opener: HTMLElement): void {
+    if (!compact || !detailsOpen || detailsButton === undefined) {
+      planCommands.openSources(opener);
+      return;
+    }
+    detailsOpen = false;
+    flushSync();
+    detailsButton.focus();
+    planCommands.openSources(detailsButton);
+  }
+
+  /**
    * Removes the leave of a day outside the plan period from its problem's row (docs/dev/en/reference/problems.md,
    * "Allowance panel"): the calendar can't show that day. One change and one undo step, said like any other.
    */
@@ -326,6 +351,7 @@ SPDX-License-Identifier: EUPL-1.2
                 period={result.period}
                 onproblem={(day: DayNumber) => void showProblem(day)}
                 onremove={removeLeave}
+                onsources={openSources}
                 {legend}
                 {meta}
               />
@@ -349,6 +375,7 @@ SPDX-License-Identifier: EUPL-1.2
           period={result.period}
           onproblem={(day: DayNumber) => void showProblem(day)}
           onremove={removeLeave}
+          onsources={openSources}
           {legend}
           {meta}
         />
@@ -391,6 +418,7 @@ SPDX-License-Identifier: EUPL-1.2
           period={app.state.result.period}
           onproblem={(day: DayNumber) => void showProblem(day)}
           onremove={removeLeave}
+          onsources={openSources}
           {legend}
           meta={app.state.meta}
         />

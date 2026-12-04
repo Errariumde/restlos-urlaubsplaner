@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
+# SPDX-License-Identifier: EUPL-1.2
+
+# iCal files end their lines in CRLF (RFC 5545); the reader's tests read the fixtures as they are, whatever a
+# contributor's line-ending settings would make of them.
+*.ics -text

@@ -13,3 +13,7 @@ indent_size = 2
 
 [*.md]
 trim_trailing_whitespace = false
+
+# iCalendar files use CRLF line endings (RFC 5545).
+[*.ics]
+end_of_line = crlf

@@ -6,6 +6,7 @@ SPDX-License-Identifier: EUPL-1.2
   import type { Snippet } from "svelte";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import IconButton from "./IconButton.svelte";
+  import { modals } from "./modals.svelte.ts";
 
   interface Props {
     id: string;
@@ -26,13 +27,30 @@ SPDX-License-Identifier: EUPL-1.2
   /** Whether a key was the last input in the sheet: then the focus that goes back to the anchor shows its ring. */
   let byKey = false;
 
+  /** Lowers the count of open modal dialogs (`modals`) once the sheet closes; set while it is open. */
+  let uncount: (() => void) | undefined;
+
+  /** The sheet is no longer open, or no longer on the page: it leaves the count of open modal dialogs. */
+  function closed(): void {
+    uncount?.();
+    uncount = undefined;
+  }
+
   $effect(() => {
     if (!dialog) return;
     if (open && !dialog.open) {
       byKey = false;
       dialog.showModal();
-    } else if (!open && dialog.open) dialog.close();
+      closed();
+      uncount = modals.opened();
+    } else if (!open && dialog.open) {
+      dialog.close();
+      closed();
+    }
   });
+
+  // A sheet removed from the page while open fires no close event.
+  $effect(() => closed);
 
   /**
    * The dialog gives the focus back to the element that had it before, and Firefox doesn't show the ring for that
@@ -40,6 +58,7 @@ SPDX-License-Identifier: EUPL-1.2
    * takes it again, with the ring when a key closed the sheet.
    */
   function handleClose(): void {
+    closed();
     onclose();
     if (!anchor) return;
     if (document.activeElement === anchor) anchor.blur();

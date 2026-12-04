@@ -6,9 +6,31 @@
 // older than the newest request of another type resolves with `undefined`, so it never overwrites a newer
 // state. An open is answered with progress and then one outcome; one engine serves one open,
 // so the page starts a fresh engine for every file (docs/dev/en/reference/architecture.md, "Worker").
+import type { EditFailure, PlanEdit } from "../../engine/file/edit.ts";
+import type { IcsHalves } from "../../engine/file/ics.ts";
+import type { IcsChoice } from "../../engine/file/ics-source.ts";
 import type { BuildFailure, NewSetup, NextSetup, PersonalSetup } from "../../engine/file/new.ts";
 import type { Text } from "../../engine/file/types.ts";
-import type { Hint, LeaveChange, NextFile, OpenOutcome, PlanState, Request, Response, SaveMode, SetupData, Written } from "./protocol.ts";
+import type {
+  Hint,
+  IcsAddSetup,
+  IcsReadOptions,
+  IcsReadOutcome,
+  LeaveChange,
+  NextFile,
+  OpenOutcome,
+  OtherPlanReadOutcome,
+  OtherPlanSetup,
+  PlanState,
+  Request,
+  Response,
+  SaveMode,
+  SettingsCheck,
+  SettingsEdit,
+  SetupData,
+  StepLabel,
+  Written,
+} from "./protocol.ts";
 
 /**
  * A handler type that TypeScript compares bivariantly, like a method, so that the DOM's `Worker` (whose
@@ -58,8 +80,45 @@ export interface Engine {
    */
   next(setup: NextSetup, include: boolean): Promise<NextFile>;
   apply(changes: readonly LeaveChange[]): Promise<PlanState>;
-  undo(): Promise<PlanState>;
-  redo(): Promise<PlanState>;
+  /**
+   * Edits the plan's terms or sources as one undo step; `names` is the edited source's name in German and English,
+   * for the step's label. A refused edit rejects with an EngineError whose `edit` is the reason. Queued like `apply`.
+   */
+  edit(edit: PlanEdit, names: { readonly de: string; readonly en: string }): Promise<PlanState>;
+  /**
+   * What the settings edit would do to the plan's leave, without changing the plan. A refused edit rejects with an
+   * EngineError whose `edit` is the reason. Queued like `apply`.
+   */
+  settingsCheck(edit: SettingsEdit): Promise<SettingsCheck>;
+  /**
+   * Reads an iCal file for the open plan's period; without `text`, the worker reads the text of the last read
+   * again, and without one it rejects. A refusal resolves (`ok: false`). Queued like `apply`.
+   */
+  icsRead(options: IcsReadOptions): Promise<IcsReadOutcome>;
+  /**
+   * Adds the chosen groups of the last iCal read as one source, one undo step labelled with `names`. A refused source
+   * rejects with an EngineError whose `edit` is the reason. Queued like `apply`.
+   */
+  icsAdd(choices: readonly IcsChoice[], setup: IcsAddSetup, names: { readonly de: string; readonly en: string }): Promise<PlanState>;
+  /**
+   * Reads another plan's file as leave from another plan for the open plan. A refusal resolves (`ok: false`).
+   * Queued like `apply`.
+   */
+  otherPlanRead(text: string): Promise<OtherPlanReadOutcome>;
+  /**
+   * Adds the last read of another plan as a new source, one undo step labelled with `names`. A refused source rejects
+   * with an EngineError whose `edit` is the reason. Queued like `apply`.
+   */
+  otherPlanAdd(setup: OtherPlanSetup, names: { readonly de: string; readonly en: string }): Promise<PlanState>;
+  /**
+   * Puts the last read of another plan into the source `source`, one undo step labelled with `names`. Rejects as
+   * `otherPlanAdd` does. Queued like `apply`.
+   */
+  otherPlanReplace(source: string, names: { readonly de: string; readonly en: string }): Promise<PlanState>;
+  /** Goes back one step; `step` is the label of the step undone. */
+  undo(): Promise<Moved>;
+  /** Goes forward one step; `step` is the label of the step redone. */
+  redo(): Promise<Moved>;
   /** The open plan's file written for saving; nothing is committed until `saved`. Queued like `apply`. */
   save(mode: SaveMode): Promise<Written>;
   /** Commits the save with this token once the page has written its text; queued like `apply`. */
@@ -70,6 +129,15 @@ export interface Engine {
   skip(): void;
   /** Ends the worker; every pending call rejects. Doesn't call `onDeath`. */
   stop(): void;
+}
+
+/**
+ * What an undo or a redo answers: the new state and the label of the step it moved over. `step` is `undefined` only
+ * from a worker that sends no label.
+ */
+export interface Moved {
+  readonly state: PlanState;
+  readonly step: StepLabel | undefined;
 }
 
 /**
@@ -89,8 +157,29 @@ const browser = globalThis as unknown as Browser;
 const plain = (changes: readonly LeaveChange[]): LeaveChange[] =>
   changes.map(({ day, take, part }) => (part === undefined ? { day, take } : { day, take, part }));
 
+/**
+ * A plain copy of an edit, for the same reason. An edit is the data of a plan file (a source with its entries, a
+ * color, numbers and texts), so a copy through JSON keeps all of it.
+ */
+const plainEdit = (edit: PlanEdit): PlanEdit => JSON.parse(JSON.stringify(edit)) as PlanEdit;
+
 /** A plain copy of a text, for the same reason. */
 const plainText = (text: Text): Text => (typeof text === "string" ? text : { ...text });
+
+/** A plain copy of the half-day times, for the same reason. */
+const plainHalves = ({ morning, afternoon }: IcsHalves): IcsHalves => ({
+  morning: { from: morning.from, to: morning.to },
+  afternoon: { from: afternoon.from, to: afternoon.to },
+});
+
+/** A plain copy of the options of an iCal read, for the same reason. */
+const plainIcsRead = ({ text, zone, from, to, halves }: IcsReadOptions): IcsReadOptions => ({
+  ...(text === undefined ? {} : { text }),
+  zone,
+  ...(from === undefined ? {} : { from: { year: from.year, month: from.month } }),
+  ...(to === undefined ? {} : { to: { year: to.year, month: to.month } }),
+  halves: plainHalves(halves),
+});
 
 /** A plain copy of the setup, for the same reason. */
 const plainSetup = (setup: NewSetup): NewSetup => {
@@ -129,7 +218,7 @@ const plainNext = (setup: NextSetup): NextSetup => {
   };
 };
 
-type Answered = PlanState | Hint | OpenOutcome | Written | SetupData | NextFile;
+type Answered = PlanState | Moved | Hint | OpenOutcome | Written | SetupData | NextFile | SettingsCheck | IcsReadOutcome | OtherPlanReadOutcome;
 
 interface Pending {
   readonly id: number;
@@ -142,6 +231,8 @@ interface Pending {
   readonly plan?: boolean;
   /** Only for a `create`: its failure leaves nothing open in the worker, so the engine takes another open. */
   readonly create?: boolean;
+  /** Only for an `undo` or a `redo`: it resolves with the step's label besides the state. */
+  readonly moves?: boolean;
   answer?: Response;
 }
 
@@ -153,14 +244,19 @@ interface WaitingPreview {
 
 const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
 
-/** A request the worker answered with `failed`; `reason` when it refused to build a file, for the page to name. */
+/**
+ * A request the worker answered with `failed`; `reason` when it refused to build a file, and `edit` when it refused
+ * an edit, for the page to name.
+ */
 export class EngineError extends Error {
   readonly reason: BuildFailure | undefined;
+  readonly edit: EditFailure | undefined;
 
-  constructor(message: string, reason: BuildFailure | undefined) {
+  constructor(message: string, reason: BuildFailure | undefined, edit?: EditFailure) {
     super(message);
     this.name = "EngineError";
     this.reason = reason;
+    this.edit = edit;
   }
 }
 
@@ -187,7 +283,7 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
   const settle = (entry: Pending, answer: Response): void => {
     switch (answer.type) {
       case "state":
-        entry.resolve(answer.state);
+        entry.resolve(entry.moves === true ? { state: answer.state, step: answer.step } : answer.state);
         break;
       case "hint":
         entry.resolve(answer.id < newestState ? undefined : answer.hint);
@@ -197,6 +293,25 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
         break;
       case "setupData":
         entry.resolve(answer.data);
+        break;
+      case "settingsCheck":
+        entry.resolve({ outside: answer.outside, offUnit: answer.offUnit, offUnitCount: answer.offUnitCount, freeDays: answer.freeDays });
+        break;
+      case "icsRead": {
+        const { calendarName, groups, skipped } = answer;
+        entry.resolve({ ok: true, ...(calendarName === undefined ? {} : { calendarName }), groups, skipped });
+        break;
+      }
+      case "icsRefused":
+        entry.resolve({ ok: false, refusal: answer.refusal });
+        break;
+      case "otherPlanRead": {
+        const { plan, period, notices, days, existing } = answer;
+        entry.resolve({ ok: true, plan, period, notices, days, ...(existing === undefined ? {} : { existing }) });
+        break;
+      }
+      case "otherPlanRefused":
+        entry.resolve({ ok: false, refusal: answer.refusal });
         break;
       case "nextFile":
         entry.resolve(answer.left === undefined ? { text: answer.text } : { text: answer.text, left: answer.left });
@@ -213,7 +328,7 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
         if (entry.plan === true) ruleSetKept = true;
         // A failed create cleared the worker before it built, so another open or create may follow.
         if (entry.create === true) opened = false;
-        entry.reject(new EngineError(answer.message, answer.reason));
+        entry.reject(new EngineError(answer.message, answer.reason, answer.edit));
         break;
     }
   };
@@ -239,6 +354,7 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
       open: request.type === "open",
       plan: request.type === "plan",
       create: request.type === "create",
+      moves: request.type === "undo" || request.type === "redo",
     };
     pending.push(entry);
     try {
@@ -336,8 +452,41 @@ export function startEngine(source: string, makeWorker: MakeWorker, onDeath?: (e
       const copy = plain(changes);
       return request<PlanState>((id) => ({ id, type: "apply", changes: copy }));
     },
-    undo: () => request<PlanState>((id) => ({ id, type: "undo" })),
-    redo: () => request<PlanState>((id) => ({ id, type: "redo" })),
+    edit: (edit, names) => {
+      const copy = plainEdit(edit);
+      const label = { de: names.de, en: names.en };
+      return request<PlanState>((id) => ({ id, type: "edit", edit: copy, names: label }));
+    },
+    settingsCheck: (edit) => {
+      const copy = plainEdit(edit) as SettingsEdit;
+      return request<SettingsCheck>((id) => ({ id, type: "settingsCheck", edit: copy }));
+    },
+    icsRead: (options) => {
+      const copy = plainIcsRead(options);
+      return request<IcsReadOutcome>((id) => ({ id, type: "icsRead", ...copy }));
+    },
+    icsAdd: (choices, setup, names) => {
+      const copy = {
+        choices: choices.map(({ name, extent }) => ({ name, extent })),
+        setup: { type: setup.type, name: setup.name, color: "slot" in setup.color ? { slot: setup.color.slot } : { rgb: setup.color.rgb } },
+        names: { de: names.de, en: names.en },
+      };
+      return request<PlanState>((id) => ({ id, type: "icsAdd", ...copy }));
+    },
+    otherPlanRead: (text) => request<OtherPlanReadOutcome>((id) => ({ id, type: "otherPlanRead", text })),
+    otherPlanAdd: (setup, names) => {
+      const copy = {
+        setup: { name: setup.name, color: "slot" in setup.color ? { slot: setup.color.slot } : { rgb: setup.color.rgb } },
+        names: { de: names.de, en: names.en },
+      };
+      return request<PlanState>((id) => ({ id, type: "otherPlanAdd", ...copy }));
+    },
+    otherPlanReplace: (source, names) => {
+      const label = { de: names.de, en: names.en };
+      return request<PlanState>((id) => ({ id, type: "otherPlanReplace", source, names: label }));
+    },
+    undo: () => request<Moved>((id) => ({ id, type: "undo" })),
+    redo: () => request<Moved>((id) => ({ id, type: "redo" })),
     save: (mode) => request<Written>((id) => ({ id, type: "save", mode })),
     saved: (token) => request<PlanState>((id) => ({ id, type: "saved", token })),
     preview: (changes) =>

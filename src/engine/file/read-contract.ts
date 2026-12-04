@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 import type { Part, WorkWeekEntry } from "../counting/types";
+import type { CountryData } from "../holidays/types";
 import { MAX_YEAR, MIN_YEAR, WEEKDAYS, dayFromIso, type DayNumber, type Weekday } from "../days";
 import { countries } from "../../data/holidays";
 import { UNITS_PER_DAY, parseAmount, parseWeight, type Units } from "../weight";
@@ -42,6 +43,16 @@ export const parseYear: Parse<number> = (value) =>
   typeof value === "number" && Number.isInteger(value) && value >= MIN_YEAR && value <= MAX_YEAR ? value : undefined;
 export const parsePart: Parse<Part> = (value) => (value === "start" || value === "end" ? value : undefined);
 
+/** Whether `state` is one of the regions of `country`'s holiday data. */
+export const isState = (country: CountryData, state: string): boolean => country.regions.some((region) => region.id === state);
+
+/** Whether `key` names a local rule of `country` that applies in `state`; without a state, none does. */
+export const isLocalRule = (country: CountryData, state: string | undefined, key: string): boolean =>
+  state !== undefined && !isPrototypeKey(key) && country.localRules.some((rule) => rule.id === key && rule.regions.includes(state));
+
+/** Whether `units` is a smallest leave unit: a whole number of units from 1 that divides a day. */
+export const isMinUnit = (units: Units): boolean => Number.isInteger(units) && units >= 1 && UNITS_PER_DAY % units === 0;
+
 function limit(count: number, max: number, key: string, path: string): void {
   if (count > max) throw new Refused({ code: "limitExceeded", path, data: { limit: key } });
 }
@@ -70,8 +81,7 @@ function readRegion(value: unknown, path: string, kind: "plan" | "ruleSet", repo
 
   // A plan needs the state wherever the country's data has states; a rule set may leave it to "New → From rule set".
   const stateRequired = kind === "plan" && country.regions.length > 0;
-  const parseState: Parse<string> = (candidate) =>
-    typeof candidate === "string" && country.regions.some((region) => region.id === candidate) ? candidate : undefined;
+  const parseState: Parse<string> = (candidate) => (typeof candidate === "string" && isState(country, candidate) ? candidate : undefined);
   const state = stateRequired
     ? readRequired(value, "state", parseState, path, report, "")
     : readOptional(value, "state", parseState, path, report, child(path, "state"));
@@ -88,7 +98,7 @@ function readRegion(value: unknown, path: string, kind: "plan" | "ruleSet", repo
       const kept: [string, boolean][] = [];
       for (const key of Object.keys(optionsValue)) {
         const optionPath = child(optionsPath, key);
-        const defined = state !== undefined && !isPrototypeKey(key) && country.localRules.some((rule) => rule.id === key && rule.regions.includes(state));
+        const defined = isLocalRule(country, state, key);
         const flag = optionsValue[key];
         if (!defined) report.error("unknownLocalRule", optionPath, optionPath);
         else if (typeof flag !== "boolean") report.error("invalidValue", optionPath, optionPath);
@@ -103,7 +113,7 @@ function readRegion(value: unknown, path: string, kind: "plan" | "ruleSet", repo
 function readMinUnit(value: unknown, path: string, report: Report): Units {
   if (value === undefined) return DEFAULT_MIN_UNIT;
   const units = weight(value);
-  if (units === undefined || units < 1 || UNITS_PER_DAY % units !== 0) {
+  if (units === undefined || !isMinUnit(units)) {
     report.notice("invalidMinUnit", path);
     return DEFAULT_MIN_UNIT;
   }

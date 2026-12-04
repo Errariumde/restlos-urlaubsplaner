@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 import { periodBounds } from "../counting/plan";
+import { monthsIn } from "../counting/period";
 import type { LeaveDay, PlanPeriod, RequiredOverride } from "../counting/types";
 import { MAX_YEAR, MIN_YEAR, type DayNumber } from "../days";
 import { UNITS_PER_DAY, type Units } from "../weight";
@@ -37,6 +38,15 @@ function readRange(value: unknown, path: string, report: Report): PlanPeriod | u
   if (months !== undefined && months > LIMITS.periodMonths) throw new Refused({ code: "limitExceeded", path, data: { limit: "periodMonths" } });
   checkKeys(value, ["from", "to"], path, report);
   return from && to && months !== undefined && months >= 1 ? { from, to } : undefined;
+}
+
+/**
+ * Throws RangeError unless the reader loads `range` as a plan period: valid year-months in the supported years,
+ * `to` not before `from`, and at most `LIMITS.periodMonths` months.
+ */
+export function checkPeriod(range: PlanPeriod): void {
+  periodBounds(range); // throws for a bad year or month, and for `to` before `from`
+  if (monthsIn(range) > LIMITS.periodMonths) throw new RangeError(`The period must span 1 to ${String(LIMITS.periodMonths)} months`);
 }
 
 interface Context {
@@ -107,8 +117,13 @@ function readEntries<T extends { readonly day: DayNumber }>(
   return kept.map(({ read }) => read);
 }
 
+/** Whether `units` is a whole multiple of the smallest leave unit; the reader notes an amount that isn't. */
+export function fitsMinUnit(units: Units, minUnit: Units): boolean {
+  return units % minUnit === 0;
+}
+
 function checkMultiple(units: Units, field: string, entryPath: string, context: Context, report: Report): void {
-  if (units % context.minUnit !== 0) report.notice("notMultipleOfMinUnit", child(entryPath, field));
+  if (!fitsMinUnit(units, context.minUnit)) report.notice("notMultipleOfMinUnit", child(entryPath, field));
 }
 
 function readDays(value: unknown, path: string, context: Context): LeaveDay[] {

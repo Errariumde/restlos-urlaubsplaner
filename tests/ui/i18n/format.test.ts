@@ -4,7 +4,7 @@
 import { IntlMessageFormat } from "intl-messageformat";
 import { describe, expect, it } from "vitest";
 import { dayFromYmd } from "../../../src/engine/days";
-import { formatDate, formatDays, formatDecimal, formatList, formatNumber, formatTime, pluralCount } from "../../../src/ui/i18n/format";
+import { formatClock, formatDate, formatDays, formatDecimal, formatList, formatNumber, formatTime, pluralCount } from "../../../src/ui/i18n/format";
 
 describe("formatDays", () => {
   it("formats day amounts with ½", () => {
@@ -117,6 +117,15 @@ describe("formatDecimal", () => {
     expect(formatDecimal(27.25, "en")).toBe("27.25");
     expect(formatDecimal(30, "de")).toBe("30");
     expect(formatDecimal(0.03125, "en")).toBe("0.03");
+  });
+});
+
+describe("formatClock", () => {
+  it("gives minutes after midnight as a time of day in the UI language, whatever the machine's time zone", () => {
+    expect(formatClock(480, "de")).toBe("08:00");
+    expect(formatClock(1170, "de")).toBe("19:30");
+    expect(formatClock(480, "en")).toBe(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).format(Date.UTC(1970, 0, 1, 8)));
+    expect(formatClock(0, "en")).toContain("00");
   });
 });
 

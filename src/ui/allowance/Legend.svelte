@@ -5,8 +5,10 @@ SPDX-License-Identifier: EUPL-1.2
 <script lang="ts">
   // The legend's entries (docs/dev/en/reference/allowance-display.md, "Legend"): each mark drawn as the cells draw
   // it, with the same fills, then each calendar with its line. The heading is the allowance panel's, so all its
-  // headings look alike.
+  // headings look alike. It ends with the button that opens the Kalenderquellen dialog, named by whether the plan has
+  // sources.
   import { textFor } from "../../engine/file/text.ts";
+  import Button from "../controls/Button.svelte";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { markText, type Legend } from "./legend.ts";
 
@@ -14,25 +16,38 @@ SPDX-License-Identifier: EUPL-1.2
     legend: Legend;
     /** The id of the heading that names the list. */
     labelledby: string;
+    /** How many calendar sources the plan has; without any, the button reads "Kalenderquelle hinzufügen…". */
+    sourceCount?: number;
+    /** Opens the Kalenderquellen dialog with the button as the opener; without it, the button doesn't show. */
+    onsources?: ((opener: HTMLElement) => void) | undefined;
   }
 
-  let { legend, labelledby }: Props = $props();
+  let { legend, labelledby, sourceCount = 0, onsources }: Props = $props();
 </script>
 
-<ul class="legend" aria-labelledby={labelledby}>
-  {#each legend.marks as mark (mark)}
-    <li>
-      <span class="swatch {mark}" aria-hidden="true"><span class="inner"></span></span>
-      {markText(mark, (key) => i18n.t(key))}
-    </li>
-  {/each}
-  {#each legend.calendars as calendar (calendar.source.id)}
-    <li>
-      <span class="line {calendar.style}" aria-hidden="true" style:--lane-color="var(--r-accent-{calendar.accent})"></span>
-      {textFor(calendar.source.name, i18n.lang)}
-    </li>
-  {/each}
-</ul>
+{#if legend.marks.length > 0 || legend.calendars.length > 0}
+  <ul class="legend" aria-labelledby={labelledby}>
+    {#each legend.marks as mark (mark)}
+      <li>
+        <span class="swatch {mark}" aria-hidden="true"><span class="inner"></span></span>
+        {markText(mark, (key) => i18n.t(key))}
+      </li>
+    {/each}
+    {#each legend.calendars as calendar (calendar.source.id)}
+      <li>
+        <span class="line {calendar.style}" aria-hidden="true" style:--lane-color="var(--r-accent-{calendar.accent})"></span>
+        {textFor(calendar.source.name, i18n.lang)}
+      </li>
+    {/each}
+  </ul>
+{/if}
+{#if onsources}
+  <div>
+    <Button onclick={(event: MouseEvent) => onsources(event.currentTarget as HTMLElement)}>
+      {sourceCount > 0 ? i18n.t("legend.editSources") : i18n.t("legend.addSource")}
+    </Button>
+  </div>
+{/if}
 
 <style>
   @layer components {

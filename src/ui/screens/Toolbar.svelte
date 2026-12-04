@@ -14,6 +14,7 @@ SPDX-License-Identifier: EUPL-1.2
   import { fileCommands } from "../files/commands.svelte.ts";
   import { formatTime } from "../i18n/format.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
+  import { planCommands } from "../plan/commands.svelte.ts";
   import { app } from "../state/app.svelte.ts";
   import LanguageSwitch from "./LanguageSwitch.svelte";
   import { planPeriodText } from "./period.ts";
@@ -25,7 +26,7 @@ SPDX-License-Identifier: EUPL-1.2
     selectable?: boolean;
     /** Switches the view (the main screen keeps the focused day). Unset: the view switch sets `app.view`. */
     onview?: ((view: "tiles" | "columns") => void) | undefined;
-    /** Open the More and File menus as a sheet (true) or a popover (false). Unset: a sheet with a coarse pointer. */
+    /** Open the More, File and Plan menus as a sheet (true) or a popover (false). Unset: a sheet with a coarse pointer. */
     sheet?: boolean;
     /** The title element, for the screen to focus after it replaces the start screen. */
     heading?: HTMLHeadingElement | undefined;
@@ -64,16 +65,24 @@ SPDX-License-Identifier: EUPL-1.2
   let fileOpen = $state(false);
   let fileAsSheet = $state(false);
 
-  // The More menu only exists in the compact bar, the File menu only in the wide one.
+  let planButton = $state<HTMLButtonElement>();
+  let planOpen = $state(false);
+  let planAsSheet = $state(false);
+
+  // The More menu only exists in the compact bar, the File and Plan menus only in the wide one.
   const menuOpen = $derived(compact && moreOpen);
   const fileMenuOpen = $derived(!compact && fileOpen);
+  const planMenuOpen = $derived(!compact && planOpen);
 
   // A change of the bar closes its menu for good: changing back must not bring it back.
   $effect(() => {
     if (!compact) moreOpen = false;
   });
   $effect(() => {
-    if (compact) fileOpen = false;
+    if (compact) {
+      fileOpen = false;
+      planOpen = false;
+    }
   });
 
   /** A menu is a sheet with a coarse pointer and a popover with a fine one, unless `sheet` says which. */
@@ -91,14 +100,20 @@ SPDX-License-Identifier: EUPL-1.2
     fileOpen = !fileMenuOpen;
   }
 
+  function openPlan(): void {
+    planAsSheet = asSheet();
+    planOpen = !planMenuOpen;
+  }
+
   /**
    * A command in a menu: the menu closes first, before a picker opens inside the same click, and the menu's button
-   * (More or File) takes the focus and is the opener, because the command's own button goes away with the menu.
+   * (More, File or Plan) takes the focus and is the opener, because the command's own button goes away with the menu.
    */
-  function fromMenu(command: (opener: HTMLElement) => void): void {
-    const opener = compact ? moreButton : fileButton;
+  function fromMenu(command: (opener: HTMLElement) => void, wide: HTMLButtonElement | undefined = fileButton): void {
+    const opener = compact ? moreButton : wide;
     moreOpen = false;
     fileOpen = false;
+    planOpen = false;
     flushSync();
     if (!opener) return;
     opener.focus();
@@ -109,6 +124,8 @@ SPDX-License-Identifier: EUPL-1.2
   const openFromMenu = (): void => fromMenu((opener) => fileCommands.openButton(opener));
   const saveAsFromMenu = (): void => fromMenu((opener) => fileCommands.saveAs(opener));
   const closeFromMenu = (): void => fromMenu((opener) => fileCommands.close(opener));
+  const settingsFromMenu = (): void => fromMenu((opener) => planCommands.openSettings(opener), planButton);
+  const sourcesFromMenu = (): void => fromMenu((opener) => planCommands.openSources(opener), planButton);
 
   /** Save; in the example, Save as own file (docs/dev/en/reference/file-operations.md, "Save"). */
   const saveLabel = $derived(meta?.example ? i18n.t("toolbar.saveExample") : i18n.t("toolbar.save"));
@@ -154,6 +171,11 @@ SPDX-License-Identifier: EUPL-1.2
     <Button icon="open" onclick={openFromMenu}>{i18n.t("toolbar.open")}</Button>
     <Button onclick={saveAsFromMenu}>{i18n.t("toolbar.saveAs")}</Button>
     <Button onclick={closeFromMenu}>{i18n.t("toolbar.close")}</Button>
+    <!-- The plan's commands, apart from the file commands above them. -->
+    <div class="apart">
+      <Button onclick={settingsFromMenu}>{i18n.t("toolbar.planSettings")}</Button>
+      <Button onclick={sourcesFromMenu}>{i18n.t("toolbar.planSources")}</Button>
+    </div>
     {@render weeksAndAlign()}
     {@render modeAndLanguage()}
   </div>
@@ -164,6 +186,13 @@ SPDX-License-Identifier: EUPL-1.2
     <Button onclick={newFromMenu}>{i18n.t("toolbar.newPlan")}</Button>
     <Button onclick={saveAsFromMenu}>{i18n.t("toolbar.saveAs")}</Button>
     <Button onclick={closeFromMenu}>{i18n.t("toolbar.close")}</Button>
+  </div>
+{/snippet}
+
+{#snippet planContent()}
+  <div class="menu">
+    <Button onclick={settingsFromMenu}>{i18n.t("toolbar.planSettings")}</Button>
+    <Button onclick={sourcesFromMenu}>{i18n.t("toolbar.planSources")}</Button>
   </div>
 {/snippet}
 
@@ -206,6 +235,7 @@ SPDX-License-Identifier: EUPL-1.2
         <Button icon="open" onclick={(event: MouseEvent) => fileCommands.openButton(event.currentTarget as HTMLElement)}>{i18n.t("toolbar.open")}</Button>
         <Button bind:element={saveButton} icon="save" onclick={save}>{saveLabel}</Button>
         <Button bind:element={fileButton} pressed={fileMenuOpen} onclick={openFile}>{i18n.t("toolbar.file")}</Button>
+        <Button bind:element={planButton} pressed={planMenuOpen} onclick={openPlan}>{i18n.t("toolbar.plan")}</Button>
       </div>
       <div class="group">
         <Segmented label={i18n.t("toolbar.view")} options={viewOptions} value={app.view} onchange={setView} />
@@ -239,6 +269,17 @@ SPDX-License-Identifier: EUPL-1.2
   <Popover id="toolbar-file" anchor={fileButton} open={fileMenuOpen} onclose={() => (fileOpen = false)} label={i18n.t("toolbar.fileLabel")}>
     {@render fileContent()}
   </Popover>
+{/if}
+{#if !compact}
+  {#if planAsSheet}
+    <Sheet id="toolbar-plan" anchor={planButton} open={planMenuOpen} onclose={() => (planOpen = false)} label={i18n.t("toolbar.planLabel")}>
+      {@render planContent()}
+    </Sheet>
+  {:else}
+    <Popover id="toolbar-plan" anchor={planButton} open={planMenuOpen} onclose={() => (planOpen = false)} label={i18n.t("toolbar.planLabel")}>
+      {@render planContent()}
+    </Popover>
+  {/if}
 {/if}
 
 <style>
@@ -301,6 +342,15 @@ SPDX-License-Identifier: EUPL-1.2
       flex-direction: column;
       align-items: flex-start;
       gap: var(--space-3);
+    }
+
+    /* A group of its own: twice the menu's gap before it, the menu's gap inside. */
+    .apart {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--space-3);
+      margin-block-start: var(--space-3);
     }
   }
 </style>

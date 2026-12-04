@@ -6,6 +6,9 @@
 import workerSource from "virtual:restlos-worker";
 import type { DayNumber } from "../../engine/days.ts";
 import type { PlanPeriod } from "../../engine/counting/types.ts";
+import type { EditFailure, PlanEdit } from "../../engine/file/edit.ts";
+import { DEFAULT_HALVES, type IcsHalves } from "../../engine/file/ics.ts";
+import type { IcsChoice } from "../../engine/file/ics-source.ts";
 import type { BuildFailure, NewSetup, NextSetup, PersonalSetup } from "../../engine/file/new.ts";
 import { textFor } from "../../engine/file/text.ts";
 import type { Text } from "../../engine/file/types.ts";
@@ -16,9 +19,27 @@ import { planName, ruleSetSteps } from "../files/new-bases.ts";
 import type { NewAnswers, NewStep } from "../files/new-setup.ts";
 import { tooLargeToRead, type FileHandle, type OpenStage, type PageRefusal, type PickedFile } from "../files/opening.ts";
 import { i18n } from "../i18n/i18n.svelte.ts";
+import type { SourceResult } from "../plan/sources/results.ts";
 import { planPeriodText } from "../screens/period.ts";
 import { EngineError, startEngine, type Engine } from "../worker/client.ts";
-import type { Hint, LeaveChange, NextFile, NextLeftOut, OpenOutcome, PlanState, RuleSetMeta, SetupData } from "../worker/protocol.ts";
+import type {
+  Hint,
+  IcsAddSetup,
+  IcsReadOptions,
+  IcsReadOutcome,
+  LeaveChange,
+  NextFile,
+  NextLeftOut,
+  OpenOutcome,
+  OtherPlanReadOutcome,
+  OtherPlanSetup,
+  PlanState,
+  RuleSetMeta,
+  SettingsCheck,
+  SettingsEdit,
+  SetupData,
+  StepLabel,
+} from "../worker/protocol.ts";
 import { resolved, saveTarget, writeOut, type OpenFile } from "./file.ts";
 import { initialFocusDay, today } from "./today.ts";
 
@@ -66,6 +87,11 @@ class App {
   screen = $state<"start" | "main">("start");
   /** The last state from the worker. */
   state = $state.raw<PlanState | undefined>(undefined);
+  /**
+   * The half-day times of the Kalenderquellen dialog's iCal reads: the defaults at start, then the last four valid
+   * times entered, until the page reloads.
+   */
+  halves = $state.raw<IcsHalves>(DEFAULT_HALVES);
   view = $state<"tiles" | "columns">("tiles");
   /** Sets `color-scheme` on `<html>` (App.svelte); "auto" is `light dark`, which follows `prefers-color-scheme`. */
   mode = $state<"light" | "dark" | "auto">("auto");
@@ -138,6 +164,12 @@ class App {
   /** The hint line has announced the resting text of the new plan on screen; it is announced once per new plan. */
   restingAnnounced = $state(false);
   /**
+   * The plan on screen had a leave change since it was opened or created: a successful `apply`. An undo or a redo
+   * is never the first one, as the history starts afresh with the plan. It ends a new plan's resting text
+   * (docs/dev/en/reference/calendar-interaction.md, "First steps"); source and settings edits don't.
+   */
+  leaveChanged = $state(false);
+  /**
    * The kind of the last input on the page, for the variant of the hint line's resting text: a key press, a touch
    * or pen, or a mouse; `undefined` before the first one.
    */
@@ -178,6 +210,18 @@ class App {
    * the ways-in page gives the focus to when they return to it. A plan file never opens during it.
    */
   newRun = $state.raw<{ readonly back: NewWay } | undefined>(undefined);
+  /**
+   * The box on New's last step asks for calendar sources: Create then opens the Kalenderquellen dialog on the new
+   * plan (docs/dev/en/reference/calendar-sources.md, "Opening"). It lasts for the New run: Back, Next, the ways-in
+   * page, a failed Create and "Aus Regelwerk…" with its picker and open dialog keep it. A fresh New, a plain Open,
+   * Cancel and a successful Create end it. It lives in memory only, never in `newAnswers` or the browser's storage.
+   */
+  newSources = $state(false);
+  /**
+   * A successful Create with `newSources` set: the way it came from. The main screen takes it, clears it and opens
+   * the Kalenderquellen dialog on the new plan.
+   */
+  sourcesAfterCreate = $state<NewWay | undefined>(undefined);
   /** The next period's Create waits for the plan's worker or for the fresh worker that opens its text. */
   nextCreating = $state(false);
   /** The next period's file, held back because the leave of the plan on screen was left out (`left`). */
@@ -329,6 +373,7 @@ class App {
     this.state = state;
     this.isNew = false;
     this.restingAnnounced = false;
+    this.leaveChanged = false;
     const handle = keepHandle ? picked?.handle : undefined;
     this.file = picked === undefined ? undefined : handle === undefined ? { name: picked.file.name } : { name: picked.file.name, handle };
     if (handle instanceof Promise) this.#follow(handle);
@@ -509,6 +554,9 @@ class App {
    */
   startNew(options: { back?: NewWay; ruleSetAgain?: boolean } = {}): void {
     if (this.#occupied()) return;
+    // A New run's return to the ways-in page, the only start with `back`, is the same New; any other start is a fresh
+    // one, also while a run is left over from a picker whose cancel the browser never reported.
+    if (options.back === undefined) this.newSources = false;
     this.newRun = undefined;
     this.newMode = undefined;
     this.newBack = options.back;
@@ -583,7 +631,7 @@ class App {
    */
   leaveForRuleSet(answers?: NewAnswers): void {
     if (this.newStage === undefined || this.newMode !== undefined || this.#newBusy() || this.#saving) return;
-    this.cancelNew(answers);
+    this.#stopNew(answers);
     this.newRun = { back: "ruleSet" };
   }
 
@@ -596,7 +644,7 @@ class App {
    */
   async createPlan(setup: NewSetup): Promise<boolean> {
     if (this.newMode?.kind !== "empty") return false;
-    return this.#create((engine) => engine.create(setup), true);
+    return this.#create((engine) => engine.create(setup), true, "empty");
   }
 
   /**
@@ -607,11 +655,13 @@ class App {
    */
   async createFromRuleSet(setup: PersonalSetup): Promise<boolean> {
     if (this.newMode?.kind !== "ruleSet") return false;
-    return this.#create((engine) => engine.planFromRuleSet(setup), false);
+    return this.#create((engine) => engine.planFromRuleSet(setup), false, "ruleSet");
   }
 
-  /** The Create of Empty and of the rule set, on `#pending`; with `fresh`, a fresh engine where none is left. */
-  async #create(request: (engine: Engine) => Promise<OpenOutcome>, fresh: boolean): Promise<boolean> {
+  /**
+   * The Create of Empty and of the rule set, `way`, on `#pending`; with `fresh`, a fresh engine where none is left.
+   */
+  async #create(request: (engine: Engine) => Promise<OpenOutcome>, fresh: boolean, way: "empty" | "ruleSet"): Promise<boolean> {
     if (this.newStage !== "ready" || this.#saving) return false;
     const engine = this.#pending ?? (fresh ? this.#startPending() : undefined);
     if (engine === undefined) {
@@ -626,7 +676,7 @@ class App {
       const outcome = await request(engine);
       if (!this.#isPending(engine) || this.newStage !== "creating") return false;
       if (outcome.kind !== "plan") throw new Error(outcome.kind === "refused" ? outcome.refusal.code : "notAPlan");
-      this.#created(engine, outcome.state);
+      this.#created(engine, outcome.state, way);
       return true;
     } catch (error) {
       // A rejection after Cancel is the stop itself; a death was handled in `#died`.
@@ -648,12 +698,17 @@ class App {
     }
   }
 
-  /** A Create succeeded: the New state and the kept answers go, and the new plan, unsaved, is the one on screen. */
-  #created(engine: Engine, state: PlanState): void {
+  /**
+   * A Create of `way` succeeded: the New state and the kept answers go, and the new plan, unsaved, is the one on
+   * screen. With the box checked, the main screen is asked to open the Kalenderquellen dialog (`sourcesAfterCreate`).
+   */
+  #created(engine: Engine, state: PlanState, way: NewWay): void {
     if (this.#pending !== engine) this.#pending?.stop();
     this.#pending = undefined;
     this.#endNew();
     this.newAnswers = undefined;
+    this.sourcesAfterCreate = this.newSources ? way : undefined;
+    this.newSources = false;
     this.#accept(engine, state, undefined);
     this.isNew = true;
     this.createdPlans += 1;
@@ -740,7 +795,7 @@ class App {
       if (run !== this.#nextRun || engine !== this.#nextEngine) return false;
       if (outcome.kind !== "plan") throw new Error(outcome.kind === "refused" ? outcome.refusal.code : "notAPlan");
       this.#nextEngine = undefined;
-      this.#created(engine, outcome.state);
+      this.#created(engine, outcome.state, "next");
       return true;
     } catch (error) {
       // A rejection after Cancel is the stop itself; a death was handled in `#died`.
@@ -757,9 +812,16 @@ class App {
   /**
    * The New dialog's Cancel, also Escape: its engine stops, and the plan on screen stays. `answers`, Empty's answers
    * when it had any, are kept for the next New; without them the ones kept before stay. A next period's Create that
-   * runs is dropped: the worker of the plan on screen goes on, the fresh one that opens its text stops.
+   * runs is dropped: the worker of the plan on screen goes on, the fresh one that opens its text stops. The New run
+   * ends with the box (`newSources`).
    */
   cancelNew(answers?: NewAnswers): void {
+    this.newSources = false;
+    this.#stopNew(answers);
+  }
+
+  /** Cancel without the end of the New run: "Aus Regelwerk…" goes on in the picker and the open dialog. */
+  #stopNew(answers?: NewAnswers): void {
     if (this.newStage === undefined) return;
     if (answers !== undefined) this.newAnswers = answers;
     this.#pending?.stop();
@@ -784,7 +846,7 @@ class App {
   }
 
   /**
-   * An apply, undo or redo is on its way to the worker. The calendar ignores new input meanwhile: it would be
+   * An apply, edit, undo or redo is on its way to the worker. The calendar ignores new input meanwhile: it would be
    * computed from the state before the change (a second click wouldn't take the first one back).
    */
   applying = $state(false);
@@ -794,22 +856,34 @@ class App {
    * Waits for a new state from the worker, with `applying` set meanwhile, and reports `status` in the same step:
    * no render shows the new plan with the old status, and the hint line goes from one result straight to the
    * next, without an empty or a mixed text that screen readers would hear and the sheet's line would jump for.
-   * A failure never rejects: it sets `engineError` (`#failed`).
+   * `status` may be a function of the answer's `step`, for an undo and a redo that name the step they moved over.
+   * With `clearsHint`, the new state also clears a selection's `hint`, which
+   * was computed for the plan before: an undo, a redo and an edit; a leave apply keeps it. Returns true when the
+   * state updated, the reason of a refused edit, which sets no `engineError`, and else false. A failure never
+   * rejects: it sets `engineError` (`#failed`).
    */
-  async #change(request: (engine: Engine) => Promise<PlanState>, status: Status): Promise<void> {
+  async #change(
+    request: (engine: Engine) => Promise<{ readonly state: PlanState; readonly step?: StepLabel | undefined }>,
+    status: Status | ((step: StepLabel | undefined) => Status) | undefined,
+    clearsHint = false,
+  ): Promise<boolean | EditFailure> {
     this.#inFlight += 1;
     this.applying = true;
     let engine: Engine | undefined;
     try {
       engine = this.#current();
-      const state = await request(engine);
+      const { state, step } = await request(engine);
       // An answer that came just before its engine was stopped for another file must not replace that file's plan.
-      if (engine !== this.#engine) return;
+      if (engine !== this.#engine) return false;
       this.state = state;
+      if (clearsHint) this.hint = undefined;
       if (this.engineError === "failed") this.engineError = undefined;
-      this.report(status);
+      this.report(typeof status === "function" ? status(step) : status);
+      return true;
     } catch (error) {
+      if (error instanceof EngineError && error.edit !== undefined && engine === this.#engine) return error.edit;
       this.#failed(engine, error);
+      return false;
     } finally {
       this.#inFlight -= 1;
       this.applying = this.#inFlight > 0;
@@ -895,13 +969,145 @@ class App {
     this.statusCount += 1;
   }
 
+  /**
+   * Shows what the Kalenderquellen dialog's last action did; the dialog calls it when it closes. It goes as every
+   * status goes: the next preview or change replaces it.
+   */
+  sourceResult(result: SourceResult): void {
+    this.report({ kind: "source", result });
+  }
+
   /** Sets the plan's own leave and then says what changed; no worker call when nothing changes. */
   async apply(changes: readonly LeaveChange[]): Promise<void> {
     if (changes.length === 0) return;
     const copy = $state.snapshot(changes);
     const days = new Set(changes.map((change) => change.day));
     const [day] = days;
-    await this.#change((engine) => engine.apply(copy), days.size === 1 && day !== undefined ? { kind: "day", day } : { kind: "days", count: days.size });
+    const changed = await this.#change(
+      async (engine) => ({ state: await engine.apply(copy) }),
+      days.size === 1 && day !== undefined ? { kind: "day", day } : { kind: "days", count: days.size },
+    );
+    if (changed === true) this.leaveChanged = true;
+  }
+
+  /**
+   * Edits the plan's terms or sources as one undo step; `names` is the edited source's name in German and English,
+   * for the step's label. Returns true when the state updated, and the reason when the worker refused the edit; the
+   * plan then stays as it was. A successful edit replaces the hint line's text: it clears a selection's hint, and
+   * the status names a settings edit; after a source edit there is no status until the Kalenderquellen dialog
+   * reports its result (`sourceResult`). On a new plan before its first leave change the line then keeps its
+   * resting text; on any other plan it shows that result, unannounced.
+   * Nothing happens, and false comes back, while a save runs, a file opens or New is open, and when the worker
+   * failed or died, which `engineError` shows.
+   */
+  async edit(edit: PlanEdit, names: { readonly de: string; readonly en: string }): Promise<boolean | EditFailure> {
+    if (this.#occupied()) return false;
+    const copy: PlanEdit = $state.snapshot(edit);
+    const label = { de: names.de, en: names.en };
+    const status: Status | undefined = copy.kind === "settings" ? { kind: "edited", step: { kind: "settings" } } : undefined;
+    return await this.#change(async (engine) => ({ state: await engine.edit(copy, label) }), status, true);
+  }
+
+  /**
+   * Reads an iCal file in the worker of the plan on screen, for its period and the time zone `zone`, without one the
+   * device's; without `text`, the worker reads the text of the last read again with these options. Returns the
+   * groups or the refusal. `undefined` while a save runs, a file opens or New is open, when the plan on screen
+   * changed meanwhile, when no plan is open, which is logged, and when the worker failed, which `engineError` shows.
+   */
+  async icsRead(options: Omit<IcsReadOptions, "zone"> & { readonly zone?: string }): Promise<IcsReadOutcome | undefined> {
+    if (this.#occupied()) return undefined;
+    const { zone = Intl.DateTimeFormat().resolvedOptions().timeZone, ...rest } = $state.snapshot(options);
+    return await this.#read((engine) => engine.icsRead({ ...rest, zone }));
+  }
+
+  /**
+   * Reads another plan's file in the worker of the plan on screen as leave from another plan. Returns the read or
+   * the refusal, and `undefined` as `icsRead` does.
+   */
+  async otherPlanRead(text: string): Promise<OtherPlanReadOutcome | undefined> {
+    if (this.#occupied()) return undefined;
+    return await this.#read((engine) => engine.otherPlanRead(text));
+  }
+
+  /** A read in the worker of the plan on screen that changes no plan: `undefined` when the plan changed meanwhile or the read failed. */
+  async #read<T>(read: (engine: Engine) => Promise<T>): Promise<T | undefined> {
+    let engine: Engine | undefined;
+    try {
+      engine = this.#current();
+      const answer = await read(engine);
+      return engine === this.#engine ? answer : undefined;
+    } catch (error) {
+      this.#failed(engine, error);
+      return undefined;
+    }
+  }
+
+  /**
+   * Adds the chosen groups of the last iCal read as one calendar source, one undo step labelled with `names`, the
+   * source's name in German and English. Returns as `edit` does, and like a source edit it reports no status.
+   */
+  async icsAdd(choices: readonly IcsChoice[], setup: IcsAddSetup, names: { readonly de: string; readonly en: string }): Promise<boolean | EditFailure> {
+    if (this.#occupied()) return false;
+    const chosen: readonly IcsChoice[] = $state.snapshot(choices);
+    const copy: IcsAddSetup = $state.snapshot(setup);
+    const label = { de: names.de, en: names.en };
+    return await this.#change(async (engine) => ({ state: await engine.icsAdd(chosen, copy, label) }), undefined, true);
+  }
+
+  /**
+   * Adds the last read of another plan as a new source of leave from another plan, one undo step labelled with
+   * `names`, the source's name in German and English. Returns as `edit` does, and like a source edit it reports no
+   * status.
+   */
+  async otherPlanAdd(setup: OtherPlanSetup, names: { readonly de: string; readonly en: string }): Promise<boolean | EditFailure> {
+    if (this.#occupied()) return false;
+    const copy: OtherPlanSetup = $state.snapshot(setup);
+    const label = { de: names.de, en: names.en };
+    return await this.#change(async (engine) => ({ state: await engine.otherPlanAdd(copy, label) }), undefined, true);
+  }
+
+  /**
+   * Puts the last read of another plan into the source `source`, one undo step labelled with `names`. Returns as
+   * `edit` does, and reports no status.
+   */
+  async otherPlanReplace(source: string, names: { readonly de: string; readonly en: string }): Promise<boolean | EditFailure> {
+    if (this.#occupied()) return false;
+    const label = { de: names.de, en: names.en };
+    return await this.#change(async (engine) => ({ state: await engine.otherPlanReplace(source, label) }), undefined, true);
+  }
+
+  /**
+   * The setup data of the worker of the plan on screen, for the Plan settings dialog: the countries with their
+   * states, work weeks and local rules. `undefined` when no plan is open or the request fails, which is logged.
+   */
+  async planSetup(): Promise<SetupData | undefined> {
+    const engine = this.#engine;
+    if (engine === undefined) return undefined;
+    try {
+      const data = await engine.setupData();
+      return engine === this.#engine ? data : undefined;
+    } catch (error) {
+      if (engine === this.#engine) console.error(error);
+      return undefined;
+    }
+  }
+
+  /**
+   * What the settings edit would do to the plan's leave, without making it (`SettingsCheck`), or the reason the
+   * worker refuses the edit. `undefined` when no plan is open, the plan on screen changed meanwhile, or the worker
+   * failed, which `engineError` shows.
+   */
+  async settingsCheck(edit: SettingsEdit): Promise<SettingsCheck | EditFailure | undefined> {
+    let engine: Engine | undefined;
+    try {
+      engine = this.#current();
+      const check = await engine.settingsCheck($state.snapshot(edit));
+      return engine === this.#engine ? check : undefined;
+    } catch (error) {
+      if (error instanceof EngineError && error.edit !== undefined) return engine === this.#engine ? error.edit : undefined;
+      this.#failed(engine, error);
+      return undefined;
+    }
   }
 
   /**
@@ -954,15 +1160,15 @@ class App {
     void this.preview(changes, () => this.selection === mine);
   }
 
-  /** Undoes the last change and says so; nothing is said when there is nothing to undo. */
+  /** Undoes the last change and says so, naming the step undone; nothing is said when there is nothing to undo. */
   async undo(): Promise<void> {
     if (this.state?.canUndo !== true) return;
-    await this.#change((engine) => engine.undo(), { kind: "undo" });
+    await this.#change((engine) => engine.undo(), (step) => ({ kind: "undo", step }), true);
   }
 
   async redo(): Promise<void> {
     if (this.state?.canRedo !== true) return;
-    await this.#change((engine) => engine.redo(), { kind: "redo" });
+    await this.#change((engine) => engine.redo(), (step) => ({ kind: "redo", step }), true);
   }
 }
 

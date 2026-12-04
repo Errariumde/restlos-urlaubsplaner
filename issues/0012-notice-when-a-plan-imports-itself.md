@@ -1,10 +1,10 @@
 ---
-status: open
+status: done
 priority: 2
 area: calendar sources, file format, UI
-branch:
+branch: wp-calendar-sources
 created: 2026-10-19
-closed:
+closed: 2026-11-23
 ---
 <!--
 SPDX-FileCopyrightText: 2026 The restlos-urlaubsplaner authors
@@ -24,9 +24,9 @@ Importing a plan file with the same `id` as the current plan as "Leave from anot
 
 ## Acceptance criteria
 
-- Importing a file whose `id` is the current plan's `id` is refused or warned about; which one is decided in the UI branch.
-- The UI shows it before the source is added.
-- A test imports a plan into itself and checks the refusal or the notice.
+- [x] Importing a file whose `id` is the current plan's `id` is refused or warned about; which one is decided in the UI branch. It is refused: `importOtherPlan` gives `selfImport` before it computes anything.
+- [x] The UI shows it before the source is added. The worker answers `otherPlanRead` with the refusal `selfImport`, so the page learns of it from the read, before it can send an add.
+- [x] A test imports a plan into itself and checks the refusal or the notice: `tests/engine/file/other-plan.test.ts` and `tests/ui/worker/session.test.ts`.
 
 ## Notes
 
