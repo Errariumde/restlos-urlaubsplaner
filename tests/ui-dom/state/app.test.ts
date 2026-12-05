@@ -2716,11 +2716,13 @@ describe("app.save", () => {
         await open(picked("Mein Plan.rev3.urlaub.json"), shown({ name: { de: "Vertrag", en: "Contract" } }));
         // The source is named after the plan's period in both languages, whatever the plan's name.
         const source = { de: "Urlaub Jan – Dez 2027", en: "Leave Jan – Dec 2027" };
-        expect(app.nextBasis).toEqual({ range: period, allowance: 30 * 480, remaining: 18 * 480, name: "Vertrag", previousName: source });
+        // The plan's name is in the UI language, which follows the system's locale under Node.
+        const name = i18n.lang === "de" ? "Vertrag" : "Contract";
+        expect(app.nextBasis).toEqual({ range: period, allowance: 30 * 480, remaining: 18 * 480, name, previousName: source });
         await open(picked("Mein Plan.rev3.urlaub.json"), shown());
         expect(app.nextBasis).toMatchObject({ name: "Mein Plan", previousName: source });
         app.file = undefined;
-        expect(app.nextBasis).toMatchObject({ name: "Neuer Plan", previousName: source });
+        expect(app.nextBasis).toMatchObject({ name: i18n.t("plan.newName"), previousName: source });
       });
 
       it("createNext without a left-out leave opens the text in a fresh worker, unsaved", async () => {
@@ -4080,7 +4082,8 @@ describe("the recovery copies", () => {
     worker.answer("apply", { type: "state", state: plan(true, false, { de: "Vertrag", en: "Contract" }) });
     await applying;
     await drain();
-    expect(made.record()).toMatchObject({ name: "Vertrag_2027" });
+    // The plan's name is in the UI language, which follows the system's locale under Node.
+    expect(made.record()).toMatchObject({ name: `${i18n.lang === "de" ? "Vertrag" : "Contract"}_2027` });
   });
 
   it("a save by download keeps the written text, Save as with the new id", async () => {
